@@ -124,6 +124,15 @@ git read-tree -u --reset "$COMMIT"
 校验 `cordis.patch.yml` 要用 profile 里的：
 `C:/Users/17152/.dsh/profiles/desktop/node_modules/yaml/dist/index.js`
 
+### `link:` 安装的 checkout 里裸导入 `@deepseek-ai/*` 会解析失败
+插件被 profile 以 `link:E:/deepseek-workspace/dsh-ops-local` 装进来时，`import('@deepseek-ai/xxx')`
+从插件目录向上找 `node_modules`，一路找到 `E:\` 都没有；而 `@deepseek-ai/*` 只存在于
+`D:\Ruanjian\DeepSeek Harness\resources\app.asar\dsh\node_modules\` 里（asar 补丁只对 Electron 进程生效，
+外部 node 进程连读都读不到）。**在插件里裸导入 `@deepseek-ai/*` 一律是潜在崩溃点。**
+正确写法见 `lib/adapter/dsh/host.js` 的 `chooseModuleSource` 回退链：先 `import.meta.resolve`
+（缺失包会同步抛 `ERR_MODULE_NOT_FOUND`，必须 try/catch），再 `createRequire(hostEntry()).resolve(name)`。
+上游 0.5.4 给 dsh-scope 加了这个回退，却漏了 dsh-llm，0.5.3 的 batchingGuidance 一调用就炸。
+
 ### node -e 里没有 require
 ESM 环境，用 `node --input-type=module -e "import fs from 'node:fs'…"`。
 
@@ -136,3 +145,4 @@ ESM 环境，用 `node --input-type=module -e "import fs from 'node:fs'…"`。
 | `upstream-0.5.4` | 上游 0.5.3+0.5.4 |
 | `main` @ `437e5d6` | 合并 0.5.4 并剥离 ops-ptc |
 | `main` @ `f34176a` | 注释与 docs 收尾 |
+| `main` @ 本次 | 修复 `@deepseek-ai/dsh-llm` 解析失败（host.js 回退链） |
