@@ -334,7 +334,7 @@ export declare const NIUBASH_RECEIPT = "provenance.json";
 export declare const NIUBASH_PACKAGE_PATH = "runtime/win32-x64/niubash";
 export declare const NIUBASH_HOME_PATH = "dsh-ops/shells/niubash";
 export declare const niubashFileHash: (file: string) => string;
-/** Digest of the compiled inventory itself, recorded so a receipt names the manifest that authorized it. */
+/** Digest of the compiled inventory, also the version key of the prepared runtime. */
 export declare const NIUBASH_MANIFEST_SHA256: string;
 type TarEntry = {
     name: string;
@@ -349,45 +349,21 @@ export declare function readNiubashTar(tar: Buffer): TarEntry[];
 /** The archive hash is checked before decompression; every file is checked against the frozen inventory. */
 export declare function verifiedNiubashArchive(archive: string): Map<string, Buffer<ArrayBufferLike>>;
 export declare const NIUBASH_EXECUTION_DIRECTORIES: string[];
-/** Cancellable per-invocation validation; selection retains the synchronous fail-closed check. */
-export declare function verifyNiubashTreeAsync(directory: string, signal: AbortSignal): Promise<string>;
+/** One regular file of the expected size, judged by metadata alone. */
+export declare function expectNiubashFile(directory: string, name: string, size: number): void;
 /**
- * Per-call verification: compare the path set, every file size and the directory
- * set without reading one payload byte. The byte-level guarantee comes from
- * {@link verifyNiubashTree} at installation/selection time; `NIUBASH_VERIFY=deep`
- * restores the full hash for operators who need it per call.
+ * Selection check: the pinned inventory is present with its pinned sizes. Reads metadata only.
+ * Bytes are trusted at the point they enter this machine ({@link stageNiubashArchive} and the
+ * package build); every later writer is the same account that could equally edit this module,
+ * so rehashing here would add cost, not protection. Paths outside the inventory are not inspected.
+ * @returns the absolute `niu.exe` path.
  */
-export declare function verifyNiubashTreeStat(directory: string, signal?: AbortSignal): Promise<string>;
-/** Why the hardlink fast path was abandoned, as recorded in the execution receipt. */
-export interface NiubashCloneFallbackInput {
-    code: string;
-    detail: string;
-}
-/** What the execution receipt records beyond the source digests. */
-export interface NiubashExecutionReceiptInput {
-    /** Whether the execution tree shares source inodes or copied them. */
-    mode: 'hardlink' | 'copy';
-    /** The seal that was actually applied to the immutable files. */
-    seal: 'readonly+acl' | 'readonly';
-    /** Why the seal is weaker than the requested level; empty when it is exact. */
-    diagnostics?: readonly string[];
-    /** Why a copy tree was built instead of a hardlink clone; absent for the fast path. */
-    cloneFallback?: NiubashCloneFallbackInput;
-}
-/** The per-call receipt: which clone mode, which manifest and which seal produced this tree. */
-export declare function niubashExecutionReceipt({ mode, seal, diagnostics, cloneFallback }: NiubashExecutionReceiptInput): {
-    version: number;
-    rule: string;
-    sourceArchiveSha256: string;
-    sourceExecutableSha256: string;
-    sourceManifestSha256: string;
-    faces: readonly string[];
-    mode: "hardlink" | "copy";
-    seal: "readonly+acl" | "readonly";
-    sealDiagnostics: string[];
-    cloneFallbackCode: string | null;
-    cloneDiagnostics: string[];
-};
+export declare function inspectNiubashTree(directory: string): string;
+/**
+ * Installation verification: rehash every byte of a pristine tree against the compiled inventory
+ * and reject anything the inventory does not name. Used where bytes enter or leave this machine,
+ * never on the mount or command path (see {@link inspectNiubashTree}).
+ */
 export declare function verifyNiubashTree(directory: string): string;
 /** Build in a fresh sibling, verify before rename, and preserve the previous payload on failure. */
 export declare function stageNiubashArchive(archive: string, target: string): string;

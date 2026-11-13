@@ -1,7 +1,7 @@
 /**
  * The single row's page, exactly as the maintainer specified it.
  *
- * Two bundle switches, four switches per preset, and one card for the three
+ * Bundle switches, four switches per preset, and one card for the three
  * opt-in features. Every switch is addressed by a path (`[section, key]`) so the
  * three opt-in switches can share one card while still writing their own section.
  */
@@ -35,7 +35,7 @@ export interface GroupSpec {
 export declare const ROW_ID = "dsh-ops";
 /** Draft values, keyed by `section.key`. */
 export type RowDraft = Record<string, boolean>;
-/** The two bundle switches. */
+/** The bundle switches: four gates, then the default-preset force switch. */
 export declare const GLOBAL: readonly FieldSpec[];
 /** Every group, in page order. */
 export declare const GROUPS: readonly GroupSpec[];

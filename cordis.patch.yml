@@ -10,7 +10,8 @@
     - id: dsh-ops-local
       name: dsh-ops-local
       config:
-        # Four bundle switches (one per preset switch), then each preset; all default on.
+        # Four bundle switches that gate the same-named preset switch, then each
+        # preset. All default on.
         global:
           bash: true
           hidePwsh: true
@@ -24,18 +25,23 @@
         standard:
           enabled: true
           residentTools: true
+          # Batch-call guidance: taught once in the first accepted user batch, then
+          # one short notice per latched program-shape category. Off for minimal.
+          batchingGuidance: true
           spillRetentionDays: 30
           spillTotalBudgetMiB: 256
           spillSweepEnabled: true
         ptc:
           enabled: true
           residentTools: true
+          batchingGuidance: true
           spillRetentionDays: 30
           spillTotalBudgetMiB: 256
           spillSweepEnabled: true
         cordis:
           enabled: true
           residentTools: true
+          batchingGuidance: true
           spillRetentionDays: 30
           spillTotalBudgetMiB: 256
           spillSweepEnabled: true

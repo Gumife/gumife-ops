@@ -9,6 +9,6 @@ export interface DiscoveryConfig {
     required: boolean;
     denyCredentialReads: boolean;
 }
-export declare const DISCOVERABLE_TOOLS: readonly ("replace" | "diff" | "grep" | "stat" | "copy" | "remove" | "read_pdf" | "read_docx" | "read_table" | "inspect_local_file" | "result" | "glob" | "write_file" | "edit_file" | "move")[];
+export declare const DISCOVERABLE_TOOLS: readonly ("replace" | "diff" | "grep" | "stat" | "remove" | "read_pdf" | "read_docx" | "read_table" | "inspect_local_file" | "read_files" | "result" | "glob" | "write_file" | "edit_file" | "copy" | "move")[];
 export declare const DISCOVERY_CONFIG_KEYS: readonly ["enabled", "maxResults", "allowedTools", "alwaysLoaded", "binaryPath", "required", "denyCredentialReads"];
 export declare function resolveDiscoveryConfig(raw?: unknown): DiscoveryConfig;

@@ -1,6 +1,6 @@
 {
   "name": "dsh-ops-local",
-  "version": "0.5.2",
+  "version": "0.5.4",
   "publishConfig": {
     "access": "public"
   },
@@ -160,6 +160,7 @@
     "lib",
     "bin",
     "cordis.patch.yml",
+    "prompts",
     "dsh-plugin.json",
     "docs/assets/icon.png",
     "locale",
@@ -169,7 +170,6 @@
     "licenses",
     "README.md",
     "README.en.md",
-    "README.zh.md",
     "docs/PROVENANCE.md",
     "docs/CHANGELOG.md",
     "runtime",

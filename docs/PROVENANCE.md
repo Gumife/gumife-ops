@@ -3,6 +3,18 @@
 What this repository is, where its parts came from, what was verified, and what
 was not.
 
+## Unreleased: batch-call guidance prompt
+
+`prompts/batching-guidance.md` is original text written for this project, not copied from a third party. It
+ships in the package's `files` and is read at runtime by `loadBatchingGuidance()` in
+`src/ptc/batching-guidance.ts`; operators may edit it in an installed copy, and an unreadable or empty file
+skips delivery instead of failing a tool call. Revision marker `2` identifies the current wording contract in
+plugin-context messages.
+
+`prompts/batching-guidance.md` 是本项目自研文案，非第三方拷贝；它随包发布，由 `src/ptc/batching-guidance.ts`
+的 `loadBatchingGuidance()` 在运行时读取。操作者可直接编辑安装副本；读不到或为空时跳过投递，而不影响工具
+调用。插件上下文消息里的 revision 2 标识当前文案契约。
+
 ## Unreleased: optional Windows Bash payload and host PowerShell
 
 The npm package and release assembly declare this distribution's own Windows Bash platform package as an OPTIONAL dependency: `@dsh-ops/bash-win32-x64@0.2.1`, published from the pinned upstream PortableGit release (`v2.56.0.windows.2`, GNU bash 5.3.15), so npm fetches it automatically on Windows x64. POSIX keeps using the host Bash and adds no payload; optional-dependency resolution is silent on failure, so `dsh-ops bash-runtime install` (with the 0.4.0 runtime settings pages) stays the selection and repair path. PowerShell is selected entirely by the host;
