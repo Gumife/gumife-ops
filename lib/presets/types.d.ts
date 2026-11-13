@@ -5,7 +5,7 @@
  * sessions composed from that preset and, unless Compatibility mode is on, hide
  * the official tools that surface replaces.
  */
-export declare const MODE_IDS: readonly ["minimal", "standard", "ptc", "cordis"];
+export declare const MODE_IDS: readonly ["minimal", "standard", "ptc", "ops-ptc", "cordis"];
 /** One enhanced built-in preset. */
 export type ModeId = typeof MODE_IDS[number];
 /** The agent-preset id each mode enhances; the preset ids are the built-in ids. */

@@ -83,6 +83,7 @@ export interface OpsSdk {
     nextAction?: string;
     sourceTotal?: number;
     contentHash?: string;
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -151,6 +152,7 @@ export interface OpsSdk {
     nextAction?: string;
     sourceTotal?: number;
     contentHash?: string;
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -227,6 +229,7 @@ export interface OpsSdk {
     nextAction?: string;
     sourceTotal?: number;
     contentHash?: string;
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -268,6 +271,7 @@ export interface OpsSdk {
 }) => Promise<{
   status: "completed";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -331,6 +335,7 @@ export interface OpsSdk {
 } | {
   status: "partial";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -402,6 +407,7 @@ export interface OpsSdk {
     retry: "never" | "after-input-change" | "after-state-change" | "bounded-transient";
   };
   data?: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -469,6 +475,7 @@ export interface OpsSdk {
 }) => Promise<{
   status: "completed";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -540,6 +547,7 @@ export interface OpsSdk {
 } | {
   status: "partial";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -619,6 +627,7 @@ export interface OpsSdk {
     retry: "never" | "after-input-change" | "after-state-change" | "bounded-transient";
   };
   data?: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -699,6 +708,7 @@ export interface OpsSdk {
 }) => Promise<{
   status: "completed";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -762,6 +772,7 @@ export interface OpsSdk {
 } | {
   status: "partial";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -833,6 +844,7 @@ export interface OpsSdk {
     retry: "never" | "after-input-change" | "after-state-change" | "bounded-transient";
   };
   data?: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -906,6 +918,7 @@ export interface OpsSdk {
 }) => Promise<{
   status: "completed";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -971,6 +984,7 @@ export interface OpsSdk {
 } | {
   status: "partial";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -1044,6 +1058,7 @@ export interface OpsSdk {
     retry: "never" | "after-input-change" | "after-state-change" | "bounded-transient";
   };
   data?: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -1106,7 +1121,7 @@ export interface OpsSdk {
   path?: string;
   /** One Rust regex STRING, e.g. "TODO|FIXME". */
   pattern: string;
-  /** Relative glob ARRAY, e.g. ["**\/*.ts","!vendor/**"]; omitted means all eligible files. */
+  /** Relative glob ARRAY, e.g. ["**\/*.ts","!vendor/**"]; "*.md" matches the top level only, "!" excludes. Omitted means all eligible files. */
   glob?: string[];
   /** Matching text (default), file paths, per-file counts, aggregate totals, or declaration lines for the matched identifier. */
   outputMode?: "files_with_matches" | "content" | "count" | "summary" | "definitions";
@@ -1131,6 +1146,7 @@ export interface OpsSdk {
 }) => Promise<{
   status: "completed";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -1199,6 +1215,7 @@ export interface OpsSdk {
 } | {
   status: "partial";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -1275,6 +1292,7 @@ export interface OpsSdk {
     retry: "never" | "after-input-change" | "after-state-change" | "bounded-transient";
   };
   data?: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -1349,6 +1367,7 @@ export interface OpsSdk {
 }) => Promise<{
   status: "completed";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -1411,6 +1430,7 @@ export interface OpsSdk {
 } | {
   status: "partial";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -1481,6 +1501,7 @@ export interface OpsSdk {
     retry: "never" | "after-input-change" | "after-state-change" | "bounded-transient";
   };
   data?: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -1591,6 +1612,7 @@ export interface OpsSdk {
 }) => Promise<{
   status: "completed";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -1654,6 +1676,7 @@ export interface OpsSdk {
 } | {
   status: "partial";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -1725,6 +1748,7 @@ export interface OpsSdk {
     retry: "never" | "after-input-change" | "after-state-change" | "bounded-transient";
   };
   data?: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -1830,6 +1854,7 @@ export interface OpsSdk {
     }[];
     error?: Record<string, JsonValue>;
     nextAction?: string;
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -1930,6 +1955,7 @@ export interface OpsSdk {
     }[];
     error?: Record<string, JsonValue>;
     nextAction?: string;
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -2038,6 +2064,7 @@ export interface OpsSdk {
     }[];
     error?: Record<string, JsonValue>;
     nextAction?: string;
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -2102,6 +2129,7 @@ export interface OpsSdk {
 }) => Promise<{
   status: "completed";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -2167,6 +2195,7 @@ export interface OpsSdk {
 } | {
   status: "partial";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -2240,6 +2269,7 @@ export interface OpsSdk {
     retry: "never" | "after-input-change" | "after-state-change" | "bounded-transient";
   };
   data?: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -2344,6 +2374,7 @@ export interface OpsSdk {
     }[];
     error?: Record<string, JsonValue>;
     nextAction?: string;
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -2441,6 +2472,7 @@ export interface OpsSdk {
     }[];
     error?: Record<string, JsonValue>;
     nextAction?: string;
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -2546,6 +2578,7 @@ export interface OpsSdk {
     }[];
     error?: Record<string, JsonValue>;
     nextAction?: string;
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -2652,6 +2685,7 @@ export interface OpsSdk {
     }[];
     error?: Record<string, JsonValue>;
     nextAction?: string;
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -2750,6 +2784,7 @@ export interface OpsSdk {
     }[];
     error?: Record<string, JsonValue>;
     nextAction?: string;
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -2856,6 +2891,7 @@ export interface OpsSdk {
     }[];
     error?: Record<string, JsonValue>;
     nextAction?: string;
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -2916,6 +2952,7 @@ export interface OpsSdk {
 }) => Promise<{
   status: "completed";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -2979,6 +3016,7 @@ export interface OpsSdk {
 } | {
   status: "partial";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -3050,6 +3088,7 @@ export interface OpsSdk {
     retry: "never" | "after-input-change" | "after-state-change" | "bounded-transient";
   };
   data?: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -3112,7 +3151,7 @@ export interface OpsSdk {
   pattern: string;
   /** Literal replacement text; empty deletes matches. */
   replacement: string;
-  /** Relative glob ARRAY, e.g. ["**\/*.ts","!vendor/**"]; omitted means all eligible files. */
+  /** Relative glob ARRAY, e.g. ["**\/*.ts","!vendor/**"]; "*.md" matches the top level only, "!" excludes. Omitted means all eligible files. */
   glob?: string[];
   /** 1-100000 inclusive. Default 100. */
   maxReplacements?: number;
@@ -3121,6 +3160,7 @@ export interface OpsSdk {
 }) => Promise<{
   status: "completed";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -3186,6 +3226,7 @@ export interface OpsSdk {
 } | {
   status: "partial";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -3259,6 +3300,7 @@ export interface OpsSdk {
     retry: "never" | "after-input-change" | "after-state-change" | "bounded-transient";
   };
   data?: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -3356,6 +3398,7 @@ export interface OpsSdk {
     nextAction?: string;
     sourceTotal?: number;
     contentHash?: string;
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -3465,6 +3508,7 @@ export interface OpsSdk {
     nextAction?: string;
     sourceTotal?: number;
     contentHash?: string;
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -3582,6 +3626,7 @@ export interface OpsSdk {
     nextAction?: string;
     sourceTotal?: number;
     contentHash?: string;
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -3660,6 +3705,7 @@ export interface OpsSdk {
 }) => Promise<{
   status: "completed";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -3717,6 +3763,7 @@ export interface OpsSdk {
 } | {
   status: "partial";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -3782,6 +3829,7 @@ export interface OpsSdk {
     retry: "never" | "after-input-change" | "after-state-change" | "bounded-transient";
   };
   data?: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -3843,6 +3891,7 @@ export interface OpsSdk {
 }) => Promise<{
   status: "completed";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -3906,6 +3955,7 @@ export interface OpsSdk {
 } | {
   status: "partial";
   data: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;
@@ -3977,6 +4027,7 @@ export interface OpsSdk {
     retry: "never" | "after-input-change" | "after-state-change" | "bounded-transient";
   };
   data?: {
+    /** Page ref:// via result; load it with tools.ops_load_sdk({tools:['result']}) if absent. */
     reference?: {
       /** Opaque ref://session/tool/uuid; a locator, never authority. */
       refId: string;

@@ -9,10 +9,10 @@ type DiscoveryConfig = ReturnType<typeof resolveDiscoveryConfig>;
 type PanelConfig = ReturnType<typeof resolvePanelConfig>;
 type ActivityConfig = ReturnType<typeof resolveActivityConfig>;
 /** Preset sections, in page order. */
-export declare const MODES: readonly ["minimal", "standard", "ptc", "cordis"];
+export declare const MODES: readonly ["minimal", "standard", "ptc", "ops-ptc", "cordis"];
 export type ModeKey = typeof MODES[number];
 /** Every section the row accepts. */
-export declare const FEATURES: readonly ["minimal", "standard", "ptc", "cordis", "discovery", "download-guard", "resultCache", "panel", "tui", "disk", "other"];
+export declare const FEATURES: readonly ["minimal", "standard", "ptc", "ops-ptc", "cordis", "discovery", "download-guard", "resultCache", "panel", "tui", "disk", "other"];
 export type Feature = typeof FEATURES[number];
 /** Bundle-wide switches; resident publication is deliberately mode-local. */
 export interface GlobalSwitches {
@@ -20,6 +20,8 @@ export interface GlobalSwitches {
     readonly hidePwsh: boolean;
     readonly hideOfficialTools: boolean;
     readonly dynamicTools: boolean;
+    /** Force this plugin's ops-ptc preset as the profile's default agent preset. */
+    readonly forceDefaultOpsPtc: boolean;
 }
 /** One section as the row runs it. */
 export interface FeatureState<T = Record<string, unknown>> {
@@ -35,6 +37,7 @@ export interface MergedConfig {
     readonly minimal: FeatureState<ModeConfig>;
     readonly standard: FeatureState<ModeConfig>;
     readonly ptc: FeatureState<ModeConfig>;
+    readonly 'ops-ptc': FeatureState<ModeConfig>;
     readonly cordis: FeatureState<ModeConfig>;
     readonly discovery: FeatureState<DiscoveryConfig>;
     readonly 'download-guard': FeatureState<DownloadGuardConfig>;

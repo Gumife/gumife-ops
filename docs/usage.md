@@ -23,7 +23,12 @@ are configured on the same page. Panel and TUI start off. Migrate saved legacy-r
 this row before removing obsolete overrides; OPS does not rewrite profiles automatically.
 
 Standard and Cordis publish resident Native tools; Minimal has no file baseline; PTC publishes
-typed APIs with a separate SDK loader. Residency, dynamic loading, Bash, file replacement and
+typed APIs with a separate SDK loader; OPS PTC (`ops-ptc`) is registered at plugin runtime and keeps
+that surface, adding the batch-call guidance from the editable `prompts/batching-guidance.md` once at
+session start, then shape notices for root `run_code` programs (`bypass`/`plan`/`shape`, each latched per
+ turn) appended as `additionalContexts` (on in the packaged bundle; see [presets](presets.md)).
+The default preset is forced by `global.forceDefaultOpsPtc` (on by default).
+Residency, dynamic loading, Bash, file replacement and
 Windows host-shell hiding are independently controlled. Global gates preserve saved per-preset
 intent. Explicit consumers use the same assembler; unlisted presets remain unchanged.
 [Configuration](configuration-reference.md) describes native Switch controls and exact custom ids;
@@ -105,7 +110,7 @@ Long command output that overflows the in-memory tail is spilled by the host sub
 
 ### Reclaiming OPS temporary state
 
-`dsh-ops cache status` reports every temporary resource OPS itself can reproduce, with its ownership evidence and the bytes it occupies: kept provision downloads under `<DSH_HOME>/dsh-ops/pending`, Niubash staging and previous siblings beside the fixed payload, quarantined Bash IPC generations, audit-store writer temporaries under `<root>/.dsh-ops`, and per-call Niubash execution trees. Nothing is deleted on a name pattern: a row is reclaimable only when its own record, receipt or provenance verifies, the path stays inside a known root, and no live lease names it.
+`dsh-ops cache status` reports every temporary resource OPS itself can reproduce, with its ownership evidence and the bytes it occupies: kept provision downloads under `<DSH_HOME>/dsh-ops/pending`, Niubash staging and previous siblings beside the fixed payload, quarantined Bash IPC generations, audit-store writer temporaries under `<root>/.dsh-ops`, legacy Niubash execution trees from 0.5.0–0.5.2, and non-current prepared Niubash versions plus broken/stage/retired leftovers. New calls reuse one prepared runtime, not temporary trees. Nothing is deleted on a name pattern: ownership evidence must verify inside a known root and no live lease may name it. Legacy execution trees may be incomplete or lack receipts, but every existing payload member must match the frozen bytes. Prepared directories instead belong to the exact manifest-hash namespace under the known prepared root; old manifests need not be installed. The current plain hash, unrelated names and links are excluded. Prepared reclamation renames a live name once before best-effort deletion, removes an already `.retired-` name in place, and keeps a refused rename for a later host start/reclaim.
 
 `dsh-ops cache reclaim` is the same report with a decision. It previews by default, deletes only with `--yes`, and refuses outright without `--all-hosts-stopped`, because several of these roots belong to processes that may still be running — stop every OPS host and Bash job first. Each row reports `deleted`, `kept` or `unverified` plus bytes; a removal that fails is moved aside for the next run. `--kind` narrows the run to one class, `--root` names an audit-store root explicitly, and `--json` prints the same facts as data. Kept provision downloads are also reclaimed automatically, under a count/byte/age budget, by the next `provision-shells` run.
 

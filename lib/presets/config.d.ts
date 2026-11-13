@@ -23,6 +23,10 @@ export interface ModeConfig extends ResolvedConfig {
     dynamicTools: boolean;
     /** Publish baseline file tools independently of progressive discovery. */
     residentTools: boolean;
+    /** Append batching guidance to PTC tool results (YAML-only; defaults on for OPS PTC). */
+    batchingGuidance: boolean;
+    /** Emit one structured line per delivered batching notice (YAML-only diagnostics). */
+    batchingTelemetry: boolean;
 }
 /** Every key a mode row accepts: the settings each enhanced preset really reads. */
 export declare const MODE_CONFIG_KEYS: readonly string[];

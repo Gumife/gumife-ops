@@ -16,6 +16,8 @@ export declare const en: {
     swResidentToolsHint: string;
     dynamicTools: string;
     dynamicToolsHint: string;
+    swForceDefaultOpsPtc: string;
+    swForceDefaultOpsPtcHint: string;
     featureEnabled: string;
     expandGroup: string;
     collapseGroup: string;
@@ -25,6 +27,8 @@ export declare const en: {
     featureStandardHint: string;
     featurePtc: string;
     featurePtcHint: string;
+    featureOpsPtc: string;
+    featureOpsPtcHint: string;
     featureCordis: string;
     featureCordisHint: string;
     featurePanel: string;
