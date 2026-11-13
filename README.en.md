@@ -34,9 +34,14 @@ Supported: Windows x64, Linux x64, and macOS 13+ on Apple Silicon or Intel
 > checkout to evaluate the candidate. See the [changelog](docs/CHANGELOG.md).
 
 - The single row enables the four built-in preset consumers: Standard and Cordis publish resident
-  Native file tools, PTC publishes typed APIs, and Minimal has no resident file baseline. Native
-  discovery and typed SDK loading are independently configured. Advanced selections activate in
-  the owning agent's next provider request, never by executing a discovery action.
+  Native file tools, PTC publishes typed APIs, and Minimal has no resident file baseline.
+  Batch-call guidance (`batchingGuidance`, on by default for Standard, PTC and Cordis) delivers the
+  English lesson from `prompts/batching-guidance.md`: one lesson at session start, then short
+  `additionalContexts` notices when a root `run_code` program breaks the `bypass`/`plan`/`shape`
+  shape categories (each latched once per turn), without touching the system prompt and without
+  blocking or rewriting the program. Native discovery and typed SDK loading are independently
+  configured. Advanced selections activate in the owning agent's next provider request, never by
+  executing a discovery action.
 - The PTC SDK catalogue has 18 APIs: 15 file/document tools, batch, result references and its loader.
   Only the configured resident or selected APIs are exposed. Native and PTC use separate outputs.
 - Discover bounded CSV/TSV, DOCX main-body paragraphs and a restricted PDF text layer. Binary DOC,

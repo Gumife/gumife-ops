@@ -12,8 +12,8 @@ Plugin authors can also mount the [public integration API](integration-api.md) i
 | --- | --- |
 | `global` | `bash`, `hidePwsh`, `hideOfficialTools`, `dynamicTools` all true; each gates the corresponding row-managed consumer choice |
 | `minimal` | Enabled; no resident file surface; optional Bash and dynamic selection |
-| `standard`, `cordis` | Enabled; resident Native reader/search/pager profile, optional Bash, replacement and discovery |
-| `ptc` | Enabled; typed resident APIs and progressive SDK loading under actual host PTC presentation |
+| `standard`, `cordis` | Enabled; resident Native inspect/glob/grep profile, optional Bash, replacement and discovery |
+| `ptc` | Enabled; typed resident APIs and progressive SDK loading under actual host PTC presentation, plus batch-call context guidance (`batchingGuidance`, default true for `ptc` in the packaged section; explicit false disables it) |
 | `presets` | Empty by default; map of exact preset ids to explicit consumer options |
 | `discovery` | Enabled; default built-in Native pool, maxResults 3, no always-loaded selections |
 | `panel`, `tui` | Disabled by default; opt-in capture and read-only sidebar |
@@ -25,7 +25,7 @@ Plugin authors can also mount the [public integration API](integration-api.md) i
 the resource inventory, the read-only `dsh-ops disk status` report and what it deliberately never scans.
 
 The page uses native Switch controls. Built-in cards start collapsed. Disabling a card greys its
-switches without erasing saved values. Standard/PTC/Cordis have `residentTools` (default true),
+switches without erasing saved values. Standard/PTC/OPS PTC/Cordis have `residentTools` (default true),
 independent of dynamic loading. Minimal retains its intentionally non-resident default; an explicit
 consumer for `minimal` can select a different profile. Bash has an independent publication switch.
 File replacement and Windows host-PowerShell hiding are independent.
@@ -42,6 +42,48 @@ Saves use exact nested paths and the revision read by the page. Unchanged fields
 conflicts retain the draft. Reset reloads current saved values. The runtime status section shows
 actual host platform, managed/Git Bash, PowerShell and companion facts. Installation/removal needs
 a preview and explicit execution; configuration saves do not deploy binaries or alter PATH.
+
+## Batch-call guidance (`batchingGuidance`)
+
+`standard`, `ptc` and `cordis` accept one extra YAML-only key, `batchingGuidance` (default true in the
+packaged section). It changes no tool surface: it only adds context around `run_code` programs. Off
+contributes no extra context; explicit `batchingGuidance: false` disables it. On, the guidance is delivered
+in two places, from an external English Markdown file:
+
+- **Once at session start**: one plugin-context message joins the session's first accepted non-empty
+  user-message batch (step-tail, source `dsh-ops:step-tail` / `batching-guidance`). It enters logged history,
+  so the model's first request already sees the whole procedure: the first-line `// plan:` comment, the
+  dependency split, the load-before-call step and four copyable trajectories.
+- **On a thin program**: when a **root** `run_code` program breaks one of three latched categories, a short
+  notice is appended to that call's own result as `additionalContexts`. The tool result keeps its value, its
+  content and its existing contexts; the program is never blocked or rewritten.
+- The three categories are `bypass` (file work through the shell or `node:fs`), `plan` (no `// plan:` on the
+  first physical line) and `shape` (a single operation in its own round trip). Each is latched once per turn,
+  and a program that complies with a category re-arms it, so a regression inside the same turn speaks again;
+  there is no per-turn cap.
+- Delivery priority is `bypass`, then `plan`, then `shape`: one program earns at most one notice.
+- Only the root call is inspected (`exec.parent === undefined`). Nested `tools.ops_*` calls belong to the PTC
+  execution and say nothing about the shape of the step.
+- The analysis is a literal heuristic over the program text: a loop or `map` counts one dispatch site, not its
+  runtime fan-out, and strings or comments can mislead it. Notices say so, nothing claims a measured dispatch
+  count, and a cancelled or never-dispatched call is not analysed.
+- Everything is plugin-context history and the tool schema is untouched, so the system prompt and its cache
+  survive. The lesson counts as spent only once it appears as a durable `user/message`; a batch withdrawn
+  before admission (cancellation, rejection) leaves the next accepted batch free to teach it again.
+
+`batchingTelemetry` (same row, YAML-only, default `false`) emits one structured log line per delivered
+notice, for example `dsh-ops batching: turn=3 category=plan plan=1 bypass=0 shape=2 total=3`. It is
+observation only: no context, no message, no extra dependency.
+
+The text file is `prompts/batching-guidance.md` (shipped with the package, English, editable). It is read
+once per path and cached in the process, so restart to apply edits; an unreadable file logs one warning and
+skips delivery, an empty file also skips, and a failed delivery only logs a warning without rewriting the
+tool result.
+
+**Contrast-arm usage.** To compare the guidance against a no-guidance baseline, set
+`batchingGuidance: false` on the section you want silent (for example `ptc`) and leave it true on the
+comparison section. Both keys are YAML-only: the plugin page has no switch, and a saved `dsh-ops` row
+override replaces the packaged config as a whole, so add them explicitly after upgrading.
 
 ## Explicit custom consumers
 
@@ -78,7 +120,7 @@ falling back to the built-in surface; scoped diagnostics remain accessible.
 | `profile` | `native`; shortcuts are `native`, `ptc`, `discovery`, `shell` |
 | `files` | true for native/PTC, false for discovery/shell; controls resident built-in file surface |
 | `residentTools` | true; false removes baseline residency, not explicit discovery selections |
-| `residentNames` | Native raw names: `inspect_local_file`, `glob`, `grep`, `read_files`, `result`; exact list may be empty |
+| `residentNames` | Native raw names: `inspect_local_file`, `glob`, `grep`; exact list may be empty. `read_files`/`result` use discovery by default |
 | `shell` | false except shell profile; authorized resident Bash, never a discovery choice |
 | `hidePwsh` | defaults to `replaceOfficial && shell`; independent Windows shell hiding |
 | `presentation` | native except PTC profile; selects projection, never changes host presentation |
@@ -147,14 +189,26 @@ report `CREDENTIAL_DENIED`, no effect and no retry, and do not disclose denied p
 `DSH_OPS_DENY_READ` can widen the fence; disabling the Native override is an explicit operator
 choice for that consumer, not an authorization grant.
 
-`DSH_OPS_EXEC_ROOT` names the parent directory of the per-call Windows Niubash execution tree
-(default: the OS temporary directory). Point it at an antivirus allow-list location or a specific
-volume to keep hardlink cloning on the payload's volume; a cross-volume root still works through the
-copy fallback recorded in the execution receipt. The root must not be inside the payload.
-`NIUBASH_VERIFY=deep` restores the full per-call payload re-hash; the default per-call check is
-stat-only (path set, sizes, directories, read-only seal, stable file identities and private-file link counts).
+Windows Niubash bytes are hashed against the frozen manifest only by the package build and
+`provision-shells --bash`. Selection checks that the pinned files are present with their pinned
+sizes and reads no contents. The first Bash call in a process prepares one copied runtime at
+`<DSH_HOME>/dsh-ops/shells/niubash-prepared/<manifest hash>`, including command faces and six
+startup directories. Source files are never hardlinked into it. Later calls reuse that runtime without
+per-call cloning, hashing, seals or execution receipts, while every call follows the current host policy (`confine` in restricted modes).
+`DSH_HOME` must place the prepared runtime outside the session workspace; each call enforces this.
+`DSH_OPS_EXEC_ROOT` and `NIUBASH_VERIFY=deep` are deprecated and ignored by runtime execution.
+Only offline legacy execution-tree reclamation still reads `DSH_OPS_EXEC_ROOT` to discover old roots.
+A prepared version missing a pinned file or with a wrong size is moved aside and rebuilt once from
+the selected payload; failed repair reports both causes instead of looping. After the first successful preparation in a process, other prepared
+versions and broken/retired leftovers, plus staging leftovers of the selected hash only are renamed to `.retired-<uuid>`
+siblings before best-effort deletion. Only exact prepared-version names and real directories are
+touched; a refused rename is not retried until the next host start. `cache status/reclaim --kind
+exec-tree` also lists/reclaims these non-current prepared directories (including other hashes'
+staging leftovers), never the current hash. If another profile with a different Niubash pin retires
+the selected version, its next call prepares that pin once from its selected verified source,
+without retiring other versions.
 
-On Windows restricted Bash requires the pinned MSYS and verified private IPC proxies. Unsupported
+Custom MSYS Bash in Windows restricted modes requires the pinned build and verified private IPC proxies. Unsupported
 custom Bash returns `EXECUTOR_UNAVAILABLE`; never bypass confinement or change shells as a repair.
 POSIX Bash uses the host executable and host sandbox. Worker and Shell explicit selections never
 silently substitute a different executable. PowerShell installation is a separate host action;
@@ -186,3 +240,4 @@ old executor. `configUpdateVersion` is a migration marker, not a capability swit
 
 - [Integration API](integration-api.md), [external providers](external-provider.md), [diagnostics](diagnostics.md)
 - [Internal architecture](internal-architecture.md), [usage](usage.md), [troubleshooting](troubleshooting.md)
+- [Dynamic tool directory](dynamic-tool-directory.md)

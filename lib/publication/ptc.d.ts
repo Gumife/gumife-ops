@@ -7,6 +7,10 @@ export interface PtcGate {
     guidance?: boolean;
     resident?: boolean;
     dynamic?: boolean;
+    /** Deliver the program-shape batch notice through tool-result context. */
+    batching?: boolean;
+    /** Emit one structured line per delivered notice; observation only, never context. */
+    telemetry?: boolean;
     allows(agent: Agent): boolean;
     watch?(notify: () => void): () => void;
 }

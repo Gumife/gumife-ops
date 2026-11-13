@@ -17,6 +17,8 @@ export interface PublicationLease {
     dispose(): void;
 }
 type Canonical = Omit<ToolDefinition, 'name' | 'execute'>;
+/** Reuse the source registration's exact decision for a conditional official fallback. */
+export declare function publicationAdmission(tool: ToolDefinition): ((activation: ToolActivationContext) => Promise<boolean>) | undefined;
 /** Exact live source identity; a matching name or output contract grants nothing. */
 export declare function ownsPublication(ctx: Context, tool: ToolDefinition): boolean;
 /**

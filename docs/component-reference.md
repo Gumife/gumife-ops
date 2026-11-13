@@ -18,6 +18,8 @@ The `dsh-ops` row owns built-in and explicitly configured consumer plans. Native
 `dsh-ops/shell`, `dsh-ops/file`, `dsh-ops/ptc` and `dsh-ops/hide-official` modules remain as
 unsupported legacy exports for old profiles and are not part of the bundle.
 
+The `ptc` section carries the YAML-only `batchingGuidance` (also accepted by `standard` and `cordis`): the English lesson arrives once in the session's first user-message batch (from `prompts/batching-guidance.md`, into history, never the system prompt), and a **root** `run_code` program that breaks one of the three latched shape categories — `bypass`, `plan` or `shape` — gets one short notice appended to its own result as `additionalContexts`; each category latches once per turn, a compliant program re-arms it, priority is `bypass` → `plan` → `shape`, and the program is never blocked or rewritten.
+
 The former `dsh-ops/background` component (FastCtx background jobs: `ops_run`, `ops_run_background`, `ops_job_output`, `ops_job_list`, `ops_job_kill`) has been removed. A profile row that still names it loads as a no-op: it accepts any config, publishes nothing, and logs one warning that the row can be deleted.
 
 ---
@@ -49,8 +51,8 @@ The shared catalogue has 20 entries. The generated PTC SDK contains 18 APIs: 15 
 
 ## Preset modes — file tools
 
-Standard and Cordis publish the resident OPS file surface: `ops_read_files`,
-`ops_inspect_local_file`, `ops_glob`, `ops_grep` and `ops_result`. The Minimal preset publishes
+Standard and Cordis publish the resident OPS file surface: `ops_inspect_local_file`, `ops_glob`
+and `ops_grep`. Load `ops_read_files` and `ops_result` through discovery when needed. The Minimal preset publishes
 no resident file tool; its sessions receive the dynamic-loading entry and activate advanced contracts
 through [tool discovery](discovery.md). PTC mode exposes the same capabilities through the typed SDK.
 Routing lists only the tools currently published in that scope.
@@ -145,7 +147,9 @@ Each reader separates scan, page, display and reference-capture completeness. A 
 ## PTC mode — native batches and result references
 
 The `dsh-ops/mode-ptc` row is on by default and publishes these tools only in sessions composed from
-the PTC preset. Its host row switch preserves explicit disablement and its configured pool.
+the PTC preset. Its host row switch preserves explicit disablement and its configured pool. The merged
+row describes it with the `ptc` section, which also carries the batch-call guidance by default. See the
+[batch-call guidance](configuration-reference.md) section of the configuration reference.
 
 ### `ops_batch`
 
@@ -264,7 +268,7 @@ current state. When a request was assembled before its replacement became visibl
 name it still carries is not refused, so a session is never told to call a tool that request was
 never given (#578).
 
-The resident `ops_read_files` is not the counterpart for `read`; Standard and Cordis publish
+The on-demand `ops_read_files` is not the counterpart for `read`; Standard and Cordis publish
 `ops_inspect_local_file`, `ops_glob` and `ops_grep` as the reviewed counterparts.
 
 The single row exports StandardSchemaV1 validation and public JSON schema descriptors. Its browser
