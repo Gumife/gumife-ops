@@ -7,8 +7,8 @@
 # file, ptc, hide-official, background) remain exported: a saved override for one
 # of those specifiers still loads its legacy module, it just cannot match this row.
 - insert:
-    - id: dsh-ops
-      name: dsh-ops
+    - id: dsh-ops-local
+      name: dsh-ops-local
       config:
         # Four bundle switches (one per preset switch), then each preset; all default on.
         global:
