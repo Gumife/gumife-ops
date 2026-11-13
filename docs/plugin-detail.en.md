@@ -2,7 +2,7 @@
 
 Local build of the OPS toolset. It improves token efficiency by adding `ops_*` tools and optionally hiding some official tools, with a small change surface and low intrusion, so it stays broadly compatible with other plugins.
 
-This package is a local adaptation of `dsh-ops@0.5.2`: it no longer ships the Niubash payload, and the Bash executor uses the system Git Bash directly.
+This package is a local adaptation of `dsh-ops@0.5.4`: it no longer ships the Niubash payload, the Bash executor uses the system Git Bash directly, and it omits the upstream `ops-ptc` preset.
 
 - (Windows only) Enable `ops_bash` with DSH-native bash semantics; the Standard preset uses it in place of the official pwsh, while compatibility mode keeps the official tools
 - Add `ops_` tools to the built-in presets (Standard, PTC, Cordis). This can be turned off. Minimal only gains the dynamic tool loading described below.
