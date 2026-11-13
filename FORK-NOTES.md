@@ -7,16 +7,16 @@
 
 ```bash
 cd E:/deepseek-workspace/dsh-ops-local
-git diff --name-status upstream main          # 37 改 / 170 删 / 1 增
+git diff --name-status upstream main          # 39 改 / 170 删 / 3 增
 ```
 
 ## 总览
 
 | 类别 | 数量 | 说明 |
 |---|---|---|
-| 修改 | 37 | 本地化改动 + ops-ptc 剥离 |
+| 修改 | 39 | 本地化改动 + ops-ptc 剥离 + dsh-llm 解析修复 |
 | 删除 | 170 | 159 个 Niubash 载荷 + 9 个 ops-ptc 相关 + 2 篇 ops-ptc 专文 |
-| 新增 | 1 | `.gitignore` |
+| 新增 | 3 | `.gitignore`、`FORK-NOTES.md`、`FORK-WORKFLOW.md` |
 
 ## 一、包身份改名（机械，勿丢）
 
@@ -101,7 +101,34 @@ DEFAULTS 保留但 UI 字段删除是有意的：配置解析器仍接受这两�
 `lib/components/ptc/package.json:2` 里的 `name = 'dsh-ops-ptc'` 是 **PTC 组件自身名**，
 与 ops-ptc 预设无关。
 
-## 五、复核命令
+## 五、修复 `@deepseek-ai/dsh-llm` 解析失败（0.5.4 引入的暴露）
+
+**症状**：宿主加载插件时报
+`Cannot find package '@deepseek-ai/dsh-llm' imported from E:\deepseek-workspace\dsh-ops-local\lib\adapter\dsh\host.js`，
+插件整个起不来。
+
+**根因**：`lib/adapter/dsh/host.js` 的 `loadUserMessage()` 原本是无条件裸导入
+`await import('@deepseek-ai/dsh-llm')`。裸名从插件目录（profile 里是 `link:` 软链）向上解析，
+而 `@deepseek-ai/dsh-llm` 只存在于 `app.asar/dsh/node_modules/` 内，插件树里没有，于是 MODULE_NOT_FOUND。
+这行 import 不是本地化引入的（与上游 0.5.4 逐字相同），0.5.2 时代它**从未被执行过**——
+0.5.3 新增的批量引导（batchingGuidance，`lib/publication/ptc.js` 的 `guidanceMessage`）
+第一次真正调用它，才把这个潜在缺陷暴露出来。
+
+**修法（沿用上游自己给 dsh-scope 写的回退链）**：上游 0.5.4 已经为 `loadScopes()` 加了
+`chooseScopeSource` 回退链，注释明说「a `link:`ed checkout resolves the copy inside that checkout」会
+解析错副本；但只修了 dsh-scope，漏了 dsh-llm。本次把同一套逻辑通用化后给 dsh-llm 用上：
+
+1. `hostScopesUrl()` / `profileScopesUrl()` 抽成通用 `hostModuleUrl(name)` / `profileModuleUrl(name)`
+   （分别用 `createRequire(hostEntry()).resolve(name)` 与 profile 层锚点解析），原两者变薄包装
+2. `chooseScopeSource` 逻辑抽成 `export function chooseModuleSource(bare, host, profile)`，
+   `chooseScopeSource` 变薄包装（保持 API 兼容）
+3. `loadUserMessage()` 改为走同一条回退链：先试 `import.meta.resolve`（缺失包会**同步抛**
+   `ERR_MODULE_NOT_FOUND`，必须 try/catch），再试宿主锚点、profile 锚点
+
+**合并后必须复核**：`git diff upstream main -- lib/adapter` 应**非空**（上游没有这个修复）。
+若上游后续版本自己修了 dsh-llm，此处应改为直接采用上游实现、删掉本节的本地补丁。
+
+## 六、复核命令
 
 合并后跑这一组，全部通过才算本地化没丢：
 
@@ -122,6 +149,9 @@ grep -n "field(at('tui'\|field(at('other'\|executorNiubash" lib/client/row-schem
 node --check lib/client.js
 find . -name '*.json' -not -path './.git/*' -not -name '*.bak-*' | while read f; do node -p "JSON.parse(require('fs').readFileSync('$f','utf8'))" >/dev/null 2>&1 || echo "BAD $f"; done
 
+# 4.5 dsh-llm 回退链在（上游没有这一行）
+git diff --stat upstream main -- lib/adapter    # 必须非空
+
 # 5. 配置解析器（真实 profile 行）
 node --input-type=module -e "
 import { resolveMergedConfig } from './lib/settings/merged.js';
@@ -137,7 +167,7 @@ console.log('forceDefaultOpsPtc present:', 'forceDefaultOpsPtc' in out.global);
 "
 ```
 
-## 六、宿主版本约束
+## 七、宿主版本约束
 
 `package.json` 的 `peerDependencies`：
 - `@deepseek-ai/cordis ~4.1.0`
