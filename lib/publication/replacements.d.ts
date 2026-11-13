@@ -8,5 +8,5 @@ export interface ReplacementPublication {
     gate: PublicationGate;
     keepOfficial(): boolean;
 }
-/** Hide only ready replacements. All registrations and guards follow the row lifetime. */
+/** Select the official fallback and its counterpart in the same host resolve. */
 export declare function mountReplacements(root: Context, publication: ReplacementPublication): void;

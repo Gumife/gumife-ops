@@ -2,6 +2,10 @@
 export declare class InvocationNotStarted extends Error {
     constructor();
 }
+/** Distinguishes an owned deadline from caller cancellation and worker signal death. */
+export declare class InvocationDeadlineError extends Error {
+    constructor();
+}
 /** Provider-neutral in-flight invocation ownership. Cancellation is cooperative, never a sandbox. */
 export declare class InvocationLifetime {
     readonly active: Map<AbortController, Promise<unknown>>;

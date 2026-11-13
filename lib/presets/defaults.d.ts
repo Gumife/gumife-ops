@@ -1,7 +1,7 @@
 /**
  * What each mode contributes to a session of its preset.
  *
- * This table is the product contract between the four mode rows and the shared
+ * This table is the product contract between the five mode rows and the shared
  * publication controllers: resident OPS tools, official tools replaced once
  * their OPS counterpart is visible, and whether the mode consumes the advanced
  * file tools through the discovery entry.
