@@ -156,7 +156,8 @@ git diff --stat upstream main -- lib/adapter    # 必须非空
 node --input-type=module -e "
 import { resolveMergedConfig } from './lib/settings/merged.js';
 import fs from 'node:fs';
-const yaml = await import('C:/Users/17152/.dsh/profiles/desktop/node_modules/yaml/dist/index.js');
+import { pathToFileURL } from 'node:url';   // Windows 下 import() 不收 C:/ 绝对路径，必须转 file://
+const yaml = await import(pathToFileURL('C:/Users/17152/.dsh/profiles/desktop/node_modules/yaml/dist/index.js').href);
 const arr = yaml.parse(fs.readFileSync('C:/Users/17152/.dsh/profiles/desktop/cordis.patch.yml','utf8'));
 const row = arr.find(x => x.id === 'dsh-ops-local');
 const out = resolveMergedConfig(row.config);
