@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "dsh-ops",
-    "description": "为 DSH 提供可选 Bash 和原生 Rust 工具以提高 token 效率；PowerShell 继续由宿主管理",
+    "title": "dsh-ops-local",
+    "description": "本地版 OPS 工具集：提供 ops_ 系列工具与 Bash 执行器，减少常见场景的 token 消耗",
     "detail": "docs/plugin-detail.zh.md"
   }
 }

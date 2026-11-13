@@ -1,16 +1,16 @@
 {
-  "name": "dsh-ops",
+  "name": "dsh-ops-local",
   "version": "0.5.2",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/T-Auto/dsh-ops.git"
+    "url": "git+https://github.com/Gumife/dsh-ops-local.git"
   },
-  "homepage": "https://github.com/T-Auto/dsh-ops#readme",
+  "homepage": "https://github.com/Gumife/dsh-ops-local#readme",
   "bugs": {
-    "url": "https://github.com/T-Auto/dsh-ops/issues"
+    "url": "https://github.com/Gumife/dsh-ops-local/issues"
   },
   "os": [
     "win32",
