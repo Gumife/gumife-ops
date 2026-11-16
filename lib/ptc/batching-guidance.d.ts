@@ -73,13 +73,23 @@ export interface ProgramNotice {
 }
 /** Per-agent latch over the three categories. */
 export interface ProgramLatch {
-    /** Start a host turn: every category re-arms. Repeating the same turn is a no-op. */
+    /** Advance the host turn. Repeating the same turn is a no-op; latches stay as they are. */
     noteTurn(agent: Agent, turn: number): void;
-    /** Record one program and return the notice it earns, if any. */
+    /**
+     * Record one program and return the notice it earns, if any.
+     *
+     * The notice is a reservation: the category stays armed until commit() confirms that
+     * the notice reached the host, so a failed delivery is offered again by the next program.
+     */
     observe(agent: Agent, code: unknown): ProgramNotice | undefined;
-    /** Whether a category may still deliver in this turn. */
+    /**
+     * Close the latch for a reserved notice once it was handed to the host.
+     * @returns whether this call closed it; a category that already delivered returns false.
+     */
+    commit(agent: Agent, category: BatchingCategory): boolean;
+    /** Whether a category may still deliver in this session. */
     isArmed(agent: Agent, category: BatchingCategory): boolean;
-    /** Deliveries so far this turn, for the optional telemetry line. */
+    /** Deliveries so far in this session, for the optional telemetry line. */
     stats(agent: Agent): {
         turn: number;
         plan: number;
@@ -104,10 +114,12 @@ export declare function noticeText(category: BatchingCategory, shape: ProgramSha
 /**
  * Create the per-agent latch used by the root `run_code` trigger.
  *
- * Compliance re-arms its own category, so a model that fixes a category and then
- * regresses earns a fresh notice instead of staying silent for the rest of the turn.
- * There is deliberately no per-turn cap: the cost of an extra short notice is bounded
- * by the notice text, while a missed correction lasts the rest of the turn.
+ * Each category speaks once per agent session. Compliance does not restore the right
+ * to speak: one delivery tells the model the rule exists, while the same notice repeated
+ * on every regression stops being read — past the first copy the marginal value is zero
+ * and the context cost keeps being paid. Only a fresh agent, or an explicit forget,
+ * restores the latches. A latch closes only once its notice reached the host: observe()
+ * reserves and commit() confirms, so an undelivered notice is retried, never lost.
  * @returns the latch; state is keyed by agent identity and never serialized.
  */
 export declare function createProgramLatch(): ProgramLatch;

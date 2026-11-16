@@ -1,7 +1,8 @@
 /** Read-only operator diagnostics for the current scope; no execution or selection side effects. */
 import type { Context, Agent } from '../adapter/dsh/types.js';
 import type { PublicationGate } from '../publication/types.js';
-export interface Diagnostic {
+import { type RuntimeVersion } from '../adapter/dsh/runtime-version.js';
+export interface Diagnostic extends RuntimeVersion {
     preset?: string;
     state: 'not-selected' | 'disabled' | 'ready' | 'degraded';
     tools: string[];

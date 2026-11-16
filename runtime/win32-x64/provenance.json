@@ -1,7 +1,11 @@
 {
-  "version": "0.5.4",
+  "version": "0.5.4-local.2",
   "target": "win32-x64",
   "executable": "dsh-ops-worker.exe",
-  "sha256": "5c9e2be92d77fdaf454380026993ab07be7fc760c0dffe296ba2c15693724e0b",
-  "source": "native/Cargo.lock + native/src + native/windows-metadata; original MIT Rust core"
+  "sha256": "47234117c2cd28108d7a4cc435143f0368a4c84e58042f0b7aab85f78d17d7fe",
+  "source": "native/Cargo.lock + native/src + native/windows-metadata; original MIT Rust core",
+  "note": "Staged from the official upstream npm package dsh-ops@0.5.5 (runtime/win32-x64/dsh-ops-worker.exe), not built on this host. This host has no MSVC linker, so a local Rust build is impossible here; the previous worker was likewise the official prebuilt dsh-ops@0.5.4 binary. version must equal this fork's package.json version for verifyPackagedWorker()/native-runtime check to pass.",
+  "upstream_version": "0.5.5",
+  "upstream_sha256": "47234117c2cd28108d7a4cc435143f0368a4c84e58042f0b7aab85f78d17d7fe",
+  "staged_at": "2026-11-16"
 }

@@ -16,6 +16,84 @@ never overridden. The batch-call guidance (`batchingGuidance`) is kept and defau
 `standard`, `ptc` and `cordis` sections (off for `minimal`), delivered from
 `prompts/batching-guidance.md`. Entries below this heading describe upstream releases verbatim.
 
+- `batchingGuidance` shape notices are now latched per agent session instead of per turn: each of
+  `bypass`, `plan` and `shape` delivers at most one notice, a compliant program no longer re-arms its
+  category, and a new turn no longer resets the latches. This is a local fork change on top of the
+  upstream 0.5.4 behaviour in `lib/ptc/batching-guidance.js`. Rationale: the same notice repeated on
+  every regression is not read again, so its marginal value is zero while the context cost keeps being
+  paid; only `forget()` (a fresh agent) restores the latches.
+
+- The program-shape latch is now spent only when its notice actually reached the host: `observe()` reserves
+  a category, `commit()` closes it, and a delivery that throws leaves the category armed so the next
+  violating program retries the same notice. Before this change a single failed delivery silenced that
+  category for the rest of the session with only a warning in the host log — observed as a `plan` notice
+  that never appeared after a restart while `bypass` and `shape` kept speaking. Local fork change in
+  `lib/ptc/batching-guidance.js` and `lib/publication/ptc.js`.
+
+- 本地改动：闩锁只在提醒真正送达宿主后才关闭。`observe()` 只预占类别，`commit()` 才关闩锁；投递抛错时
+  该类别保持上锁，下一条违规程序重试同一条文案。改动前一次投递失败会让该类在余下会话里彻底静默（宿主
+  日志只有一条 warn）——实测表现是重启后 `plan` 再也不出现，而 `bypass`、`shape` 正常投递。
+- The shell file-work classifier is now upstream 0.5.5's call site: `sites` is filtered to real `tools.*`
+  dispatch sites and each shell call is classified by `literalShellFileWork` against its literal
+  `command`/`script` argument, replacing the whole-program `SHELL_FILE_WORK` regex. Local fork change in
+  `lib/ptc/batching-guidance.js`; this fork's per-session latch, `reserve`/`commit` delivery and revision
+  `'3'` are unchanged. Rationale: the coarse regex accused any pipeline that merely mentioned `grep` or
+  `head` while missing a real `echo hi > out.txt` write; the token classifier only accuses a command that
+  actually reads or writes files (stdin filters are not file access).
+
+- 本地改动：shell 文件工作的分类改用上游 0.5.5 的接法——`sites` 先过滤成真正的 `tools.*` 调用点，再对每个
+  shell 调用用 `literalShellFileWork` 只看字面 `command`/`script` 串（stdin 过滤器不算文件访问），替换原先
+  整程序扫的 `SHELL_FILE_WORK` 粗正则。改动只在 `lib/ptc/batching-guidance.js`；本地的会话级闩锁、
+  `reserve`/`commit` 投递语义与 `BATCHING_GUIDANCE_REVISION = '3'` 不变。
+
+- Cherry-picked from upstream 0.5.5 without merging the release: the Rust search-side diagnostics and
+  paging (#867 `gap_examples`, `ENAMETOOLONG`/`ELOOP` classification, `INVALID_ARGUMENT`,
+  `include_directories`, the `ops-files` wording and the `patterns.rs` shallow-scan reporting) plus the
+  new or locally untouched JS modules `ptc/shell-file-work`, `adapter/dsh/runtime-version`,
+  `projections/native/render`, `projections/ptc/canonical-schema`, `capabilities/file` and
+  `integration/diagnostics`. The release is not merged wholesale because it edits files this fork
+  rewrites (`presets/ops-ptc`, `settings/*`, `client/*`, `publication/ptc.js`, `ptc/batching-guidance.js`).
+  Note: at merge time `ptc/shell-file-work.js` had no caller — upstream wires it inside its own
+  `batching-guidance.js`, which this fork replaces — and this fork wired it into its own copy the same
+  day, so shell/file classification now runs through the token classifier (see the bullet above).
+- 从上游 0.5.5 挑拣并入、不整体合并：Rust 搜索侧的诊断与分页（#867 的 `gap_examples`、
+  `ENAMETOOLONG`/`ELOOP` 分类、`INVALID_ARGUMENT`、`include_directories`、`ops-files` 文案与
+  `patterns.rs` 浅扫描报告），以及新增或本地未改写的 JS 模块 `ptc/shell-file-work`、
+  `adapter/dsh/runtime-version`、`projections/native/render`、`projections/ptc/canonical-schema`、
+  `capabilities/file`、`integration/diagnostics`。上游该版本会改到本 fork 已重写的文件
+  （`presets/ops-ptc`、`settings/*`、`client/*`、`publication/ptc.js`、`ptc/batching-guidance.js`），
+  故不整体合并。注意：并入当时 `ptc/shell-file-work.js` 没有调用方——上游把调用写在自己的
+  `batching-guidance.js` 里，而本 fork 换掉了那份文件——本 fork 当天就把它接进了自己那份，
+  shell 文件工作分类现在走 token 分类器（见上一条）。
+
+- `runtime/win32-x64/` now carries the official upstream `dsh-ops@0.5.5` prebuilt worker (sha256
+  `47234117…d7fe`, 4103680 bytes), staged by hand because this host has no MSVC linker and cannot build
+  Rust. The receipt's `version` must equal this package's version (`verifyPackagedWorker()` and
+  `native-runtime check` both require equality); it reads `0.5.4-local.2`, and the real origin is
+  recorded in the added `note` / `upstream_version` / `upstream_sha256` fields.
+- `runtime/win32-x64/` 现搭载上游 `dsh-ops@0.5.5` 官方预编译 worker（sha256 `47234117…d7fe`，4103680
+  字节）。本机没有 MSVC 链接器、无法自行编译 Rust，故手工暂存。回执的 `version` 必须等于本包版本
+  （`verifyPackagedWorker()` 与 `native-runtime check` 都要求相等），真实来源记录在新增的
+  `note` / `upstream_version` / `upstream_sha256` 字段里。
+- Version is now `0.5.4-local.2` in `package.json`, `dsh-plugin.json` and `runtime/win32-x64/provenance.json`:
+  the code carries 21 files and a worker from upstream 0.5.5, so a bare `0.5.4` no longer described it. The
+  `darwin-x64`, `darwin-arm64` and `linux-x64` receipts stay at `0.5.4` — they describe those targets' own 0.5.4
+  binaries, which this host never loads or verifies.
+- A fetch-only `upstream` remote (`https://github.com/T-Auto/dsh-ops.git`) was added so the next sync is
+  `git fetch upstream --tags` instead of fetching files by hand from unpkg and raw.githubusercontent. This
+  repository has no push target.
+- Upstream #887 was measured and not taken: the local `pool` still merges `config.allowedTools` unconditionally
+  (`lib/publication/ptc.js:51`), but the waste it removes only exists when `gate.dynamic === false`, i.e. `ptc`
+  mode with `dynamicTools` off (`lib/presets/builtin.js:47`, default true in `lib/presets/config.js:57`). This
+  profile keeps dynamic loading on, so the change saves nothing here.
+- 版本号改为 `0.5.4-local.2`（`package.json`、`dsh-plugin.json`、`runtime/win32-x64/provenance.json`）：代码里
+  已有 21 个来自上游 0.5.5 的文件和 0.5.5 的 worker，光写 `0.5.4` 已经名不副实。`darwin-x64`、`darwin-arm64`、
+  `linux-x64` 三份回执仍写 `0.5.4`——它们描述的是各自那份 0.5.4 官方产物，本机既不加载也不校验。
+- 新增只读 `upstream` remote（`https://github.com/T-Auto/dsh-ops.git`），下次同步用 `git fetch upstream --tags`
+  即可，不必再从 unpkg / raw.githubusercontent 逐个文件手动拉；本仓库没有任何 push 目标。
+- 上游 #887 实测后不并入：本地 `pool` 仍无条件并入 `config.allowedTools`（`lib/publication/ptc.js:51`），但它
+  省下的浪费只在 `gate.dynamic === false` 时存在，即 `ptc` 模式 + `dynamicTools` 关（`lib/presets/builtin.js:47`，
+  默认 true 见 `lib/presets/config.js:57`）。本 profile 开着动态加载，故此处收益为 0。
 ## [0.5.4] — 2026-11-11 — Patch release
 
 - Fix `ops-ptc` silently losing batching guidance when an older profile replaces the whole bundle row config and omits the new mode section. The code now defaults `batchingGuidance` to true for `ops-ptc` only; explicit false still disables it, other modes remain off, and telemetry remains opt-in.

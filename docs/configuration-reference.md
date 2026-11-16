@@ -58,9 +58,10 @@ in two places, from an external English Markdown file:
   notice is appended to that call's own result as `additionalContexts`. The tool result keeps its value, its
   content and its existing contexts; the program is never blocked or rewritten.
 - The three categories are `bypass` (file work through the shell or `node:fs`), `plan` (no `// plan:` on the
-  first physical line) and `shape` (a single operation in its own round trip). Each is latched once per turn,
-  and a program that complies with a category re-arms it, so a regression inside the same turn speaks again;
-  there is no per-turn cap.
+  first physical line) and `shape` (a single operation in its own round trip). Each speaks at most once per
+  agent session: compliance does not re-arm it and a new turn does not reset it, so a model that fixes a
+  category and then regresses hears the same notice only once. A notice is spent only once the host
+  accepted it: if delivery fails, the category stays armed and the next violating program retries it.
 - Delivery priority is `bypass`, then `plan`, then `shape`: one program earns at most one notice.
 - Only the root call is inspected (`exec.parent === undefined`). Nested `tools.ops_*` calls belong to the PTC
   execution and say nothing about the shape of the step.

@@ -38,7 +38,7 @@ Supported: Windows x64, Linux x64, and macOS 13+ on Apple Silicon or Intel
   Batch-call guidance (`batchingGuidance`, on by default for Standard, PTC and Cordis) delivers the
   English lesson from `prompts/batching-guidance.md`: one lesson at session start, then short
   `additionalContexts` notices when a root `run_code` program breaks the `bypass`/`plan`/`shape`
-  shape categories (each latched once per turn), without touching the system prompt and without
+  shape categories (each latched once per session; compliance does not re-arm it, and a notice is spent only after the host accepted it — a failed delivery leaves the category armed for the next violating program), without touching the system prompt and without
   blocking or rewriting the program. Native discovery and typed SDK loading are independently
   configured. Advanced selections activate in the owning agent's next provider request, never by
   executing a discovery action.
