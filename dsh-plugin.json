@@ -3,7 +3,7 @@
   "manifestVersion": "0.15",
   "id": "dsh-ops-local.native",
   "name": "dsh-ops-local",
-  "version": "0.5.4",
+  "version": "0.5.4-local.2",
   "license": "MIT",
   "facets": {
     "host": {

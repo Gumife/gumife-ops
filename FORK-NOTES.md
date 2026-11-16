@@ -175,3 +175,135 @@ console.log('forceDefaultOpsPtc present:', 'forceDefaultOpsPtc' in out.global);
 - `@deepseek-ai/dsh >=0.2.2-rc.1 <0.2.3-0`
 
 当前宿主 0.2.2-rc.1，满足。上游发版若抬高这个范围，宿主也得跟着升。
+## 八、本地行为差异：`batchingGuidance` 按会话上锁
+
+上游 0.5.4 的 `createProgramLatch()`（`lib/ptc/batching-guidance.js`）是**每轮**上锁：`noteTurn()` 换 turn 时
+整份重置 `armed`，且 `observe()` 里一段 `for (const entry of CATEGORY_PRIORITY) if (!violations[entry])
+state.armed[entry] = true;` 会让**合规程序给同类重新上膛**。二者叠加的实测后果：约 60 分钟、11 个 turn 的
+会话里同一 agent 收到 18 条注入共 15218 字符，其中 7436 字符（49%）是同一句话的重复。
+
+本地改为**按 agent 会话上锁**（每类最多一条）：
+
+- `noteTurn()` 只推进 `state.turn`，不再 `fresh()` 重置；重复 turn 仍是 no-op。
+- `observe()` 删除合规重上膛循环：一个类别投递过就保持 `armed[category] === false`。
+- 恢复路径只剩 `forget(agent)`（新 agent 或会话重建，见 `lib/publication/ptc.js:280`）。
+- **闩锁只在提醒真正送达后才关闭**（2026-11-15 补）：`observe()` 只返回 reservation，`commit(agent, category)`
+  才置 `armed=false` 并 `sent+=1`；`lib/publication/ptc.js` 在 `guidanceMessage()` 解析成功之后、telemetry 之前
+  调用 `commit()`，catch 分支不再消耗闩锁。改动前 `observe()` 立即关锁，一次投递失败（消息未被宿主接纳）
+  就让该类在本会话里永久静默，日志只留一条 `dsh-ops: batching notice delivery failed:`——实测表现为重启后
+  `plan` 一条都不出现、`bypass`/`shape` 照常。
+- 同一条程序若同时违规三类，仍会先后各得到一条（`bypass` → `plan` → `shape`），整会话上限 = 各一条。
+
+理由：一条提醒的边际价值在第 1 次投递时就兑现，第 N 次只是噪音，而上下文成本照付。
+同步改动：`batching-guidance.d.ts` 三处注释、`docs/` 六份文档、`README.md` 与 `README.en.md`。
+`docs/CHANGELOG.md` 的 0.5.3 段是上游原文，不改写；本地条目加在 `### Local fork` 段内。
+
+**可复跑验证**（fork 内没有 `test/`，脚本单独放在任务目录）：
+
+```bash
+cd E:/deepseek-workspace/ops-batching-guidance-once-per-session
+node verify.mjs                 # 改动后：17/17 通过（含 3 条 reserve/commit 断言）
+BG_MODULE='E:/deepseek-workspace/ops-batching-guidance-once-per-session/baseline.mjs' node verify.mjs
+                                # HEAD（含按会话上锁、不含 commit）：6/17，失败项含重复投递与闩锁提前关闭
+```
+
+`baseline.mjs` 由 `git -C E:/deepseek-workspace/dsh-ops-local show HEAD:lib/ptc/batching-guidance.js` 导出，
+用来证明这份脚本能抓住旧行为，而不是一个永远通过的空壳。
+
+
+## 九、从上游 0.5.5 挑拣并入（B1，2026-11-16）
+
+上游 0.5.5（2026-11-14 发布）与本地 0.5.4 的 `compare`：`ahead_by=10`、`files=75`。**没有整体 merge**，
+只挑与本地无冲突、不需要重新设计的部分；凡是本地已改写的文件（`package.json`、`dsh-plugin.json`、
+`cordis.patch.yml`、`presets/ops-ptc/*`、`lib/settings/*`、`lib/client/*`、`lib/publication/ptc.js`、
+`lib/ptc/batching-guidance.js`）一律不并。
+
+并入的 JS（12 个文件，均为新增或被本地未改写的文件）：
+
+- `lib/ptc/shell-file-work.js` + `.d.ts`（新）
+- `lib/adapter/dsh/runtime-version.js` + `.d.ts`（新；已接进 `lib/integration/diagnostics.js:13` 与 `:102`）
+- `lib/projections/native/render.js` + `.d.ts`（新）
+- `lib/projections/ptc/canonical-schema.js` + `.d.ts`（新）
+- `lib/capabilities/file.js` + `.d.ts`（覆盖，本地未改）
+- `lib/integration/diagnostics.js` + `.d.ts`（覆盖，本地未改）
+
+并入的 Rust 源（9 个）：`native/crates/ops-search/src/{scan,search,paging,patterns,scan_tests,search_tests,index_source_tests}.rs`
+与 `native/crates/ops-files/src/{file,file_path}.rs`（#867 的 Native 搜索诊断与分页）。
+
+**⚠️ B1 只兑现 6 项好处，不是 7 项**：`lib/ptc/shell-file-work.js` 在 `lib/` 下**没有任何引用者**
+（全库 grep 只命中它自己和 `.d.ts`）——上游的调用点在它自己的 `lib/ptc/batching-guidance.js` 里，
+而那份文件本地已改写（见第八节），B1 不覆盖它。所以「用 shell 或 `node:fs` 做文件工作被误判为 bypass」
+的收敛**未在 B1 生效**——当天即由 B2 接上，见第十节。
+
+**Rust worker 的来源（重要）**：本机**没有** MSVC 链接器——`C:\Program Files (x86)\Microsoft Visual Studio\2022`
+下为空，无 BuildTools、无 `vswhere.exe`，PATH 上只有 MSYS 的 GNU `link`，cargo 因此止于
+`link: extra operand …`（`error: could not compile generic-array (build script)`）。
+更关键的是：**本地原有的 worker 与 npm `dsh-ops@0.5.4` 官方 `provenance.json` 的 sha256 逐字节相同**
+（`5c9e2be9…`），说明这个包历来的 worker 都是官方预编译产物，本机从未编译过 Rust。
+因此 `runtime/win32-x64/` 直接暂存 npm `dsh-ops@0.5.5` 的官方 worker（`4103680` 字节，
+sha256 `47234117c2cd28108d7a4cc435143f0368a4c84e58042f0b7aab85f78d17d7fe`）。
+`provenance.json` 的 `version` 必须等于本包 `package.json` 的版本（`0.5.4`）——
+`verifyPackagedWorker()`（`lib/execution/runtime.js:42`）与 `native-runtime check`（`bin/native-runtime.mjs:79`）
+都要求相等，否则运行期 `throw new Error('Native worker provenance mismatch.')`；
+真实来源写在新增的 `note` / `upstream_version` / `upstream_sha256` 三个字段里（校验只比对四个字段，附加字段不影响）。
+
+**合并后必须复核**：`git diff upstream main -- lib/ptc/batching-guidance.js` 仍必须非空（闩锁是我们的）；
+`cd E:/deepseek-workspace/dsh-ops-local && node bin/native-runtime.mjs check --staged` 必须全绿；
+若上游把 `shellFileWork` 接进闩锁，B2 应改为直接采用上游实现并删除本节的本地分叉说明。
+
+**运行时确认 worker 确实是 0.5.5（2026-11-16，可复跑）**：0.5.5 改了「把目录当文件读」的报错文案——
+0.5.4 是 `inspect_local_file: path is a directory; use ops_glob or ops_grep`，
+0.5.5 是 `inspect_local_file: path is a directory; choose a file, or list directory entries with the shell`
+（`native/crates/ops-files/src/file.rs:243`、`:279`、`file_path.rs:146`）。这三处文案在 `lib/` 里一处都没有，
+只可能由原生 worker 产生，因此可用作判据：现场 `ops_inspect_local_file`（`ops_inspect_local_file` 常驻，无需加载）
+对一个目录返回新文案即证明运行中的 worker 是 0.5.5。手工对照：
+
+```bash
+cd /e/deepseek-workspace
+E='{"version":1,"requestId":"ab","component":"file","budget":{"timeoutMs":30000,"maxBytes":131072},"request":{"root":"E:/deepseek-workspace","scope":"ab","tool":"inspect_local_file","read_only":true,"args":{"path":"E:/deepseek-workspace/dsh-ops-local/docs","view":"text","offset":1,"limit":5}}}'
+printf '%s' "$E" | ./dsh-ops-local/runtime/win32-x64/dsh-ops-worker.exe                        # 新：choose a file, or list directory entries with the shell
+printf '%s' "$E" | ./dsh-ops-b1-merge/backup-20261116-1715/native-worker/dsh-ops-worker.exe   # 旧：use ops_glob or ops_grep
+```
+
+路径务必用正斜杠：反斜杠转义写错会得到 `invalid escape at line 1 column N` 的 preflight 错误，
+两个 worker 回的是同一段 JSON（逐字节相同），看起来像「新旧无差别」，是个假阴性陷阱。
+## 十、B2：把上游的 shell 文件工作分类器接进我们那份闩锁（2026-11-16）
+
+`lib/ptc/batching-guidance.js` 三处改动（备份：`dsh-ops-b2-wire/backup-20261116-1840/batching-guidance.js`）：
+
+1. 第 12 行新增 `import { literalShellFileWork } from './shell-file-work.js';`（`shell-file-work.js` 由 B1 并入）；
+2. `sites` 增加 `.filter(match => readable.bare.slice(match.index, match.index + 5) === 'tools')`，排除注释/字符串里的假派发点（原先字符串里写一句 `tools.x({...})` 就会计成一个调用点）；
+3. 把整程序粗正则 `SHELL_FILE_WORK.test(readable.code)` 换成**逐调用点**的 `literalShellFileWork(readable.code, match.index + match[0].length)`，随后删除已无引用的 `SHELL_FILE_WORK` 常量。
+
+**为什么这么定**：粗正则扫整段程序，管道里只要出现 `grep`/`head` 字样就被判成「用 shell 做文件工作」（实测 `printf … | ./w.exe | grep -o foo | head -2` 与纯 stdin 过滤都中招），而真正重定向写文件的 `echo hi > out.txt` 反而漏报。上游接法只看 shell 调用里的字面 `command`/`script` 串，再按 token 判断该命令是否真读写文件（stdin 过滤器不算文件访问）。本地的会话级闩锁、`reserve`/`commit` 投递语义与 `BATCHING_GUIDANCE_REVISION = '3'` 均不变——只换分类器，不动闩锁。
+
+**判据（可复跑）**：`cd /e/deepseek-workspace && node dsh-ops-b2-wire/probe-classifier.mjs`。
+改动前：`A cat`=true、`B 管道带 grep -o`=true、`D ls`=true、`E 纯 stdin 过滤`=true、`F echo hi > out.txt`=false、`G 字符串里的假调用点` sites=1；
+改动后：A=true、**B=false**、D=true、**E=false**、**F=true**、**G sites=0**，`C node:fs` 与 `H tools["ops_bash"]` 仍为 true。
+另跑闩锁回归 `cd E:/deepseek-workspace/ops-batching-guidance-once-per-session && node verify.mjs` → 17/17 passed。
+
+重启宿主后生效（桌面版不支持 `dshm_restart`）。
+## 十一、版本号、仓库同步与 #887 实测（2026-11-16）
+
+### 版本号：`0.5.4` → `0.5.4-local.2`
+
+改了三处：`package.json:3`、`dsh-plugin.json:6`、`runtime/win32-x64/provenance.json:2`。
+
+**为什么改**：代码里已经有 21 个来自上游 0.5.5 的文件和 0.5.5 的 worker，版本号却还写 `0.5.4`，将来回头看分不清哪些是上游 0.5.4 原样、哪些是并入的 0.5.5 内容。
+
+**为什么只改 win32-x64 那份 receipt**：`lib/execution/runtime.js:39-44` 只读当前运行目标的 `runtime/<target>/provenance.json` 并要求 receipt.version 等于 package.json 版本；`darwin-x64`、`darwin-arm64`、`linux-x64` 三份描述的是各自那份 0.5.4 官方产物，本机既不加载也不校验，改成本 fork 的版本号等于给别的字节写谎。将来真在别的平台重建，连同那份 worker 一起改。
+
+**worker 的版本含义**：`verifyPackagedWorker()` 强制 receipt.version 等于包版本，所以 win32-x64 的 receipt 现在写的是本 fork 的包版本，不是 worker 自己的上游版本；worker 的真实来源由 `upstream_version` / `upstream_sha256` / `note` 三个字段说明（0.5.5，sha `4723…7d7fe`）。
+
+### 上游 remote：只 fetch、不 push
+
+`git remote add upstream https://github.com/T-Auto/dsh-ops.git`，只为下次同步时 `git fetch upstream --tags` 取上游提交，省掉再从 unpkg / raw.githubusercontent 逐个文件手动拉。本仓库没有任何 push 目标，是纯本地 fork。
+
+### #887 首轮声明面：本地有那条浪费路径，但当前配置吃不到
+
+- 本地**没有**上游 #887 那道闸：`lib/publication/ptc.js:51` 的 `pool` 无条件并入 `config.allowedTools`，`:230` 再把 pool 里每个 API 都注册出去。
+- 但 `gate.dynamic === false` 时 `allowedApis` 返回空（`:61`）、`load_sdk` 不发布（`:254`）、`selected()` 对非常驻 API 恒为 false（`:62-63`）——那些声明就成了「登记了但没人能选」，这才是 #887 要省的那约 22.5k tokens。
+- 触发条件是 **`ptc` 模式 + `dynamicTools` 关**：`MODE_PLANS`（`lib/presets/defaults.js:9-12`）里只有 `ptc` 的 ptc 位为 true；`gate.dynamic` 取自 `plan.discovery`（`lib/consumer/mount.js:65`），ptc 的 discovery 就是 `config.dynamicTools`（`lib/presets/builtin.js:47`），默认 true（`lib/presets/config.js:57`）。
+- 现场是 ptc + dynamicTools 开（本会话 `ops_load_sdk` 能加载那 16 个 API 即是证据）→ pool 可被 loader 选中 → **现状收益 0**；上游那笔省 22.5k 的账只在关掉动态加载时成立。
+- 结论：**不并入 #887**。要真吃到这条收益就得关掉 dynamicTools（等于放弃动态加载），或者手动加 3 行闸（`gate.dynamic === false ⇒ pool = resident ∪ result`）——纯保险，不急。
+- 以上是代码路径判定，**没有实测首轮提示的字节数**；真要实测得先关掉 dynamicTools，再对比 `tools:sdk` 段长度。
