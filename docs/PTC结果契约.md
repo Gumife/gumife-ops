@@ -42,6 +42,12 @@ return { code: result.error.code, effectState: result.error.effectState,
 搜索扫描覆盖、快照捕获完整性和页面完整性是不同事实。读完已存储页不代表原始扫描完整。
 使用快照时检查 `data.source` 和原始搜索报告，详见[结果预算](结果预算.md)。
 
+已经完成的分页不再返回 `nextOffset`：读到末页、空页或 `coverage.isComplete` 为真时该字段整体缺席，
+不要据此再发一页；只有不完整页才给出 `nextOffset` 或 `continuation`。
+执行器撞到自身时间预算时返回 `code: "TIMEOUT"`、`effectState: "none"`、`retry: "never"`，
+含义是这次请求没有落盘、缩小范围重发即可；写入类请求超预算改报 `RESULT_UNKNOWN`，
+须先只读确认再决定是否重试。
+
 ## 生成类型声明
 
 `npm run build` 从与宿主校验和 SDK 段相同的能力清单及 Outcome schema 生成

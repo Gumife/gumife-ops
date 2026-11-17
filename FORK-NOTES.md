@@ -598,7 +598,16 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **修掉的缺陷（本轮实测暴露）**：`lib/projections/ptc/outcome.js` 里 `detailsRef` 的追加句原本无条件说「page them with ops_result instead of retrying」——但 `detailsRef` 是 job id（`j-…`，见 `lib/execution/jobs.js:72/171/183`），而 `ops_result` 只接受 `ref://` 引用，实测直接 `INVALID_ARGUMENT: Result requires page/release with an owned reference ID.`。改为：只有 `ref://` 才承诺可翻页，job id 只说「回执留在该 job 下，改正被拒的操作再发」。同时补两条按码建议：`UNSUPPORTED_DOCUMENT`（按字节而不是扩展名选读取器）、`DOCUMENT_PARSE_ERROR`（确认文件类型与是否被截断）。`test/local/outcome-guidance.test.mjs` 26 → **29** 条。
 
-**未修，留待决定**：`nextOffset` 在 `coverage.isComplete === true` 时仍会出现——`table.csv` 共 4 行却给 `nextOffset:5`，空页更把请求的 offset 原样返回（`ops_read_table offset:5` → `nextOffset:5`），照着走会原地打转。建议在投影层对 `isComplete` 为真的结果删掉 `data.nextOffset`；这会改变「完整结果仍带续传位」的现状，所以没擅自动。
+**未修，留待决定**：`nextOffset` 在 `coverage.isComplete === true` 时仍会出现——`table.csv` 共 4 行却给 `nextOffset:5`，空页更把请求的 offset 原样返回（`ops_read_table offset:5` → `nextOffset:5`），照着走会原地打转。建议在投影层对 `isComplete` 为真的结果删掉 `data.nextOffset`；这会改变「完整结果仍带续传位」的现状，所以没擅自动——**随后已修，见第二十七节**。
 要清的话，做法是在 `lib/local/profile.js` 加 `LOCALE_OVERRIDES`（en/zh 两张覆盖表 + `applyLocale(dict)`），源文件与 bundle 各接一次，与 `row-schema` 同一套接缝。
+## 二十七、分页末端与超时语义（2026-11-17）
+
+**`nextOffset` 只在真正还有下一页时出现**。`lib/projections/ptc/outcome.js` 新增 `withoutTrailingCursor(data, settled)`：投影后的完成分支若 `coverage.isComplete === true` 且 `data.nextOffset` 是整数，就把该键整体摘掉（`pageComplete === false` / `complete === false` 时不动）。动机是实测到的空转——`table.csv` 共 4 行却给 `nextOffset:5`，`ops_read_table offset:5` 更是把请求值原样返回，照着走会原地打转。
+未完成页仍然保留 `nextOffset`，因为 `lib/projections/ptc/continuation.js:64-70` 要用它造句柄：要求 `data.scanComplete === true`、`data.revision` 是 64 位小写十六进制、`integer(data.total)`、`nextOffset > offset` 且 `nextOffset <= total`，四条缺一就退回「没有安全续传」的 `RESULT_PARTIAL`。
+护栏：`test/local/outcome-contract.test.mjs` 新增 C12（完成页无 `nextOffset`、`coverage.isComplete` 为真）与 C13（未完成页保留 `nextOffset` 且带 `continuation`），50 → 58 行、13 条全过。
+
+**`TIMEOUT` 与结算页语义写进文档**：`docs/PTC结果契约.md` 在「搜索扫描覆盖…」那段之后补两段——已完成的分页不返回 `nextOffset`（末页、空页、`isComplete` 为真皆然）；执行器撞自身时间预算返回 `code: "TIMEOUT"` / `effectState: "none"` / `retry: "never"`，表示这次请求没有落盘、缩小范围重发即可，写入类超预算改报 `RESULT_UNKNOWN`，须先只读确认再决定是否重试。
+
+**运行时验收待重启**：投影层改动在活体进程里要等宿主重启才生效；重启后 `ops_read_table` 读 4 行 CSV 的末页应不再带 `data.nextOffset`。
 
 

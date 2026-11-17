@@ -46,5 +46,14 @@ check('C9 版本号不符的续传 token 解码为 undefined', decodeContinuatio
 check('C10 非前缀 token 解码为 undefined', decodeContinuation('xx' + tok) === undefined, null)
 check('C11 结果引用消失时 continuationFor 不伪造续传', continuationFor('grep', args, { scanComplete: true, items: [] }) === undefined, null)
 
+const tableArgs = { path: 'E:/x/table.csv', offset: 3, limit: 5 }
+const settledPage = { status: 'completed', scanComplete: true, pageComplete: true, complete: true, rowsObserved: 4, rowCount: 4, rowTotal: 4, nextOffset: 5, items: [{ row: 3, cells: ['c'], lineStart: 4, lineEnd: 4 }] }
+const o12 = toOutcome('read_table', tableArgs, settledPage)
+check('C12 已完成的分页不再带 nextOffset，但仍报 coverage.isComplete=true', o12.status === 'completed' && o12.data.nextOffset === undefined && !!o12.coverage && o12.coverage.isComplete === true && o12.data.items.length === 1, o12)
+
+const openPage = { status: 'completed', scanComplete: true, pageComplete: false, complete: false, rowsObserved: 4, rowCount: 2, total: 4, revision: '0123456789abcdef'.repeat(4), nextOffset: 3, items: [{ row: 1, cells: ['a'], lineStart: 1, lineEnd: 2 }, { row: 2, cells: ['b'], lineStart: 3, lineEnd: 3 }] }
+const o13 = toOutcome('read_table', { path: 'E:/x/table.csv', offset: 1, limit: 2 }, openPage)
+check('C13 未完成的分页保留 nextOffset 且带续传', o13.status === 'partial' && o13.data.nextOffset === 3 && typeof o13.continuation === 'string' && o13.coverage.isComplete === false, o13)
+
 console.log('summary pass=' + pass + ' fail=' + fail)
 process.exit(fail === 0 ? 0 : 1)
