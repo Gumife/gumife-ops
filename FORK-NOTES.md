@@ -548,3 +548,20 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **会失效的条件**：判定钉的是 `msys-2.0.dll` 的哈希与那三个目录的可执行面；Git for Windows 升级换掉这个 DLL 之后判定会翻成 `compatible: false`，届时受限模式才真的报 `EXECUTOR_UNAVAILABLE`。
 
+## 二十四、代码分层 L1：本地接缝模块 lib/local/（2026-11-17，自用定制）
+
+**问题**：本地化把「删掉 ops-ptc 预设」「改插件身份」这类自用定制直接写进了上游文件。后果是同一份文件里看不出哪些行是通用修复（可以回馈上游）、哪些是自用取舍（合并时要整天看着）；上游发新版时，每个文件都要人肉 diff 一遍才知道自己改过什么。
+
+**做法**：加一层 `lib/local/`，让自用定制有唯一住处，上游文件只留「接缝」——一行引用 + 一次派生调用，原表原文尽量不动。约定三层：**L1 本地档案**（`lib/local/profile.js`，唯一写死自用取舍的地方）、**L2 接缝**（上游文件里 import L1 并按档案派生）、**L3 通用修复**（`lib/execution/settlement.js`、`lib/projections/ptc/outcome.js` 等，原样保留，可按通用补丁回馈上游）。
+
+**档案内容**（`lib/local/profile.js` + `.d.ts`）：`IDENTITY{packageName, pluginName}`；`RETIRED_MODES = ['ops-ptc']`；`RETIRED_COMPONENTS = ['mode-ops-ptc']`；`REGISTER_RETIRED_PRESETS = false`（退役模块默认不加载，想要就置 true）；`POLICIES.batchingGuidance = mode => mode !== 'minimal'`；三个纯函数 `keepModes` / `keepComponents` / `withoutRetiredModes`。
+
+**接上的接缝**（10 个上游文件）：`lib/presets/types.js`、`lib/presets/defaults.js`、`lib/presets/config.js`、`lib/components/defaults.js`、`lib/settings/merged.js`、`lib/settings/merged.d.ts`、`lib/settings/runtime-contract.js`、`lib/settings/runtime-host.js`、`lib/config-updates.js`、`lib/index.js`。上游的表一律保留原条目（含 `'ops-ptc'` 与 `forceDefaultOpsPtc`），改写发生在派生结果上；退役预设的注册代码改成 `REGISTER_RETIRED_PRESETS` 门后的动态 `import()`。
+
+**踩到的回归（值得记）**：`lib/settings/merged.js` 的 `ENABLED_BY_DEFAULT` 是**默认值查询表**（`const enabled = raw.enabled ?? ENABLED_BY_DEFAULT[name];`），`modeState('ops-ptc', input['ops-ptc'])` 是**先求值再过滤**。把这张表也套上 `withoutRetiredModes` 之后默认值查不到，`resolveMergedConfig({})` 直接抛 `ConfigError: dsh-ops config: ops-ptc.enabled must be boolean`。修法：表恢复上游原文，退役只在返回对象（`modeStates`）那一层过滤。教训：过滤「默认值表」和过滤「结果对象」是两件事，前者会把解析路径打断。
+
+**验收**：新增 `test/local/local-profile.test.mjs` 26 条断言（四张模式表口径一致且无退役模式、组件表去 `mode-ops-ptc` 保 `mode-ptc`、三个纯函数、`resolveMergedConfig({})` 无 `ops-ptc` 段但 `global.forceDefaultOpsPtc === true` 且可关、`{ 'ops-ptc': {} }` 仍被拒、guidance 默认值与双向显式覆盖、身份与 `package.json` / `dsh-plugin.json` 一致、`lib/` 下除 `lib/local/` 与 `lib/client.js` 外无身份字面量），接进 `test/local/run-all.sh` 的 `local-profile-seams` 段。全量套件 `=== overall PASS`。
+
+**未做**：客户端那一刀（`lib/client/row-schema.js`、`lib/client/row-form.js`、以及预编译的 `lib/client.js` bundle）仍把自用取舍写在上游文件里——bundle 内联了 runtime-contract 与 `RowForm`，所以客户端接缝要同时改源文件与 bundle。
+
+
