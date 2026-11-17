@@ -436,3 +436,14 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **本次未证到**：影子是否真能压过官方（需改代码 + 重启才能测）；外部预设装配路径 `lib/integration/index.js:27` 的同样缺口未修（记为已知缺口）。
 
+**重启后的运行时验收（2026-11-17 13:06，已通过）**
+
+隐藏是条件式推进的，实测正好两段：
+
+1. 重启后第一眼：活体工具面 `Object.keys(tools)` 里官方 `read` 已消失，`ops_inspect_local_file` 在；官方 `glob`、`grep` 仍在。
+2. 调用 `ops_load_sdk({ tools: ['glob','grep','read_files','stat'] })` 之后再看：官方 `glob`、`grep` 也消失，`ops_glob`、`ops_grep`、`ops_read_files` 出现，且 `ops_glob` 返回 10 条、`ops_read_files` 读到内容（不是藏了没人接）。
+
+归因：`read` 对应 `inspect_local_file` 属常驻项，发布即准入，`when` 当场判 false 立刻隐藏；`glob`/`grep` 在 PTC 下是 discoverable，`lib/publication/replacements.js` 的 `return admission ? !await admission(activation) : …` 在它们被 loader 选中前仍为 true（保留官方），选中后才转 false。`write`/`edit` 始终在面上（不在替换目录里，符合设计）。
+
+**本次仍未证到**：外部预设装配路径 `lib/integration/index.js:27` 的同样缺口未修（记为已知缺口）。原本另一条「影子是否真能压过官方」已由上面的两段实测关闭。
+
