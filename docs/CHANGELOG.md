@@ -110,6 +110,15 @@ never overridden. The batch-call guidance (`batchingGuidance`) is kept and defau
   完整。离线验证：`node --check` + `verify-bash-contract.mjs` 13 条断言全过；既有回归不变（闩锁 17/17、投影层
   11/11 + 6/6、worker 用例 16/16）。运行时验收在宿主重启后做。上游 `main` 的 root 能力守卫改动与
   `includeHidden` 刻意未接，理由见 FORK-NOTES 第十三、十四节。
+- The local regression suites moved into the package: `bash test/local/run-all.sh` runs the per-session
+  batching latch (17 assertions), the PTC outcome projection (11 + 6 assertions) and the worker case table
+  (16 assertions, replayed against the packaged native worker). Fixtures carry `__REPO__`/`__WORKSPACE__`
+  placeholders so nothing depends on the author's checkout path, and `test/local/.gitignore` keeps the
+  replay artifacts (`out/`, `cases.resolved/`, `generated/`) out of the tree.
+
+- 本地改动：回归测试搬进仓库。`bash test/local/run-all.sh` 一次跑完会话级闩锁（17 条）、PTC 投影层
+  （11 + 6 条）与 worker 用例表（16 条，对着打包的 native worker 回放）。fixture 用 `__REPO__`/`__WORKSPACE__`
+  占位符，不依赖作者本机路径；回放产物由 `test/local/.gitignore` 排除。
 ## [0.5.4] — 2026-11-11 — Patch release
 
 - Fix `ops-ptc` silently losing batching guidance when an older profile replaces the whole bundle row config and omits the new mode section. The code now defaults `batchingGuidance` to true for `ops-ptc` only; explicit false still disables it, other modes remain off, and telemetry remains opt-in.

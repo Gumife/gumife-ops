@@ -1,0 +1,22 @@
+{
+ "version": 1,
+ "requestId": "cv-glob-docs-trunc",
+ "component": "file",
+ "budget": {
+  "timeoutMs": 30000,
+  "maxBytes": 131072
+ },
+ "request": {
+  "root": "__WORKSPACE__",
+  "scope": "contract-cases",
+  "tool": "glob",
+  "read_only": true,
+  "args": {
+   "pattern": ["*"],
+   "path": "__REPO__/docs",
+   "kind": "all",
+   "outputMode": "details",
+   "limit": 10
+  }
+ }
+}
