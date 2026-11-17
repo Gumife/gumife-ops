@@ -647,6 +647,19 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 **活体验收（在 YAML 里设 `toolCallTimeoutMs` 后重启）**：待做。
 
 **一个坑（这次真踩了）**：改版本号时 `git add -A` 与 `git status` 都说没变化，而 `git hash-object` 与 `git rev-parse HEAD:package.json` 明明不同。原因是这三个文件只改了一个字符（`local.2` → `local.3`），**大小不变、mtime 又被写回旧值**，git 信了 index 里的 stat 缓存，连 `git update-index --really-refresh` 都没唤醒它。强推办法是逐个 `git rm --cached <f> && git add <f>`，索引才会重新算 blob。以后凡是等长替换（版本号、单个字符）改完提交，先用 `git rev-parse :<f>` 与 `git hash-object <f>` 对一次。默认不写该键时应当与改前完全一致；写入 2000 后跑一条重量级只读 `ops_glob` 应在约 2 秒返回 `TIMEOUT` / `effectState:none`，而不是 30 秒后才停。
+## 三十、预算键的第四跳：三处调用点把它丢了（2026-11-17）
+
+**发现**：YAML 的 `ptc:` 行写入 `toolCallTimeoutMs: 3000` 并重启后，全盘只读 `ops_glob({path:'C:/', pattern:['**/*.zz-probe-none']})` 仍要 8577ms 才返回 `RESULT_PARTIAL`（`scannedFiles:10000`、`truncatedBy:'scan-budget'`），与默认 30s 行为一字不差。离线把同一行喂 `resolveModeConfig` 得到 3000，说明配置层没问题——丢在更下游。
+
+**根因**：`acquireSharedFile(agent, api, config)`（`lib/publication/scope-owner.js:38`）第 48 行读 `config.toolCallTimeoutMs ?? WORKER_TIMEOUT_MS`，但三个调用点传的都是窄对象，键在这里被丢掉：`lib/publication/ptc.js:234`（PTC 文件 API，活跃模式走这条）、`lib/publication/native.js:53`、`lib/discovery/controller.js:189`。同时 `lib/ptc/config.js` 的 `parsePtcConfig` 键白名单不含该键（写进去会直接 `Unknown PTC config key`），`lib/discovery/config.js` 的 `DISCOVERY_CONFIG_KEYS` 同理，`lib/presets/builtin.js:69` 构造 plan.ptc 时也没带它。
+
+**修法（8 文件）**：`lib/ptc/config.js` 与 `lib/discovery/config.js` 的行校验器接受该键并做范围校验（`<= MAX_WORKER_TIMEOUT_MS`，非法值沿用同一句 'up to 600000'）；`lib/presets/builtin.js:69` 的 plan.ptc 补 `toolCallTimeoutMs: config.toolCallTimeoutMs`；三处 `acquireSharedFile` 调用点都把它传进去；两个 `.d.ts` 同步（`PtcConfig` / `DiscoveryConfig` 加可选字段、`DISCOVERY_CONFIG_KEYS` 元组加名字）。
+
+**测试**：`worker-budget.test.mjs` 由 20 条增到 25 条——新增「ptc 行校验器带值」「ptc 行校验器拒 600001」「discovery 行校验器带值」「三处调用点源码守卫（`acquireSharedFile(... toolCallTimeoutMs: config.toolCallTimeoutMs)`）」「plan.ptc 守卫」。全量 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+**版本**：`0.5.4-local.3` → `0.5.4-local.4`（三处）。注意等长替换的 git stat 缓存坑：`package.json` / `dsh-plugin.json` / `runtime/win32-x64/provenance.json` 必须先 `git rm --cached` 再 `git add`，否则 `git status` 当作没改。
+
+**活体验收**：待重启后复跑同一条探针，预期约 3 秒返回 `TIMEOUT` / `effectState:'none'` / `nextAction` 指向缩小范围。
 
 
 
