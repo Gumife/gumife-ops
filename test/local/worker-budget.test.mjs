@@ -6,6 +6,8 @@ import { resolveConfig, LEGACY_FASTCTX_KEYS } from '../../lib/config.js';
 import { workerEnvelope, WORKER_TIMEOUT_MS, MAX_WORKER_TIMEOUT_MS } from '../../lib/execution/protocol.js';
 import { definition } from '../../lib/projections/ptc/contract.js';
 import { resolveModeConfig } from '../../lib/presets/config.js';
+import { parsePtcConfig } from '../../lib/ptc/config.js';
+import { resolveDiscoveryConfig } from '../../lib/discovery/config.js';
 import { FILE_TOOLS } from '../../lib/capabilities/registry.js';
 
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/u, '$1'));
@@ -79,6 +81,26 @@ check('the job executor forwards the configured budget', () => {
 check('the native runtime no longer clamps to 30s', () => {
     const source = readFileSync(path.join(root, 'lib/projections/native/runtime.js'), 'utf8');
     if (!source.includes('MAX_WORKER_TIMEOUT_MS')) throw new Error('clamp unchanged');
+});
+check('the ptc row validator carries the budget', () => {
+    if (parsePtcConfig({ toolCallTimeoutMs: 3000 }).toolCallTimeoutMs !== 3000) throw new Error('dropped by the ptc row');
+});
+check('the ptc row validator refuses an out-of-range budget', () => {
+    throws(() => parsePtcConfig({ toolCallTimeoutMs: 600001 }), /up to 600000/u);
+});
+check('the discovery row validator carries the budget', () => {
+    if (resolveDiscoveryConfig({ toolCallTimeoutMs: 3000 }).toolCallTimeoutMs !== 3000) throw new Error('dropped by discovery');
+});
+check('every shared file publisher passes the budget to the scope owner', () => {
+    for (const file of ['lib/publication/ptc.js', 'lib/publication/native.js', 'lib/discovery/controller.js']) {
+        const source = readFileSync(path.join(root, file), 'utf8');
+        if (!/acquireSharedFile\([^)]*toolCallTimeoutMs: config\.toolCallTimeoutMs/u.test(source))
+            throw new Error(`${file} drops the budget`);
+    }
+});
+check('the resolved consumer plan hands the budget to the ptc publication', () => {
+    const source = readFileSync(path.join(root, 'lib/presets/builtin.js'), 'utf8');
+    if (!source.includes('toolCallTimeoutMs: config.toolCallTimeoutMs')) throw new Error('plan.ptc drops the budget');
 });
 console.log(`=== ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exitCode = 1;

@@ -7,5 +7,6 @@ export interface PtcConfig {
     required: boolean;
     allowedTools: ApiName[];
     alwaysLoaded: ApiName[];
+    toolCallTimeoutMs?: number;
 }
 export declare function parsePtcConfig(raw?: unknown): PtcConfig;
