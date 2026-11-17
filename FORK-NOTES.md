@@ -527,3 +527,15 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **未做**：worker 端的 `exit 124` 判定本身在 Rust 里，改不了；`toolCallTimeoutMs` 目前没有逐调用覆盖，超时只能靠缩小请求躲开。
 
+## 二十三、受限模式下系统 Git Bash 的可用性实测（2026-11-17，自用定制）
+
+**问题**：本地化删掉 Niubash 载荷、改用系统 Git Bash 之后，[bash-ipc.js](dsh-ops-local/lib/bash-ipc.js) 的通用劝告里写着「A custom bashPath or system Git for Windows works only in danger-full-access」，读起来像「切回 workspace-write 就用不了 `ops_bash`」——这是本地化最容易误判的一处。
+
+**真正的判定**：门在 `restrictedCompatibility(file, { platform })`（`lib/bash-ipc.js:60-87`）。win32 上要求 Bash 旁有 `usr/bin/msys-2.0.dll`、`runtime/win32-x64/bash-ipc/provenance.json` 的 `platform === 'win32-x64'` 且其 `msysSha256` 等于该 DLL 的 sha256；另按 size/mtime + 哈希复核 `usr/bin`、`ucrt64/bin`、`cmd` 三个目录的可执行面。
+
+**函数级实测**：`restrictedCompatibility('C:/Program Files/Git/bin/bash.exe')` → `compatible: true`，`reason: 'its msys-2.0.dll matches the pinned MSYS build'`，`msysSha256` 与 `expectedSha256` 同为 `2a89b7c31b323c42e2fb37900af087aeb27417694e630a210bc75b0369410bc7`。
+
+**端到端实测（workspace-write）**：`echo hi-from-ops-bash-restricted`、`cat dsh-ops-local/package.json | head -2`、`echo probe-ok > .scratch/ops-bash-restricted-probe.txt && cat …` 三条全部 exit 0，回执都是 `sandbox.mode: 'workspace-write'`、`denied: false`。
+
+**会失效的条件**：判定钉的是 `msys-2.0.dll` 的哈希与那三个目录的可执行面；Git for Windows 升级换掉这个 DLL 之后判定会翻成 `compatible: false`，届时受限模式才真的报 `EXECUTOR_UNAVAILABLE`。
+
