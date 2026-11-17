@@ -628,5 +628,26 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **诚实的边界**：本轮没能现场复现一次 30s 的活体超时——整盘 `glob E:/` 与整盘 `grep E:/` 都在几秒内撞上 `EACCES` 缺口返回 `RESULT_PARTIAL`（`scannedFiles: 3150`），worker 比预期快得多，压不出超时。因此「超时文案」的活体验证依据是：上一轮用同一段代码（同样的 `files.js:247` → `failure(..., "none")` 默认值）现场打出了旧文案；本轮同一次重启装进的新模块打出新文案。仍然缺的只有「同一句话在一次真实 30 秒超时里出现」这一步。
 
+## 二十九、`toolCallTimeoutMs` 从死键变成真开关（2026-11-17）
+
+**为什么拿它开刀**：上一节刚把「真开关是常量、配置项是死的」写成结论，这个结论本身就是个缺陷——类型层 `lib/execution/boundary.d.ts:6` 与 `lib/projections/native/runtime.d.ts:11` 早在声明 `toolCallTimeoutMs?: number`，`lib/execution/files.js:192` 也一直在传 `config?.toolCallTimeoutMs`，只有 `lib/config.js` 把它当遗留键丢掉。也就是说功能只差最后一环，不是新造一个旋钮。
+
+**改动**：`LEGACY_FASTCTX_KEYS` 只剩 `serverName` / `enableShellTools`；`CORE_CONFIG_KEYS` 显式接收 `toolCallTimeoutMs`；`resolveConfig` 校验（正数、有限、不超过上限）后把它放进返回对象；`lib/execution/protocol.js` 新增 `MAX_WORKER_TIMEOUT_MS = 600000`，`workerEnvelope` 的夹取从 `Math.min(timeout, WORKER_TIMEOUT_MS)`（只能调小，配置调大无效）改为 `Math.min(timeout, MAX_WORKER_TIMEOUT_MS)`；上限 `MAX_TOOL_CALL_TIMEOUT_MS` 由 2_147_483_647 收到 600000。默认值不变，仍是 30000。
+
+**四个消费点接上**：`lib/execution/files.js:192` 原本就在传（现在真的拿到了值）；`lib/execution/jobs.js:133` 从 `undefined` 改为 `config?.toolCallTimeoutMs`；`lib/projections/native/runtime.js:64` 从「先 `?? WORKER_TIMEOUT_MS` 再夹到 30s」改为夹到 600000；`lib/projections/ptc/contract.js` 的 `definition()` 加第三参 `timeoutMs = WORKER_TIMEOUT_MS + 2000`，`lib/publication/ptc.js` 两处调用改为 `(config.toolCallTimeoutMs ?? WORKER_TIMEOUT_MS) + 2000`——流式工具的实际存活上限必须始终比 worker 预算宽 2 秒，否则 worker 还没宣布超时，宿主先掐断连接。
+
+**设置页仍然不可编辑**：`lib/components/shell/index.js:8` 的 `NON_EDITABLE_CONFIG_KEYS` 保留该键，只能走 YAML。理由是这类预算属于运维参数，放面板里点错一下会把整段时间预算压低，而症状（所有工具一起变慢或超时）离原因太远。
+
+**测试**：新增 `test/local/worker-budget.test.mjs` 18 条（默认值 30s、上限 600000、不再属遗留键、缺省为 undefined、45000 原样返回、0/负数/600001/带引号的数字都被拒、envelope 45000 不被砍回 30s、999999 夹到 600000、省略仍是 30000、`definition()` 默认 32000 且可传 47000、源码守卫确认 files.js/jobs.js 都传 `config?.toolCallTimeoutMs`、native 已用新上限）与 `test/local/identity-consistency.test.mjs` 6 条（三处版本一致、版本形状 `0.x.y-local.n`、`IDENTITY.packageName`/`pluginName`/`dsh-plugin.json` 与 `package.json` 同名、worker receipt 带完整 sha256 与 upstream 来源）。两条都挂进 `run-all.sh`。
+
+**版本**：`0.5.4-local.2` → `0.5.4-local.3`，三处 `package.json` / `dsh-plugin.json` / `runtime/win32-x64/provenance.json`。worker 二进制没换，仍是官方 0.5.5 预编译产物，只改了 receipt 的 version 字段（`verifyPackagedWorker()` 要求它等于 package.json 版本）。
+
+**离线验收**：`bash test/local/run-all.sh` → `=== overall PASS`（worker-budget 18 / identity-consistency 6 / next-step 9 / hide-official 20 / outcome-contract / outcome-guidance / outcome-total 6 / settlement / local-profile / client-seam / worker-case-asserts 16）。
+
+**活体验收（在 YAML 里设 `toolCallTimeoutMs` 后重启）**：待做。
+
+**一个坑（这次真踩了）**：改版本号时 `git add -A` 与 `git status` 都说没变化，而 `git hash-object` 与 `git rev-parse HEAD:package.json` 明明不同。原因是这三个文件只改了一个字符（`local.2` → `local.3`），**大小不变、mtime 又被写回旧值**，git 信了 index 里的 stat 缓存，连 `git update-index --really-refresh` 都没唤醒它。强推办法是逐个 `git rm --cached <f> && git add <f>`，索引才会重新算 blob。以后凡是等长替换（版本号、单个字符）改完提交，先用 `git rev-parse :<f>` 与 `git hash-object <f>` 对一次。默认不写该键时应当与改前完全一致；写入 2000 后跑一条重量级只读 `ops_glob` 应在约 2 秒返回 `TIMEOUT` / `effectState:none`，而不是 30 秒后才停。
+
+
 
 
