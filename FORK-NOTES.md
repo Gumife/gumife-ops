@@ -447,3 +447,15 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **本次仍未证到**：外部预设装配路径 `lib/integration/index.js:27` 的同样缺口未修（记为已知缺口）。原本另一条「影子是否真能压过官方」已由上面的两段实测关闭。
 
+## 十八、契约审计：承诺与实测（2026-11-17）
+
+判据是插件自述的目的——工具答案可核验，拆成五条：不完整不许冒充完整、partial 必须带续传、报错给下一步、写入带版本前提、IO 留在沙箱与审计通道。方法是 PTC 模式下的黑盒实测，只诊断、未改代码。
+
+**成立的四条（一手证据）**：`inspect_local_file` 限页 → `partial` + `coverage.isComplete:false` + 续传句柄；伪造续传句柄 → `SEARCH_STALE` + 「Discard the continuation and start a fresh bounded query; the cursor grants no authority.」；`ops_write_file` 拿 `expectedRevision: 'absent'` 覆盖已存在文件 → `REVISION_CONFLICT` + `retry: after-state-change`，文件 SHA256 一字未变，换真 revision 才写成功；`ops_batch` 失败仍返回 `detailsRef`，`ops_result` 每页带 `sourceTotal`/`contentHash`，`release` 后再 page → `REFERENCE_EXPIRED`。
+
+**缺口（详见报告）**：G1 三条 RESULT_UNKNOWN 分支无 nextAction（`lib/projections/ptc/outcome.js` 的 `failure()` 只在传入时附上）；G2 整个 INVALID_ARGUMENT/NOT_FOUND 家族共用一句泛化 nextAction，batch 失败不回指 `detailsRef`（最值得修）；G3 错误 message 漏出宿主语言原文（`系统找不到指定的文件。 (os error 2)`）；G4 coverage 被泛化到存储行分页等无覆盖语义的场景（`{scannedFiles: 0, matchedCount: 0}`）；G5 `put` 回执 `omitted: 5` 易被误读为丢行；G6 「无安全续传」失败给 `retry: never` 而同回执却让你换法重查；G7 worker 时间预算超限是 `exit 124` 硬退出、无结构化回执（Rust 侧，本机无工具链改不了）；G8 写工作区外是否被拒未测（测试本身会越界落文件）。
+
+报告全文：`E:/deepseek-workspace/dsh-ops-audit/REPORT-2026-11-17.md`。
+
+**结论**：五条契约里四条在实测面上成立，唯一整体不成立的是 G7（时间预算无回执）；其余是文案与语义精度问题，不是「说一套做一套」。
+
