@@ -1,0 +1,21 @@
+{
+ "version": 1,
+ "requestId": "cv-inspect_local_file",
+ "component": "file",
+ "budget": {
+  "timeoutMs": 30000,
+  "maxBytes": 131072
+ },
+ "request": {
+  "root": "__WORKSPACE__",
+  "scope": "contract-cases",
+  "tool": "inspect_local_file",
+  "read_only": true,
+  "args": {
+   "path": "__REPO__/docs",
+   "view": "text",
+   "offset": 1,
+   "limit": 5
+  }
+ }
+}

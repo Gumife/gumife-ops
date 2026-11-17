@@ -367,3 +367,37 @@ printf '%s' "$E" | ./dsh-ops-b1-merge/backup-20261116-1715/native-worker/dsh-ops
 3. 判据只看最新那条信封：`new === true && old === false`。
 
 复跑：`cd E:/deepseek-workspace/dsh-ops-upstream-dynamics && node verify-runtime-desc.mjs` → exit 0 / `VERDICT PASS`。当前输出：`mark records : system/message=22 tool/ptc-dispatch=10 …`、`envelopes : 22`，最后三条信封 `line 3444 old=true new=false` / `line 3596 old=true new=false` / `line 4821 old=false new=true`。
+
+## 十六、本地回归测试搬进仓库（2026-11-17）
+
+四套断言原散在工作区的三个目录里，而安装包自带的 `test/` 是空的。现在合成一条命令：
+
+```bash
+cd E:/deepseek-workspace/dsh-ops-local
+bash test/local/run-all.sh        # 任一子套件失败则整体 FAIL
+```
+
+```
+test/local/run-all.sh                    总运行器（逐个跑并汇总退出码）
+test/local/batching-guidance.test.mjs    闩锁 17 条（原 ops-batching-guidance-once-per-session/verify.mjs）
+test/local/outcome-contract.test.mjs     投影层 11 条（原 dsh-ops-contract-verify/outcome-contract.test.mjs）
+test/local/outcome-total.test.mjs        投影层 6 条（原 dsh-ops-contract-verify/outcome-total.test.mjs）
+test/local/worker-cases/                 worker 用例表 16 条（cases/ 模板 + run-cases.sh 回放 + check-cases.mjs 断言 + mk-resume.mjs 造续传信封）
+```
+
+实跑（2026-11-17，从零开始：先删 `out/`、`generated/`、`cases.resolved/`）：17/17、11/11、6/6、16/16，总判 `PASS`，exit 0。
+
+搬动时三处必要改动（都为了不依赖本机绝对路径）：
+
+1. `outcome-*.test.mjs` 的 import 由 `../dsh-ops-local/lib/...` 改成 `../../lib/...`。
+2. `batching-guidance.test.mjs` 的模块路径由写死的 `E:/deepseek-workspace/dsh-ops-local/lib/ptc/batching-guidance.js` 改成 `fileURLToPath(new URL('../../lib/ptc/batching-guidance.js', import.meta.url))`（仍可用 `BG_MODULE` 覆盖）。
+3. worker 用例的 fixture 改成 `__REPO__` / `__WORKSPACE__` 占位符，`run-cases.sh` 用 `pwd -W` 解出仓库根、运行时 sed 替换后再喂 worker（所以 `cases.resolved/` 是运行期产物）；worker 可执行文件可用 `DSH_OPS_WORKER` 覆盖。
+
+另有两处刻意放宽，避免断言钉死文档内容（doc 一改就误报）：
+
+- W5 原写死 `matchedTotal === 1689` → 改为 `matchedTotal === matchedObserved > 0`。
+- W7 原写死 `scannedFiles === 126 && skippedFiles === 8` → 改为 `skippedFiles === skipReasons.pattern && scannedFiles >= 1`。
+
+`test/local/.gitignore` 排除 `out/`、`cases.resolved/`、`generated/`（回放产物，可随时重生成）。
+
+没搬 `verify-bash-contract.mjs` 与 `verify-runtime-desc.mjs`：前者断言本 fork 的解析契约落点，后者读本机会话记录（`~/.dsh/sessions/...`），都不属于插件自身的回归面，仍留在 `dsh-ops-upstream-dynamics/`。
