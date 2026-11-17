@@ -453,7 +453,7 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **成立的四条（一手证据）**：`inspect_local_file` 限页 → `partial` + `coverage.isComplete:false` + 续传句柄；伪造续传句柄 → `SEARCH_STALE` + 「Discard the continuation and start a fresh bounded query; the cursor grants no authority.」；`ops_write_file` 拿 `expectedRevision: 'absent'` 覆盖已存在文件 → `REVISION_CONFLICT` + `retry: after-state-change`，文件 SHA256 一字未变，换真 revision 才写成功；`ops_batch` 失败仍返回 `detailsRef`，`ops_result` 每页带 `sourceTotal`/`contentHash`，`release` 后再 page → `REFERENCE_EXPIRED`。
 
-**缺口（详见报告）**：G1 三条 RESULT_UNKNOWN 分支无 nextAction（`lib/projections/ptc/outcome.js` 的 `failure()` 只在传入时附上）；G2 整个 INVALID_ARGUMENT/NOT_FOUND 家族共用一句泛化 nextAction，batch 失败不回指 `detailsRef`（最值得修）；G3 错误 message 漏出宿主语言原文（`系统找不到指定的文件。 (os error 2)`）；G4 coverage 被泛化到存储行分页等无覆盖语义的场景（`{scannedFiles: 0, matchedCount: 0}`）；G5 `put` 回执 `omitted: 5` 易被误读为丢行；G6 「无安全续传」失败给 `retry: never` 而同回执却让你换法重查；G7 worker 时间预算超限是 `exit 124` 硬退出、无结构化回执（Rust 侧，本机无工具链改不了）；G8 写工作区外是否被拒未测（测试本身会越界落文件）。
+**缺口（详见报告）**：G1 投影层从不自己生成 nextAction，三条 RESULT_UNKNOWN 分支留空（确定性单元矩阵 11 条工件里 6 条产出无 nextAction 的失败）；G2 nextAction 质量**按错误码分裂**——SEARCH_STALE/REVISION_CONFLICT/REFERENCE_EXPIRED/TABLE_PARSE_ERROR 各自具体，INVALID_ARGUMENT/NOT_FOUND/IS_DIRECTORY 走泛化文案，batch 失败不回指 `detailsRef`（上一版写成「整个家族共用一句」不准确，已更正）；G3 错误 message 漏出宿主语言原文（`系统找不到指定的文件。 (os error 2)`）；G4 coverage 被泛化到存储行分页等无覆盖语义的场景（`{scannedFiles: 0, matchedCount: 0}`）；G5 `put` 回执 `omitted: 5` 易被误读为丢行；G6 「无安全续传」失败给 `retry: never` 而同回执却让你换法重查；G7 worker 时间预算超限是 `exit 124` 硬退出、无结构化回执（Rust 侧，本机无工具链改不了）；G8 写工作区外是否被拒未测（测试本身会越界落文件）。
 
 报告全文：`E:/deepseek-workspace/dsh-ops-audit/REPORT-2026-11-17.md`。
 
