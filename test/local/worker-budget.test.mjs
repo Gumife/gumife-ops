@@ -5,6 +5,7 @@ import path from 'node:path';
 import { resolveConfig, LEGACY_FASTCTX_KEYS } from '../../lib/config.js';
 import { workerEnvelope, WORKER_TIMEOUT_MS, MAX_WORKER_TIMEOUT_MS } from '../../lib/execution/protocol.js';
 import { definition } from '../../lib/projections/ptc/contract.js';
+import { resolveModeConfig } from '../../lib/presets/config.js';
 import { FILE_TOOLS } from '../../lib/capabilities/registry.js';
 
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/u, '$1'));
@@ -58,6 +59,14 @@ check('a tool definition defaults to the 30s deadline plus slack', () => {
 check('a tool definition accepts a wider deadline', () => {
     const def = definition(FILE_TOOLS[0], async () => ({}), 47000);
     if (def.timeoutMs !== 47000) throw new Error(String(def.timeoutMs));
+});
+check('a mode row passes the budget through its own validator', () => {
+    if (resolveModeConfig({ toolCallTimeoutMs: 3000 }, 'ptc').toolCallTimeoutMs !== 3000) throw new Error('dropped by the mode row');
+});
+check('a mode row rejects an out-of-range budget the same way', () => {
+    let error;
+    try { resolveModeConfig({ toolCallTimeoutMs: 600001 }, 'ptc'); } catch (err) { error = err; }
+    if (!error || !/up to 600000/u.test(error.message)) throw new Error(`wrong refusal: ${error && error.message}`);
 });
 check('the file executor forwards the configured budget', () => {
     const source = readFileSync(path.join(root, 'lib/execution/files.js'), 'utf8');
