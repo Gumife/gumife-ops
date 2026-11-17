@@ -327,3 +327,5 @@ printf '%s' "$E" | ./dsh-ops-b1-merge/backup-20261116-1715/native-worker/dsh-ops
 **为什么这么定（不改代码、只补测试）**：契约的判定点集中在 `outcome.js` 与 `continuation.js` 这两个纯 JS 模块，
 用不着宿主、用不着模型、也用不着 Rust；把这两支测试留在 `dsh-ops-contract-verify/` 而不是塞进插件包里，
 是为了让插件目录继续只装运行时文件（安装包的 `test/` 本来就是空的）。
+**2026-11-17 补：worker 用例表**（`E:/deepseek-workspace/dsh-ops-contract-verify/worker-cases/`，16/16，命令 `bash run-cases.sh && node check-cases.mjs`）：
+把协议层证据变成可复跑资产，回放走 bash 管道（沙箱下 node 的 spawn 管道会 EPERM）。过程中确认：worker 的续传句柄是 `s1:<hex>:<hex>:<n>:<hex>`，`ops-next-v1:` 是 JS 层再包的；乱码续传报 `SEARCH_STALE` 且不回吐条目；`glob` 的 `modified` 是 epoch 毫秒数字。
