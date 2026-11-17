@@ -62,6 +62,22 @@ never overridden. The batch-call guidance (`batchingGuidance`) is kept and defau
   明确劝阻重复可能的写入）。改动只在 `lib/projections/ptc/outcome.js`。理由：审计发现投影层对 nextAction
   是纯透传、自己一句不生成，worker 哪条路径漏了，模型就在哪条路径上没有下一步——确定性矩阵 11 条人造
   回执里 6 条如此。
+- Per-item receipts now carry the same next step as top-level failures, and retained counts survive the error
+  branch: `ops_read_files` failing one file of a batch decorates that item's own `error.nextAction`
+  (the top-level message only says to inspect each retained receipt), an incomplete traversal without a
+  cursor now returns `coverage` built from the worker's `scannedFiles`/`matchedObserved`/`skipReasons`
+  instead of dropping them, `coverage.scannedFiles` is omitted when the worker never scanned a directory
+  (a row page no longer reports 0 as if it had), `coverage.matchedFrom` names the field `matchedCount` came
+  from, and `error.detail.osError` exposes the OS error number without rewriting the OS-authored message.
+  Local fork change in `lib/projections/ptc/outcome.js`; message text is left to upstream Rust.
+
+- 本地改动：条目级回执与顶层失败共用同一套「下一步」逻辑，错误分支不再丢失已算出的覆盖信息。
+  `ops_read_files` 批量里某个文件失败时，该条目自己的 `error.nextAction` 现在也带具体下一步（顶层文案
+  只说「inspect each retained receipt」）；不可续传的不完整遍历改为从 worker 的 `scannedFiles`/
+  `matchedObserved`/`skipReasons` 造 `coverage`，而不是丢掉；`coverage.scannedFiles` 在 worker 没有扫描
+  目录时**省略**（行分页不再报 0 冒充「扫过」）；`coverage.matchedFrom` 指明 `matchedCount` 取自哪个字段；
+  `error.detail.osError` 暴露 OS 错误号但不改写 OS 原文文案。改动只在 `lib/projections/ptc/outcome.js`，
+  文案语言归上游 Rust。
 
 - Cherry-picked from upstream 0.5.5 without merging the release: the Rust search-side diagnostics and
   paging (#867 `gap_examples`, `ENAMETOOLONG`/`ELOOP` classification, `INVALID_ARGUMENT`,

@@ -121,6 +121,45 @@ check('complete observation stays completed', () => {
     assert.equal(out.coverage.isComplete, true);
 });
 
+check('per-item failure gets the same next step as a top-level failure', () => {
+    const out = toOutcome('read_files', {}, {
+        status: 'partial', failed: 1, changed: 0, total: 1, items: [{
+            path: 'nope.txt', status: 'error', complete: false, items: [],
+            error: { code: 'NOT_FOUND', message: '系统找不到指定的文件。 (os error 2)', effectState: 'none', retryable: false, nextAction: generic },
+        }],
+    });
+    assert.equal(out.status, 'error');
+    assert.equal(out.error.message, 'Some items failed; inspect each retained receipt.');
+    const item = out.data.items[0].error;
+    assert.match(item.nextAction, /^Correct the request/);
+    assert.match(item.nextAction, /Confirm the path from a prior listing/);
+    assert.equal(item.detail.osError, 2);
+    assert.equal(item.message, '系统找不到指定的文件。 (os error 2)');
+});
+check('an incomplete traversal without a cursor still reports its coverage', () => {
+    const out = toOutcome('grep', {}, { complete: false, scanComplete: false, matchedObserved: 7, scannedFiles: 120, skipReasons: { 'invalid-encoding': 2 }, items: [] });
+    assert.equal(out.error.code, 'RESULT_PARTIAL');
+    assert.ok(out.coverage, 'coverage must survive the error branch');
+    assert.equal(out.coverage.matchedCount, 7);
+    assert.equal(out.coverage.matchedFrom, 'matchedObserved');
+    assert.equal(out.coverage.scannedFiles, 120);
+    assert.equal(out.coverage.isComplete, false);
+    assert.equal(out.coverage.skipReasons['invalid-encoding'], 2);
+});
+check('a row page reports hits without claiming a directory scan', () => {
+    const out = toOutcome('read_files', { files: [{ path: 'a.js', offset: 1, limit: 3 }] },
+        { complete: false, matched: 1, nextIndex: 1, items: [{ path: 'a.js', status: 'completed', complete: false, nextOffset: 4, total: 118 }] });
+    assert.equal(out.status, 'partial');
+    assert.equal(out.coverage.matchedCount, 1);
+    assert.equal(out.coverage.matchedFrom, 'matched');
+    assert.ok(!('scannedFiles' in out.coverage), 'an unknown scan is omitted, never reported as zero');
+});
+check('OS error detail is machine readable while the message stays intact', () => {
+    const raw = 'inspect_local_file: 系统找不到指定的文件。 (os error 2)';
+    const out = toOutcome('inspect_local_file', {}, { error: { code: 'NOT_FOUND', message: raw, effectState: 'none' } });
+    assert.equal(out.error.detail.osError, 2);
+    assert.equal(out.error.message, raw);
+});
 if (failed > 0) {
     console.log(failed + ' failed, ' + passed + ' passed');
     process.exit(1);
