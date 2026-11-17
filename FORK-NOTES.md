@@ -622,7 +622,11 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **超时不再被说成「去修权限」**：`lib/execution/files.js:25` 与 `lib/execution/jobs.js:19` 的 `failure()` 原先把所有 `effectState: none` 的失败统一塞一句 `Correct the request or restore host authority.`，而 `TIMEOUT` 分支（`files.js:247`、`jobs.js:160`）恰好没传 nextAction，于是执行器健康、只是请求太大，却被指去修权限。新增 `lib/execution/next-step.js` 的 `nextStepFor(code, effectState)` 按码分派：`TIMEOUT` 缩小范围重发并声明执行器健康、`ABORTED` 说明没发生改动、`OUTPUT_LIMIT` 换更小的页、`EXECUTOR_UNAVAILABLE` 指向配置而非请求、`POLICY_DENIED`/`ACCESS_DENIED` 保留原句、未命中码退回 `Correct the request before re-sending it; no files were changed.`；`effectState: 'unknown'` 永远优先（先读再决定，不重复可能的写入）。两处 `failure()` 的默认值改走该表，`test/local/next-step.test.mjs` 9 条断言（含源码守卫：两文件都必须 `import { nextStepFor }` 并调用、且不得再出现内联旧默认句）挂进 `run-all.sh`。
 
-**验收**：`bash test/local/run-all.sh` → `=== overall PASS`（next-step 9 / worker-settlement / ptc-outcome-guidance / ptc-outcome-total 6 / worker-case-asserts 16 全过）。新文案要在活体生效仍需再次重启宿主。
+**验收**：`bash test/local/run-all.sh` → `=== overall PASS`（next-step 9 / worker-settlement / ptc-outcome-guidance / ptc-outcome-total 6 / worker-case-asserts 16 全过）。
+
+**重启后的补充核验（2026-11-17 17:55）**：直接 import 部署在磁盘上的 `lib/execution/files.js` 与 `lib/execution/jobs.js`，调用各自导出的 `failure()`——`failure("TIMEOUT","probe","execute","none")` 的 `nextAction` 正是「缩小范围（更小的路径、更紧的 glob、更小的页）后重发；执行器健康，只是超了时间预算」那句；`ABORTED` 返回「被取消、没有发生改动」；`INVALID_ARGUMENT` 返回「修正请求后重发；没有文件被改动」。两个执行器的默认值都已改道这张表。
+
+**诚实的边界**：本轮没能现场复现一次 30s 的活体超时——整盘 `glob E:/` 与整盘 `grep E:/` 都在几秒内撞上 `EACCES` 缺口返回 `RESULT_PARTIAL`（`scannedFiles: 3150`），worker 比预期快得多，压不出超时。因此「超时文案」的活体验证依据是：上一轮用同一段代码（同样的 `files.js:247` → `failure(..., "none")` 默认值）现场打出了旧文案；本轮同一次重启装进的新模块打出新文案。仍然缺的只有「同一句话在一次真实 30 秒超时里出现」这一步。
 
 
 
