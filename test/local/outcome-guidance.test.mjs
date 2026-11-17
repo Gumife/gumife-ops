@@ -1,7 +1,7 @@
 // Regression for the graded failure guidance in the PTC projection.
 import assert from 'node:assert/strict';
 import { toOutcome } from '../../lib/projections/ptc/outcome.js';
-import { outcomeSchema } from '../../lib/projections/ptc/schema.js';
+import { ERROR_SCHEMA, outcomeSchema } from '../../lib/projections/ptc/schema.js';
 
 let passed = 0;
 let failed = 0;
@@ -168,6 +168,7 @@ check('projected coverage always matches the published outcome schema', () => {
         toOutcome('glob', { pattern: ['*'] }, { scanComplete: true, pageComplete: true, scannedFiles: 5, matchedObserved: 3 }),
         toOutcome('grep', { path: '.', pattern: 'x' }, { complete: false, scannedFiles: 120, matchedObserved: 7, skipReasons: { 'invalid-encoding': 2 }, failed: 2 }),
         toOutcome('read_files', { files: [{ path: 'a' }] }, { complete: false, matched: 118, nextOffset: 40, items: [] }),
+        toOutcome('inspect_local_file', { path: 'missing' }, { error: { code: 'NOT_FOUND', message: '系统找不到指定的文件。 (os error 2)' } }),
     ];
     for (const out of cases) {
         const branch = branches.find((b) => {
@@ -186,6 +187,9 @@ check('projected coverage always matches the published outcome schema', () => {
             assert.ok(key in out.coverage, 'coverage missing a required key: ' + key);
         if (shape.properties.isComplete.const !== undefined)
             assert.equal(out.coverage.isComplete, shape.properties.isComplete.const);
+        const allowedError = Object.keys(ERROR_SCHEMA.properties);
+        for (const key of Object.keys(out.error || {}))
+            assert.ok(allowedError.includes(key), 'error key absent from ERROR_SCHEMA: ' + key);
     }
 });
 if (failed > 0) {
