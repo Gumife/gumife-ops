@@ -1,6 +1,6 @@
 {
   "name": "dsh-ops-local",
-  "version": "0.5.4-local.4",
+  "version": "0.5.4-local.5",
   "publishConfig": {
     "access": "public"
   },

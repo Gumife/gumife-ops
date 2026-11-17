@@ -22,6 +22,8 @@ export interface GlobalSwitches {
     readonly dynamicTools: boolean;
     /** Force this plugin's ops-ptc preset as the profile's default agent preset. Meaningless in this fork, which retires that preset; the key stays accepted for upstream-compatible configs. */
     readonly forceDefaultOpsPtc: boolean;
+    /** The worker budget every mode inherits; absent keeps each mode row's own value. */
+    readonly toolCallTimeoutMs: number | undefined;
 }
 /** One section as the row runs it. */
 export interface FeatureState<T = Record<string, unknown>> {

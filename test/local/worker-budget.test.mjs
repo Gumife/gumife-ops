@@ -9,6 +9,7 @@ import { resolveModeConfig } from '../../lib/presets/config.js';
 import { parsePtcConfig } from '../../lib/ptc/config.js';
 import { resolveDiscoveryConfig } from '../../lib/discovery/config.js';
 import { FILE_TOOLS } from '../../lib/capabilities/registry.js';
+import { resolveMergedConfig, effectiveMode, MODES } from '../../lib/settings/merged.js';
 
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/u, '$1'));
 const root = path.resolve(here, '../..');
@@ -101,6 +102,36 @@ check('every shared file publisher passes the budget to the scope owner', () => 
 check('the resolved consumer plan hands the budget to the ptc publication', () => {
     const source = readFileSync(path.join(root, 'lib/presets/builtin.js'), 'utf8');
     if (!source.includes('toolCallTimeoutMs: config.toolCallTimeoutMs')) throw new Error('plan.ptc drops the budget');
+});
+const bashPath = 'C:\\Program Files\\Git\\bin\\bash.exe';
+const rowConfig = (extra) => ({ enabled: true, residentTools: true, spillRetentionDays: 30, spillTotalBudgetMiB: 256, spillSweepEnabled: true, bashPath, ...extra });
+const mergedRow = (globalExtra, rowExtra) => ({
+    global: { bash: true, hidePwsh: false, hideOfficialTools: true, dynamicTools: true, ...globalExtra },
+    minimal: rowConfig({}),
+    standard: rowConfig({}),
+    ptc: rowConfig(rowExtra),
+    cordis: rowConfig({}),
+});
+check('the row\'s global section accepts the budget', () => {
+    const config = resolveMergedConfig(mergedRow({ toolCallTimeoutMs: 3000 }, {}));
+    if (config.global.toolCallTimeoutMs !== 3000) throw new Error('global section dropped the budget');
+});
+check('a global budget reaches every mode row it gates', () => {
+    const config = resolveMergedConfig(mergedRow({ toolCallTimeoutMs: 3000 }, {}));
+    for (const mode of MODES) {
+        const effective = effectiveMode(config[mode], config.global);
+        if (effective.toolCallTimeoutMs !== 3000) throw new Error(`mode ${mode} lost the global budget`);
+    }
+});
+check('a mode-only budget still flows through the row', () => {
+    const config = resolveMergedConfig(mergedRow({}, { toolCallTimeoutMs: 4500 }));
+    if (effectiveMode(config.ptc, config.global).toolCallTimeoutMs !== 4500) throw new Error('row budget lost');
+});
+check('the row global section still refuses an out-of-range budget', () => {
+    throws(() => resolveMergedConfig(mergedRow({ toolCallTimeoutMs: 600001 }, {})), /up to 600000/u);
+});
+check('the row global section still refuses an unknown key', () => {
+    throws(() => resolveMergedConfig(mergedRow({ nonsense: 1 }, {})), /unknown global key/u);
 });
 console.log(`=== ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exitCode = 1;

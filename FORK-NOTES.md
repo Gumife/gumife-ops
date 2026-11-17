@@ -660,6 +660,22 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 **版本**：`0.5.4-local.3` → `0.5.4-local.4`（三处）。注意等长替换的 git stat 缓存坑：`package.json` / `dsh-plugin.json` / `runtime/win32-x64/provenance.json` 必须先 `git rm --cached` 再 `git add`，否则 `git status` 当作没改。
 
 **活体验收**：待重启后复跑同一条探针，预期约 3 秒返回 `TIMEOUT` / `effectState:'none'` / `nextAction` 指向缩小范围。
+## 三十一、`global:` 段是第二套校验器：一个未知键让整行挂掉（2026-11-17）
+
+**现象**：把预算键挪到 YAML 的 `global:` 段并重启后，`ops_*` 工具集体消失——连常驻的 `ops_inspect_local_file` 与 `ops_load_sdk` 都不在 `Object.keys(tools)` 里。
+
+**排查顺序（可复用）**：
+1. 先怀疑「说已重启但没重启」：`Get-Process 'DeepSeek Harness'` 的 `StartTime` 是 21:09:42，`cordis.patch.yml` 的 mtime 是 21:10:30——写盘比重启晚 48 秒，进程读的是旧配置；而写入本身触发配置热重载，把 ops 工具池清空。**进程启动时间 vs 配置文件 mtime** 比问用户可靠。
+2. 再排配置层：`lib/config.js` 的 `resolveConfig`、`lib/presets/config.js` 的 `MODE_CONFIG_KEYS`、`parsePtcConfig`、`resolveDiscoveryConfig` 离线都接受该键（四个模式行都返回 3000，600001 按 `up to 600000` 被拒），所有改动过的模块 import 也都正常。
+3. 真根因：`lib/index.js:29` 的入口是 `resolveMergedConfig(rawConfig)`（`lib/settings/merged.js`），**不是** `lib/config.js`。它第 87-90 行对 `global:` 段有独立白名单 `['bash','hidePwsh','hideOfficialTools','dynamicTools','forceDefaultOpsPtc']`，不含 `toolCallTimeoutMs`，于是抛 `dsh-ops config: unknown global key "toolCallTimeoutMs"` → `apply()` 抛出 → 整行不挂载 → 零工具、零提示。
+
+**修法**：`lib/settings/merged.js` 的全局键白名单放行该键；新增 `budget(container)` 做 1..`MAX_WORKER_TIMEOUT_MS` 校验（非法值沿用 `up to 600000` 文案）；`global` 返回对象带 `toolCallTimeoutMs`；`effectiveMode()` 里 `toolCallTimeoutMs: global.toolCallTimeoutMs ?? raw.toolCallTimeoutMs`（全局覆盖模式行，缺省保留行内值）；`lib/settings/merged.d.ts` 的 `GlobalSwitches` 同步。
+
+**测试**：`worker-budget.test.mjs` 25 → 30 条（全局段接受、全局值传给四个模式、仅行内值仍生效、600001 被拒、未知键仍被拒）。本沙箱里 `bash` 起不来（`Bash/E_ACCESSDENIED`），改逐条 `node` 跑：12 个文件全过（batching 17 / outcome-contract 13 / hide-official 20 / local-profile 26 / client-seam 30 / outcome-guidance 29 / settlement 6 / next-step 9 / worker-budget 30 / identity 6 / outcome-total 6 / worker-case-asserts PASS）；`worker-cases/run-cases.sh` 需 bash，未跑。
+
+**版本**：`0.5.4-local.4` → `0.5.4-local.5`（三处，仍要 `git rm --cached` 再 `git add`）。
+
+**教训**：YAML 写错一个键的代价不是「该键无效」，而是**整行不挂载、工具全消失、没有任何报错可看**。以后加键必须同时过三道校验器：`lib/config.js`（CORE/LEGACY）、`lib/presets/config.js`（`MODE_CONFIG_KEYS`）、`lib/settings/merged.js`（global 白名单）。
 
 
 
