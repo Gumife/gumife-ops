@@ -307,3 +307,23 @@ printf '%s' "$E" | ./dsh-ops-b1-merge/backup-20261116-1715/native-worker/dsh-ops
 - 现场是 ptc + dynamicTools 开（本会话 `ops_load_sdk` 能加载那 16 个 API 即是证据）→ pool 可被 loader 选中 → **现状收益 0**；上游那笔省 22.5k 的账只在关掉动态加载时成立。
 - 结论：**不并入 #887**。要真吃到这条收益就得关掉 dynamicTools（等于放弃动态加载），或者手动加 3 行闸（`gate.dynamic === false ⇒ pool = resident ∪ result`）——纯保险，不急。
 - 以上是代码路径判定，**没有实测首轮提示的字节数**；真要实测得先关掉 dynamicTools，再对比 `tools:sdk` 段长度。
+
+## 十二、契约核验：可信度契约到底成不成立（2026-11-17）
+
+完整报告：`E:/deepseek-workspace/dsh-ops-contract-verify/REPORT-2026-11-17.md`（用例与原始响应在同目录 `cases/`、`out/`）。
+
+**结论**：四条契约里三条在本机拿到了可复跑证据，第四条（时间预算超限）是实质缺口。
+
+- 不完整必须带续传、给不出就报失败：JS 层 `lib/projections/ptc/outcome.js:66-72` 与 `continuation.js:61`（仅 `scanComplete === true` 才发句柄）——17 条断言全绿
+  （`node E:/deepseek-workspace/dsh-ops-contract-verify/outcome-contract.test.mjs` 11/11、`outcome-total.test.mjs` 6/6）。
+- 不完整不许冒充完整：不完整时 `coverage.matchedCount` 只等于已观察量，失败回执里不会被凭空补上 `matchedTotal`。
+- 续传真的推进：直喂 worker，同一 grep 用第一页的 continuation 回放，第二页换成 P…/W… 开头的另外 5 个文件，两页无重叠。
+- 报错给出口：目录当文件读返回 `INVALID_ARGUMENT` + `choose a file, or list directory entries with the shell` + `nextAction`；
+  同场景官方 `read` 只抛 `not a regular file`，没有下一步。
+- **缺口**：`budget.timeoutMs` 超限时 worker 直接 exit 124、stdout 0 字节、stderr 空——没有结构化 partial，也不可续传。
+- **没证到**：「Incomplete 覆盖不给总数」的触发源（需 ENAMETOOLONG/ELOOP 类路径或可控中断预算）本机造不出；
+  上游 bench（BM-01–05 / calls 官方 vs OPS）需要在能装 Rust 工具链的机器 + pinned DSH 0.2.0-rc.2 上跑。
+
+**为什么这么定（不改代码、只补测试）**：契约的判定点集中在 `outcome.js` 与 `continuation.js` 这两个纯 JS 模块，
+用不着宿主、用不着模型、也用不着 Rust；把这两支测试留在 `dsh-ops-contract-verify/` 而不是塞进插件包里，
+是为了让插件目录继续只装运行时文件（安装包的 `test/` 本来就是空的）。
