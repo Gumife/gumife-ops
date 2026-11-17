@@ -32,7 +32,12 @@ check('C6 [行为记录] 内部续传串不校验，仅原样重放 args（非�
 
 const err = { error: { code: 'INVALID_ARGUMENT', message: 'inspect_local_file: path is a directory; choose a file, or list directory entries with the shell', nextAction: 'Correct the request or inspect the manifest.' } }
 const o5 = toOutcome('inspect_local_file', { path: 'E:/x/docs' }, err)
-check('C7 错误回执 -> 保留 code/message/nextAction', !!o5.error && o5.error.code === 'INVALID_ARGUMENT' && o5.error.nextAction === 'Correct the request or inspect the manifest.', o5)
+// 保留 worker 的 code/message 与那句泛化建议，但允许投影层再补一句具体下一步（2026-11-17，G2）。
+check('C7 错误回执 -> 保留 code/message/nextAction 并补具体下一步', !!o5.error && o5.error.code === 'INVALID_ARGUMENT'
+    && o5.error.message === err.error.message
+    && typeof o5.error.nextAction === 'string'
+    && o5.error.nextAction.startsWith('Correct the request or inspect the manifest.')
+    && /choose a file, or list its entries first/.test(o5.error.nextAction), o5)
 
 const o6 = toOutcome('grep', args, { scannedFiles: 3 })
 check('C8 缺执行回执 -> RESULT_UNKNOWN', !!o6.error && o6.error.code === 'RESULT_UNKNOWN', o6)

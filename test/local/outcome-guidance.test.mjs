@@ -1,0 +1,128 @@
+// Regression for the graded failure guidance in the PTC projection.
+import assert from 'node:assert/strict';
+import { toOutcome } from '../../lib/projections/ptc/outcome.js';
+
+let passed = 0;
+let failed = 0;
+function check(name, fn) {
+    try {
+        fn();
+        passed += 1;
+        console.log('PASS ' + name);
+    }
+    catch (error) {
+        failed += 1;
+        console.log('FAIL ' + name + ' :: ' + error.message);
+    }
+}
+const generic = 'Correct the request or inspect the manifest.';
+const invalid = (message) => ({ error: { code: 'INVALID_ARGUMENT', message, effectState: 'none', nextAction: generic } });
+
+check('bad regex gets regex advice', () => {
+    const out = toOutcome('grep', {}, invalid('grep: regex parse error: ( ^ error: unclosed group'));
+    assert.equal(out.error.code, 'INVALID_ARGUMENT');
+    assert.match(out.error.nextAction, /fix the regular expression/);
+});
+check('unknown field gets schema advice', () => {
+    const out = toOutcome('glob', {}, invalid('glob: unknown field includeHidden, expected one of path, pattern'));
+    assert.match(out.error.nextAction, /remove or rename it/);
+});
+check('directory read gets listing advice', () => {
+    const out = toOutcome('inspect_local_file', {}, invalid('inspect_local_file: path is a directory; choose a file, or list directory entries with the shell'));
+    assert.match(out.error.nextAction, /choose a file, or list its entries first/);
+});
+check('relative root gets absolute path advice', () => {
+    const out = toOutcome('batch', {}, invalid('root must be an absolute path.'));
+    assert.match(out.error.nextAction, /Pass an absolute path/);
+});
+check('NOT_FOUND keeps the generic sentence and adds the listing step', () => {
+    const out = toOutcome('glob', {}, { error: { code: 'NOT_FOUND', message: 'glob: path not found', effectState: 'none', nextAction: generic } });
+    assert.match(out.error.nextAction, /^Correct the request/);
+    assert.match(out.error.nextAction, /prior listing/);
+});
+check('NOT_FOUND without worker advice still gets one', () => {
+    const out = toOutcome('glob', {}, { error: { code: 'NOT_FOUND', message: 'glob: path not found', effectState: 'none' } });
+    assert.match(out.error.nextAction, /prior listing/);
+});
+check('IS_DIRECTORY write gets file-path advice', () => {
+    const out = toOutcome('write_file', {}, { error: { code: 'IS_DIRECTORY', message: 'write_file: read open: Expected a regular file', effectState: 'none', nextAction: generic } });
+    assert.match(out.error.nextAction, /Address a file path/);
+});
+check('batch failure names the retained detailsRef', () => {
+    const out = toOutcome('batch', { action: 'plan' }, {
+        error: { code: 'NOT_FOUND', message: 'batch: 系统找不到指定的文件。 (os error 2)', effectState: 'none', nextAction: generic },
+        done: 0, failed: 1, detailsRef: 'j-abc123',
+    });
+    assert.equal(out.error.code, 'NOT_FOUND');
+    assert.match(out.error.nextAction, /prior listing/);
+    assert.match(out.error.nextAction, /j-abc123/);
+    assert.match(out.error.nextAction, /ops_result/);
+});
+check('batch receipt without a structured error still names detailsRef', () => {
+    const out = toOutcome('batch', { action: 'plan' }, { status: 'error', done: 0, failed: 1, detailsRef: 'j-abc123' });
+    assert.equal(out.error.code, 'RESULT_UNKNOWN');
+    assert.match(out.error.nextAction, /j-abc123/);
+});
+check('batch advice already naming detailsRef is not duplicated', () => {
+    const out = toOutcome('batch', { action: 'plan' }, { status: 'error', done: 1, failed: 1, detailsRef: 'j-abc123', nextAction: 'page detailsRef j-abc123 for the failures' });
+    assert.equal(out.error.nextAction, 'page detailsRef j-abc123 for the failures');
+});
+check('null receipt carries a next step', () => {
+    const out = toOutcome('glob', {}, null);
+    assert.equal(out.error.code, 'RESULT_UNKNOWN');
+    assert.ok(out.error.nextAction && out.error.nextAction.length > 0);
+});
+check('unrecognized status carries a next step', () => {
+    const out = toOutcome('glob', {}, { status: 'weird', items: [] });
+    assert.equal(out.error.code, 'RESULT_UNKNOWN');
+    assert.ok(out.error.nextAction);
+});
+check('omitted receipt carries a next step', () => {
+    const out = toOutcome('glob', {}, {});
+    assert.equal(out.error.code, 'RESULT_UNKNOWN');
+    assert.match(out.error.nextAction, /do not repeat a possible write/);
+});
+check('unknown effects warn against retrying a write', () => {
+    const out = toOutcome('glob', {}, { status: 'unknown', items: [] });
+    assert.match(out.error.nextAction, /do not repeat a possible write/);
+});
+check('worker advice on an unknown code is preserved', () => {
+    const out = toOutcome('glob', {}, { status: 'rejected', items: [], nextAction: 'retry with a narrower pattern' });
+    assert.equal(out.error.nextAction, 'retry with a narrower pattern');
+});
+check('unknown code without advice still gets a default', () => {
+    const out = toOutcome('glob', {}, { error: { code: 'SOMETHING_NEW', message: 'x', effectState: 'none' } });
+    assert.ok(out.error.nextAction);
+});
+check('failed items get a per-receipt step', () => {
+    const out = toOutcome('glob', {}, { status: 'completed', failed: 1, items: [{ ok: false }] });
+    assert.equal(out.error.code, 'RESULT_PARTIAL');
+    assert.match(out.error.nextAction, /re-send only those/);
+});
+check('incomplete without continuation gets a fresh-query step', () => {
+    const out = toOutcome('grep', {}, { status: 'partial', complete: false, items: [] });
+    assert.equal(out.error.code, 'RESULT_PARTIAL');
+    assert.match(out.error.nextAction, /start a fresh bounded query/);
+});
+check('good worker guidance passes through untouched', () => {
+    const advice = 'Discard the continuation and start a fresh bounded query; the cursor grants no authority.';
+    const out = toOutcome('grep', {}, { error: { code: 'SEARCH_STALE', message: 'stale', effectState: 'none', nextAction: advice } });
+    assert.equal(out.error.nextAction, advice);
+});
+check('revision conflict guidance passes through untouched', () => {
+    const advice = 'Inspect the current revision before preparing a new request; do not blindly retry.';
+    const out = toOutcome('write_file', {}, { error: { code: 'REVISION_CONFLICT', message: 'stale revision', effectState: 'none', nextAction: advice } });
+    assert.equal(out.error.nextAction, advice);
+});
+check('complete observation stays completed', () => {
+    const out = toOutcome('grep', {}, { complete: true, scanComplete: true, scannedFiles: 3, matchedObserved: 5, items: [] });
+    assert.equal(out.status, 'completed');
+    assert.equal(out.error, undefined);
+    assert.equal(out.coverage.isComplete, true);
+});
+
+if (failed > 0) {
+    console.log(failed + ' failed, ' + passed + ' passed');
+    process.exit(1);
+}
+console.log(passed + ' passed');
