@@ -7,16 +7,16 @@
 
 ```bash
 cd E:/deepseek-workspace/dsh-ops-local
-git diff --name-status upstream main          # 39 改 / 170 删 / 3 增
+git diff --name-status upstream main          # 70 改 / 24 增 / 0 删（170 个路径已于 f73149fa 恢复）
 ```
 
 ## 总览
 
 | 类别 | 数量 | 说明 |
 |---|---|---|
-| 修改 | 39 | 本地化改动 + ops-ptc 剥离 + dsh-llm 解析修复 |
-| 删除 | 170 | 159 个 Niubash 载荷 + 9 个 ops-ptc 相关 + 2 篇 ops-ptc 专文 |
-| 新增 | 3 | `.gitignore`、`FORK-NOTES.md`、`FORK-WORKFLOW.md` |
+| 修改 | 70 | 本地化定制 + 通用修复（分栏见第二十四节） |
+| 删除 | 0 | 本地化时删掉的 170 个路径已于 f73149fa 全量恢复 |
+| 新增 | 24 | `.gitignore`、`FORK-NOTES.md`、`FORK-WORKFLOW.md`、`lib/execution/settlement.js`、`lib/ptc/shell-file-work.js`、`lib/adapter/dsh/runtime-version.js`、`test/local/**` |
 
 ## 一、包身份改名（机械，勿丢）
 
@@ -44,14 +44,23 @@ git diff --name-status upstream main          # 39 改 / 170 删 / 3 增
 点「恢复线上版」会指向 T-Auto 原版。改成 `Gumife/dsh-ops-local` 后身份不再匹配，
 卡片正常显示「安装」。
 
-## 二、删除 Niubash 载荷（159 个文件）
+## 二、Niubash 载荷：删除后又恢复（2026-11-17）
 
-`runtime/win32-x64/niubash/` 整目录删除：`niu.exe`、`winuxcmd/bin/bash.exe`、`sh.exe`、
-licenses、assets 等。本地版 Bash 直接用系统 Git Bash（`C:\Program Files\Git\bin\bash.exe`）。
+`runtime/win32-x64/niubash/` 曾在本地化时整目录删除（159 个文件）。为让通用部分与上游同构、
+日后合并不再撞 159 个删除冲突，2026-11-17 整批恢复（提交 `f73149fa`，170 个路径一并恢复），
+恢复前状态可由标签 `pre-restore-2026-11-17` 与提交历史还原。
 
-**注意**：只删了载荷，`lib/niubash/` 的**代码**还在（`faces.js`、`runtime.js`、`seal.js`、
-`prepared-cache.js` 等）。代码在但载荷不在，运行时若真去选 Niubash 执行器会失败 ——
-所以 `lib/client/row-form.js` 把 engine 默认值改成了 `'git'` 并去掉了 Niubash 单选。
+**恢复后仍默认不启用**：`lib/client/row-form.js` 的 engine 默认值仍是 `'git'`，设置页仍只提供
+Git Bash 单选，配置里四个预设段各自钉住 `bashPath`。保留载荷换来两条退路：不依赖本机 Git 安装；
+Git for Windows 升级换掉 `msys-2.0.dll` 后仍有一条可用路径。
+
+**实测**：`restrictedCompatibility(runtime/win32-x64/niubash/niu.exe)` → `{compatible: true, reason:
+'complete native Niubash; the host sandbox provides confinement'}`；裸调 `winuxcmd/bin/bash.exe -c 'echo …'`
+能跑、`fd 10.4.2` 正常，但 `jq` 不在裸 PATH 里（插件运行时用 `privateRuntimePath()` 自己拼）、
+`rg` / `tree` 报 Permission denied —— 载荷完整可用，但不是「随手调一下全套命令都在」。
+
+**代价**：磁盘 108 MB（工作树共 212 MB）；git 对象早在上游 fetch 时就已进 pack，恢复不新增对象
+（`size-pack` 12.15 MiB）。
 
 ## 三、删除 Niubash / TUI / pwsh7 的 UI 面
 
