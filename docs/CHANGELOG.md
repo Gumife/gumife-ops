@@ -94,6 +94,22 @@ never overridden. The batch-call guidance (`batchingGuidance`) is kept and defau
 - 上游 #887 实测后不并入：本地 `pool` 仍无条件并入 `config.allowedTools`（`lib/publication/ptc.js:51`），但它
   省下的浪费只在 `gate.dynamic === false` 时存在，即 `ptc` 模式 + `dynamicTools` 关（`lib/presets/builtin.js:47`，
   默认 true 见 `lib/presets/config.js:57`）。本 profile 开着动态加载，故此处收益为 0。
+- The upstream `main` Bash parse contract was taken: `lib/shells/prompt.js` exports `BASH_PARSE_CONTRACT`
+  verbatim from upstream `src/shells/prompt.ts`, and both `lib/shells/tool.js` (standalone rung) and
+  `lib/shells/host-tool.js` (host definition) splice that one constant where the old `Output is bounded with
+  spill paths.` sentence stood, so the wording cannot drift between the two projections (#892). The model now
+  reads: stdout/stderr.text may be partial — check `truncated` before parsing structured output; `spillPath`
+  is optional, not a completeness guarantee. Offline verification: `node --check` plus 13 assertions in
+  `verify-bash-contract.mjs`; regressions unchanged (batching latch 17/17, projections 11/11 + 6/6, worker
+  cases 16/16). Runtime acceptance follows a host restart. The upstream `main` root-capability-guard work and
+  `includeHidden` were deliberately not taken — see FORK-NOTES sections 13 and 14.
+- 接入了上游 `main` 的 Bash 解析契约：`lib/shells/prompt.js` 导出 `BASH_PARSE_CONTRACT`（与上游
+  `src/shells/prompt.ts` 逐字一致），`lib/shells/tool.js`（独立档）与 `lib/shells/host-tool.js`（宿主定义）两处
+  描述都拼接这一个常量，替换原来的「Output is bounded with spill paths.」，防止两处措辞漂移（#892）。模型
+  现在读到的是：stdout/stderr.text 可能是片段——解析结构化输出前先看 `truncated`；`spillPath` 可选，不保证
+  完整。离线验证：`node --check` + `verify-bash-contract.mjs` 13 条断言全过；既有回归不变（闩锁 17/17、投影层
+  11/11 + 6/6、worker 用例 16/16）。运行时验收在宿主重启后做。上游 `main` 的 root 能力守卫改动与
+  `includeHidden` 刻意未接，理由见 FORK-NOTES 第十三、十四节。
 ## [0.5.4] — 2026-11-11 — Patch release
 
 - Fix `ops-ptc` silently losing batching guidance when an older profile replaces the whole bundle row config and omits the new mode section. The code now defaults `batchingGuidance` to true for `ops-ptc` only; explicit false still disables it, other modes remain off, and telemetry remains opt-in.
