@@ -53,10 +53,15 @@ Supported: Windows x64, Linux x64, and macOS 13+ on Apple Silicon or Intel
   capture and TUI start off. Custom presets use the same assembler as built-ins, while unlisted
   presets remain unchanged. Move legacy row overrides into the single row; the Compatibility row
   is removed. See [settings](docs/configuration-reference.md) and [architecture](docs/internal-architecture.md).
-- Built-in preset consumers are enabled by default: on Windows the package embeds the pinned
-  **official Niubash 1.5.0 portable payload** and downloads no Git Bash optional package; the
-  settings page's **Bash executor** card switches between that payload and a Git Bash/MSYS
-  executable you scan or type in (saved as `bashPath`). Linux/macOS use the distribution's own
+- Built-in preset consumers are enabled by default. **This fork (`Gumife/dsh-ops-local`) ships no
+  Niubash payload**: the bundled `runtime/win32-x64/niubash/` tree is removed, so on Windows the
+  Bash executor is the system Git for Windows install pinned per preset as `bashPath`
+  (`minimal`/`standard`/`ptc`/`cordis`). Niubash-only commands (such as `jq`) are therefore
+  unavailable, the payload hash chain no longer applies, the settings page offers no Niubash
+  choice, and a leftover `niubash` selection fails with `EXECUTOR_UNAVAILABLE`.
+  `dsh-ops provision-shells --bash` restores the pinned payload if you want upstream behaviour.
+  The **Bash executor** card therefore only selects the Git Bash/MSYS executable you scan or type
+  in (saved as `bashPath`). Linux/macOS use the distribution's own
   Bash, overridable with `config.bashPath`. `dsh-ops bash-runtime install` remains the path for
   installing, repairing and selecting a managed copy. PowerShell stays host-managed; its upgrade
   command previews the standard installation and requires `--yes` to execute.

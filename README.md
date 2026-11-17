@@ -41,7 +41,7 @@
 
 ## 安装、更新、卸载
 
-> 本分支候选的 Windows 默认载荷为完整 Niubash 1.5.0，随 `dsh-ops` 主包管理，不再默认下载 Git Bash 可选包。所有 npm、市场和 CLI 更新入口的二进制位置与清理边界见[升级与卸载](docs/升级与卸载.md#二进制位置与更新清理)。`@latest` 仍指已发布版本，不代表此 PR 已发布。
+> **本地分支差异（Gumife/dsh-ops-local）**：Windows 不再随包携带 Niubash 1.5.0 载荷（`runtime/win32-x64/niubash/` 已删除），Bash 执行器改为配置里逐段显式钉住的系统 Git Bash（`minimal`/`standard`/`ptc`/`cordis` 各自的 `bashPath`）。后果：niubash 独有的命令（如 `jq`）不可用，载荷的哈希校验链不再生效；设置页已移除 Niubash 选项，旧配置若残留 `niubash` 选择会报 `EXECUTOR_UNAVAILABLE`。要回到随包行为，运行 `dsh-ops provision-shells --bash`。所有 npm、市场和 CLI 更新入口的二进制位置与清理边界见[升级与卸载](docs/升级与卸载.md#二进制位置与更新清理)。`@latest` 仍指已发布版本，不代表此 PR 已发布。
 
 ### 官方插件市场
 
@@ -130,7 +130,7 @@ Windows Bash 自检：`dsh-ops ladder` 分别报告映像/祖先路径完整性�
 
 当前 `dsh-ops` 源码以 **MIT** 许可分发，见 [LICENSE](LICENSE)。`0.3.2` 之前的版本曾内置以 Apache-2.0 许可的 FastCtx 源码；该源码随后台组件一并移除，当前发行版不再包含任何 FastCtx 代码或二进制。FastCtx 的许可文本与上游声明保留在 `licenses/fastctx/`，历史归属见 [NOTICE](NOTICE)。
 
-Windows 随包 Niubash 及其 WinuxCmd、Git 等组件分别遵循上游许可证；原始许可证、NOTICE 与来源记录随完整载荷保留。Git Bash 仅保留为显式 legacy 后端与源码路径，不再默认下载其可选包。插件 MIT 许可不替代任何第三方许可；见 [NOTICE](NOTICE) 和[升级与卸载](docs/升级与卸载.md)。
+上游发行版随包携带 Niubash 及其 WinuxCmd、Git 等组件，各自遵循上游许可证。本分支已删除该载荷，这些第三方二进制及其许可证文本因此不再随包分发，插件只以 MIT 分发自身源码（`licenses/fastctx/` 中的 FastCtx 许可文本仍保留）。若通过 `dsh-ops provision-shells --bash` 重新下载载荷，第三方许可证随下载内容一并生效。插件 MIT 许可不替代任何第三方许可；见 [NOTICE](NOTICE) 和[升级与卸载](docs/升级与卸载.md)。
 
 ## 联动！
 
