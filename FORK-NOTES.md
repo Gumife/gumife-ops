@@ -675,7 +675,9 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **版本**：`0.5.4-local.4` → `0.5.4-local.5`（三处，仍要 `git rm --cached` 再 `git add`）。
 
-**教训**：YAML 写错一个键的代价不是「该键无效」，而是**整行不挂载、工具全消失、没有任何报错可看**。以后加键必须同时过三道校验器：`lib/config.js`（CORE/LEGACY）、`lib/presets/config.js`（`MODE_CONFIG_KEYS`）、`lib/settings/merged.js`（global 白名单）。
+**教训**：YAML 写错一个键的代价不是「该键无效」，而是**整行不挂载、工具全消失、没有任何报错可看**。
+
+**活体验收（PASS，2026-11-17 重启后）**：`global.toolCallTimeoutMs: 3000` 生效——全盘只读 `ops_glob({path:'C:/', pattern:['**/*.zz-probe-none'], limit:1})` **3040ms** 返回 `status:'error'` / `code:'TIMEOUT'` / `effectState:'none'` / `retry:'never'` / `changed:0` / `data.status:'error'`，`nextAction` 为 `Narrow the request — a smaller path, a tighter glob, or a smaller page — and retry; the executor is healthy and only ran out of its time budget.`；改前同一条探针在默认 30s 下要 8577ms 才返回 `RESULT_PARTIAL`（`scannedFiles:10000`）。这条同时兑现两件事：预算键端到端可配，以及 TIMEOUT 的 nextAction 不再指去「restore host authority」。以后加键必须同时过三道校验器：`lib/config.js`（CORE/LEGACY）、`lib/presets/config.js`（`MODE_CONFIG_KEYS`）、`lib/settings/merged.js`（global 白名单）。
 
 
 
