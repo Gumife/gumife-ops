@@ -356,3 +356,14 @@ printf '%s' "$E" | ./dsh-ops-b1-merge/backup-20261116-1715/native-worker/dsh-ops
 宿主加载路径已证（2026-11-17）：`C:/Users/17152/.dsh/profiles/desktop/node_modules/dsh-ops-local` 是软链，`fs.realpathSync` = `E:\deepseek-workspace\dsh-ops-local`；`profiles/*/node_modules/` 下只有这一个 `dsh-ops*` 条目，没有影子副本或 `.cache`，所以改这里就是改宿主加载的那份。另做激活图探测 `node probe-activation.mjs <本地目录>`：逐个 import `lib/index.js`、`lib/consumer/mount.js`、`lib/session-shells.js`、`lib/shells/publish.js`、`lib/prompt-injection/index.js` 五个全 OK——重启不会因导入期错误把插件带崩。
 
 同轮未接的两组（留证）：root 能力守卫兼容（reentry、result-admission、read-dedup、native runtime 共 5 文件）——触发条件是 dsh-tui 那类拒绝 root 能力的宿主，桌面宿主没拒，且上游只兜住本地 4 处 `root.effect` 中的 1 处，把 read-dedup 从 root 换到 caller ctx 再改 global 派发属语义变更，无法离线证明等价；`includeHidden` 与原生排除（`src/capabilities/file.ts` + 新增 `native/crates/ops-search/src/exclusions.rs` 等）——实测运行中的 0.5.5 worker 对含该字段的 envelope 硬回 INVALID_ARGUMENT，须等 0.5.6 连 worker 一起发。
+## 十五、运行时验收：解析契约已生效（2026-11-17 12:21）
+
+重启后判据 PASS。证据落在同一份会话记录里（`C:/Users/17152/.dsh/sessions/--E-deepseek-workspace--/session-de684672-bfd6-4e99-9c67-9f34898ea95e/session.v4.jsonl.zstd`，6.65 MB，重启前后都在这个文件里追加）：重启前的请求信封（记录行 3444、3596）`Output is bounded with spill paths` 在、新句不在；重启后的请求信封（行 4821）`stdout/stderr.text may be partial: check truncated before parsing structured output; spillPath is optional…` 在、旧句不在。同一个文件内出现「旧→新」切换，比跨文件比对更硬。
+
+探针修正三处（都踩过，写下来免得再踩）：
+
+1. 旧版按「最新一份含该描述的文件」选，实际选中了重启前那个 run 目录（`mnemon-run-v1-7115d3e4-…`，mtime 停在 11:21），而重启后宿主把记录写进新目录 `session-de684672-…` 并持续追加 → 必须按 mtime 取最新的 `*/session.v4.jsonl.zstd`，不能按内容匹配。
+2. 放宽成「任何含该描述的行」时，探针自身源码与工具回显里同时含新旧两句（脚本里定义了这两个字面量），于是 old/new 都为 true → 必须只认 `type=system/message` 的请求信封。
+3. 判据只看最新那条信封：`new === true && old === false`。
+
+复跑：`cd E:/deepseek-workspace/dsh-ops-upstream-dynamics && node verify-runtime-desc.mjs` → exit 0 / `VERDICT PASS`。当前输出：`mark records : system/message=22 tool/ptc-dispatch=10 …`、`envelopes : 22`，最后三条信封 `line 3444 old=true new=false` / `line 3596 old=true new=false` / `line 4821 old=false new=true`。
