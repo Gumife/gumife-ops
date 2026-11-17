@@ -1,6 +1,7 @@
 // Regression for the graded failure guidance in the PTC projection.
 import assert from 'node:assert/strict';
 import { toOutcome } from '../../lib/projections/ptc/outcome.js';
+import { outcomeSchema } from '../../lib/projections/ptc/schema.js';
 
 let passed = 0;
 let failed = 0;
@@ -159,6 +160,33 @@ check('OS error detail is machine readable while the message stays intact', () =
     const out = toOutcome('inspect_local_file', {}, { error: { code: 'NOT_FOUND', message: raw, effectState: 'none' } });
     assert.equal(out.error.detail.osError, 2);
     assert.equal(out.error.message, raw);
+});
+// A projection the host cannot validate loses the whole receipt, so coverage and schema must agree.
+check('projected coverage always matches the published outcome schema', () => {
+    const branches = outcomeSchema({ type: 'object', properties: {}, required: [] }).oneOf;
+    const cases = [
+        toOutcome('glob', { pattern: ['*'] }, { scanComplete: true, pageComplete: true, scannedFiles: 5, matchedObserved: 3 }),
+        toOutcome('grep', { path: '.', pattern: 'x' }, { complete: false, scannedFiles: 120, matchedObserved: 7, skipReasons: { 'invalid-encoding': 2 }, failed: 2 }),
+        toOutcome('read_files', { files: [{ path: 'a' }] }, { complete: false, matched: 118, nextOffset: 40, items: [] }),
+    ];
+    for (const out of cases) {
+        const branch = branches.find((b) => {
+            const s = b.properties.status;
+            return s && (s.const === out.status || (Array.isArray(s.enum) && s.enum.includes(out.status)));
+        });
+        assert.ok(branch, 'no schema branch accepts status ' + String(out.status));
+        if (!out.coverage)
+            continue;
+        const shape = branch.properties.coverage;
+        assert.ok(shape, 'status ' + String(out.status) + ' cannot carry coverage');
+        const allowed = Object.keys(shape.properties);
+        for (const key of Object.keys(out.coverage))
+            assert.ok(allowed.includes(key), 'coverage key absent from schema: ' + key);
+        for (const key of shape.required)
+            assert.ok(key in out.coverage, 'coverage missing a required key: ' + key);
+        if (shape.properties.isComplete.const !== undefined)
+            assert.equal(out.coverage.isComplete, shape.properties.isComplete.const);
+    }
 });
 if (failed > 0) {
     console.log(failed + ' failed, ' + passed + ' passed');
