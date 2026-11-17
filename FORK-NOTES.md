@@ -329,3 +329,12 @@ printf '%s' "$E" | ./dsh-ops-b1-merge/backup-20261116-1715/native-worker/dsh-ops
 是为了让插件目录继续只装运行时文件（安装包的 `test/` 本来就是空的）。
 **2026-11-17 补：worker 用例表**（`E:/deepseek-workspace/dsh-ops-contract-verify/worker-cases/`，16/16，命令 `bash run-cases.sh && node check-cases.mjs`）：
 把协议层证据变成可复跑资产，回放走 bash 管道（沙箱下 node 的 spawn 管道会 EPERM）。过程中确认：worker 的续传句柄是 `s1:<hex>:<hex>:<n>:<hex>`，`ops-next-v1:` 是 JS 层再包的；乱码续传报 `SEARCH_STALE` 且不回吐条目；`glob` 的 `modified` 是 epoch 毫秒数字。
+## 十三、上游动态与 includeHidden 探针（2026-11-17）
+
+上游 main 仍停在 0.5.5（package.json 逐字节相同），只多出 CHANGELOG 的 [Unreleased] 三条：原生工具构造/发布拒绝队列不再向组合根挂监听与 effect（修 dsh-tui --resume）、Bash 工具说明写明 stdout/stderr 解析契约、forceDefaultOpsPtc 改成详情页一次性按钮。
+
+同路径内容比对显示唯一实质代码变更是 src/capabilities/file.ts（14383→14979），给 glob/grep 各加了 `includeHidden`。本 fork **不并入**：正在运行的官方 0.5.5 worker 对含该字段的 envelope 直接回 `INVALID_ARGUMENT` / `glob: unknown field \`includeHidden\`, expected one of ...`（显式 true、显式 false 都拒；不带该字段则正常 completed）。只改声明等于广告一个必然报错的参数。要吃得等 0.5.6 连带 worker 一起发。
+
+另记一条契约事实：worker 对未知参数是硬拒绝并回列可接受字段名，属可诊断失败而非静默降级。
+
+探针复现：`cd E:/deepseek-workspace/dsh-ops-upstream-dynamics && for n in hidden-off hidden-on hidden-absent; do cat cases2/$n.json | E:/deepseek-workspace/dsh-ops-local/runtime/win32-x64/dsh-ops-worker.exe > cases2/out-$n.json; done && node probe-sum.mjs .`（case 文件与摘要脚本同目录；完整报告见 dsh-ops-upstream-dynamics/REPORT-2026-11-17.md）。
