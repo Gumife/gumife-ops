@@ -456,6 +456,7 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 **缺口（详见报告）**：G1 投影层从不自己生成 nextAction，三条 RESULT_UNKNOWN 分支留空（确定性单元矩阵 11 条工件里 6 条产出无 nextAction 的失败）；G2 nextAction 质量**按错误码分裂**——SEARCH_STALE/REVISION_CONFLICT/REFERENCE_EXPIRED/TABLE_PARSE_ERROR 各自具体，INVALID_ARGUMENT/NOT_FOUND/IS_DIRECTORY 走泛化文案，batch 失败不回指 `detailsRef`（上一版写成「整个家族共用一句」不准确，已更正）；G3 错误 message 漏出宿主语言原文（`系统找不到指定的文件。 (os error 2)`）；G4 coverage 被泛化到存储行分页等无覆盖语义的场景（`{scannedFiles: 0, matchedCount: 0}`）；G5 `put` 回执 `omitted: 5` 易被误读为丢行；G6 「无安全续传」失败给 `retry: never` 而同回执却让你换法重查；G7 worker 时间预算超限是 `exit 124` 硬退出、无结构化回执（Rust 侧，本机无工具链改不了）；G8 写工作区外是否被拒未测（测试本身会越界落文件）。
 
 报告全文：`E:/deepseek-workspace/dsh-ops-audit/REPORT-2026-11-17.md`。
+**运行时验收（重启后，2026-11-17）**：活体 `ops_inspect_local_file` 传目录 → `nextAction` = `Correct the request or inspect the manifest. The path is a directory: choose a file, or list its entries first.`；传不存在的文件 → 首句 + `Confirm the path from a prior listing (ops_glob) instead of guessing it.`，两条的 `retry: after-input-change` 都不变。改前这两条都只有首句。
 
 **结论**：五条契约里四条在实测面上成立，唯一整体不成立的是 G7（时间预算无回执）；其余是文案与语义精度问题，不是「说一套做一套」。
 
