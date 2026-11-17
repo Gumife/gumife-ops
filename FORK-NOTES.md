@@ -513,4 +513,17 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 **活体验收（重启后）**：条目级 `error.detail.osError === 2` 且 `nextAction` 具体；`ops_read_files` 顶层带 `coverage{matchedFrom:'matched', isComplete:false}`；`ops_grep C:/Windows/System32` 顶层 `coverage{scannedFiles:4748, matchedFrom:'matchedObserved', truncatedBy:'scan-budget', skipReasons:{byte-limit:1, invalid-encoding:4736}}`。`ops_inspect_local_file` 读不存在文件在 `ERROR_SCHEMA` 补齐前仍抛 schema 错，补齐后（`16440528`）再验收：`ops_inspect_local_file` 读不存在路径返回 `NOT_FOUND`、`nextAction` 含 `Confirm the path from a prior listing (ops_glob) instead of guessing it.`、`detail.osError === 2`，不再抛 schema 错——上一轮那条报错是进程仍在跑 `54aa3a46` 之前的代码；离线用最小 oneOf 校验器复核：当前 schema 命中失败分支，剥掉 `detail` 键则 0 命中。
 
 **教训**：改「输出契约」的字段名或必填项时，必须拿 `outcomeSchema()` 自检一遍；schema 不通过时整条回执被宿主丢弃，用户看到的是「工具坏了」，而不是「少了一个字段」。
+## 二十二、worker 超预算不再被说成执行器故障（2026-11-17）
+
+**问题**：文件操作 worker 的时间预算耗尽时以 `exit 124`、stdout 零字节退出，[files.js](dsh-ops-local/lib/execution/files.js) 对所有非零退出只有一条分支：只读调用报 `EXECUTOR_UNAVAILABLE`、写入调用报 `RESULT_UNKNOWN`，message 是 `Worker did not return a settled result: `（stderr 为空时以一个冒号结尾）。把「请求太大」说成「执行器坏了」，用户的第一反应是去修环境，而不是缩小请求；`EXECUTOR_UNAVAILABLE` 也不在投影层的 `FALLBACK_GUIDANCE` 里，nextAction 只剩一句泛化话。对照上游：`dsh-ops@0.5.5` 的 `lib/execution/files.js` 与本地逐字节相同，这个缺口上游也还在。
+
+**改法**：新增 [settlement.js](dsh-ops-local/lib/execution/settlement.js) 纯函数 `workerSettlement(result, mutates)`，把「非零退出」拆成两类——`exit 124` → 只读 `TIMEOUT`/`none`（message 明说时间预算耗尽、未改任何文件，nextAction 给「缩小路径/收紧 glob/减小页」），写入 `RESULT_UNKNOWN`/`unknown`（nextAction 明说先读一次目标再重试）；其余非零退出保留原错误码，message 带上退出码与 stderr 尾部，stderr 为空时写 `Worker stderr was empty.` 而不是留一个悬空冒号。[files.js](dsh-ops-local/lib/execution/files.js) 的那条分支改为调用它；`failure()` 增加可选第 5 参数 `nextAction`（缺省行为不变），`files.d.ts` 同步签名。投影层补一条 `TIMEOUT` 兜底句。
+
+**为什么放纯函数**：这条判定不需要 worker、不需要文件系统，抽出来就能单测；留在 `files.js` 里只能靠造一个真的超时的调用去验，成本高且不稳定。
+
+**测试**：新增 `test/local/settlement.test.mjs` 6 条（只读超时换码 + 劝缩小、写入超时保持 unknown、普通非零退出带码与 stderr、空 stderr 明确说明、投影层保留劝告不追加矛盾内容、错误键集合符合 `ERROR_SCHEMA`），接进 `run-all.sh` 的 `worker-settlement` 段。
+
+**G8 顺带测了（只测拒绝侧）**：`ops_write_file` 写 `C:/Users/17152/ops-g8-probe.txt` → `POLICY_DENIED`、`effectState: none`、message 点明 `workspace-write` 只授权工作区写入且未改任何文件、nextAction 直接指向「让用户把权限选择器切到 danger-full-access，不要重试、不要换目录、不要绕过沙箱」。拒绝侧是可用的；**授权侧（真的写到工作区外）没测**，那需要用户先改权限。
+
+**未做**：worker 端的 `exit 124` 判定本身在 Rust 里，改不了；`toolCallTimeoutMs` 目前没有逐调用覆盖，超时只能靠缩小请求躲开。
 

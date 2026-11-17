@@ -5,7 +5,7 @@ import type { EffectState } from '../kernel/outcome.js';
 import type { WorkerInvokeConfig } from './boundary.js';
 import { resolveWorker } from './runtime.js';
 export { resolveWorker };
-export declare function failure(code: string, message: string, phase?: string, effectState?: EffectState): {
+export declare function failure(code: string, message: string, phase?: string, effectState?: EffectState, nextAction?: string): {
     status: string;
     phase: string;
     changed: number;
