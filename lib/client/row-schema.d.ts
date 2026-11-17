@@ -6,6 +6,7 @@
  * three opt-in switches can share one card while still writing their own section.
  */
 import type { SettingsPathOpView } from '../adapter/dsh/types.js';
+import type { IDENTITY } from '../local/profile.js';
 import type { Translator } from './locales.js';
 /** A key of the OPS locale namespace. */
 export type LocaleKey = Parameters<Translator>[0];
@@ -32,7 +33,7 @@ export interface GroupSpec {
     readonly fields: readonly FieldSpec[];
 }
 /** The row id the single bundle row declares. */
-export declare const ROW_ID = "dsh-ops";
+export declare const ROW_ID = (typeof IDENTITY)['packageName'];
 /** Draft values, keyed by `section.key`. */
 export type RowDraft = Record<string, boolean>;
 /** The bundle switches: four gates, then the default-preset force switch. */

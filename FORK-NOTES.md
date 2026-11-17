@@ -563,5 +563,22 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 **验收**：新增 `test/local/local-profile.test.mjs` 26 条断言（四张模式表口径一致且无退役模式、组件表去 `mode-ops-ptc` 保 `mode-ptc`、三个纯函数、`resolveMergedConfig({})` 无 `ops-ptc` 段但 `global.forceDefaultOpsPtc === true` 且可关、`{ 'ops-ptc': {} }` 仍被拒、guidance 默认值与双向显式覆盖、身份与 `package.json` / `dsh-plugin.json` 一致、`lib/` 下除 `lib/local/` 与 `lib/client.js` 外无身份字面量），接进 `test/local/run-all.sh` 的 `local-profile-seams` 段。全量套件 `=== overall PASS`。
 
 **未做**：客户端那一刀（`lib/client/row-schema.js`、`lib/client/row-form.js`、以及预编译的 `lib/client.js` bundle）仍把自用取舍写在上游文件里——bundle 内联了 runtime-contract 与 `RowForm`，所以客户端接缝要同时改源文件与 bundle。
+## 二十五、代码分层 L2：客户端接缝（2026-11-17，自用定制）
+
+**为什么客户端要单独一套办法**：本分支没有 `scripts/`（`package.json` 的 `build` 指向 `scripts/build.mjs`，该目录不存在），所以 `lib/client.js` 是**预编译冻结产物、无法本地重建**；宿主 GUI 跑的就是这份 bundle，任何客户端改动必须同时落在源文件与 bundle 上，两边都不能只改一半。
+
+**源文件侧（Lib/client/）**：把 5 个上游客户端源文件按上游原文恢复（`row-schema.js`、`row-schema.d.ts`、`row-form.js`、`locales.js`、`locales.d.ts`），丢弃「就地删条目」的老做法；自用取舍集中到 `lib/local/profile.js` 新增的档案项——`UNEXPOSED_SWITCHES`（`global.forceDefaultOpsPtc`、`tui.enabled`、`other.pwsh7Link`）、`EXECUTOR_OFFERED = ['git']`、`EXECUTOR_FALLBACK = 'git'`，加三个派生函数 `keepExposed` / `keepGroups` / `keepDefaults`。上游的四张表（GLOBAL、GROUPS、DEFAULTS、EXECUTOR_SECTIONS）一字不动地留在文件里，过滤发生在派生结果上：`GLOBAL = keepExposed([...])`、`GROUPS = keepGroups([...])`、`DEFAULTS = keepDefaults({...})`、`EXECUTOR_SECTIONS = keepModes([...])`，`readExecutor` 的空表分支由 `'niubash'` 改为 `EXECUTOR_FALLBACK`。Niubash 单选不再删除上游 markup，改成 `EXECUTOR_OFFERED.includes('niubash') && …`。
+
+**顺手查出一个真漂移**：`lib/client/row-schema.js` 里的 `ROW_ID` 一直是 `'dsh-ops'`，而 bundle 里是 `'dsh-ops-local'`——因为源文件不参与运行，这个不一致从没被人发现。现在源文件取 `IDENTITY.packageName`。
+
+**身份字面量仍然只有一处出处**：L1 的「`lib/` 下除 `lib/local/` 与 `lib/client.js` 外不得出现身份字面量」断言一开始被 `row-schema.d.ts` 触发（我照抄了 `"dsh-ops-local"`）。没有放宽规则，而是把字面量类型放进 `lib/local/profile.d.ts`（`IDENTITY.packageName: 'dsh-ops-local'`），`row-schema.d.ts` 改成 `export declare const ROW_ID = (typeof IDENTITY)['packageName'];`，于是 26 条 L1 断言全绿。
+
+**bundle 侧（Lib/client.js）**：手写补丁从 71+/247− 缩到 **17+/16−**。9 个身份 token 换成 `dsh-ops-local`，落在 7 处上下文：loader 的 `id`、`const PACKAGE`、typert 的 `typeSymbol`、settings 服务的 `id`、settings 字典的 `package`、`ctx.get('remote.dsh-ops')`、`exports.ROW_ID`；其余 `dsh-ops` 保持上游原样（注释里的 `` `dsh-ops` ``,、`'dsh-ops-settings'`、locale effect 名、诊断槽 `id: 'dsh-ops.diagnostics'`）。上游文案一律保留（`executorNiubash`、`sourceBundled`、`featureTui`、`featureOpsPtc` 等 locale 键都还在，只是页面不再引用），只有结构性的四处被删：`forceDefaultOpsPtc` 字段行、`modeGroup('ops-ptc', …)`、tui 与 pwsh7Link 两个字段行、`ops-ptc.*` 那一行默认值；`EXECUTOR_SECTIONS` 去掉 `'ops-ptc'`，`readExecutor` 空表分支改 `'git'`。Niubash 单选保留 markup，前面挂 bundle 内 `const NIUBASH_OFFERED = false;` 并在 GLOBAL 注释里写明它对应 `UNEXPOSED_SWITCHES`。
+
+**注释为什么两边不一样**：源文件是从上游恢复的，注释跟着上游版本走（d.ts 头部仍写「三个 opt-in 开关」、GLOBAL 注释仍写 forceDefaultOpsPtc）——这是刻意的，下次并入上游时注释不会变成冲突点，运行时形状由 `lib/local/profile.js` 决定；bundle 是手工补丁、不可能自动合并，所以它的注释改成了指向接缝的说明。
+
+**验收**：新增 `test/local/client-seam.test.mjs` **30 条**并接进 `run-all.sh` 的 `client-seams` 段。其中 parity 部分用 bundle 自己的 loader 载入内联模块（把尾部 `return load("client/index.js")` 换成 `load("client/row-schema.js")`，用 `window.__ModuleLoader__` 捕获 factory），逐项对照源码导出：`ROW_ID`、`GLOBAL` 路径、`GROUPS` 的 id 与字段路径、`EXECUTOR_SECTIONS`、`readExecutor` 四种情形，另加两条要求 bundle 里的 `NIUBASH_OFFERED` 与 `EXECUTOR_OFFERED` 同向、以及 row-form 条目能被求值并导出 `RowForm`。全量 `bash test/local/run-all.sh` → **=== overall PASS**（batching 17、local-profile-seams 26、client-seams 30、outcome-guidance 26、worker-settlement 6、outcome-total 6、W1–W16 16）。
+
+**还没验的**：bundle 就是宿主 GUI 的真实 UI，parity 只能证明两份表一致、不能证明页面渲染正确；端到端要在重启宿主后肉眼确认设置页——四门 + 四张预设卡 + other 卡只剩 panel + 执行器卡没有 Niubash 单选。
 
 
