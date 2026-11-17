@@ -1,4 +1,6 @@
 export declare const BASH_PROMPT_SECTION = "dsh-ops:tool-bash";
+/** The parse contract the model reads next to both Bash tool projections. */
+export declare const BASH_PARSE_CONTRACT = "stdout/stderr.text may be partial: check truncated before parsing structured output; spillPath is optional, not a completeness guarantee.";
 /** Describe the executor honestly without changing the host's OS identity. */
 export declare function bashOperationDescription(platform?: string): string;
 /** Cross-call guidance belongs only to a scope that can actually call OPS Bash. */

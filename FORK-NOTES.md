@@ -338,3 +338,19 @@ printf '%s' "$E" | ./dsh-ops-b1-merge/backup-20261116-1715/native-worker/dsh-ops
 另记一条契约事实：worker 对未知参数是硬拒绝并回列可接受字段名，属可诊断失败而非静默降级。
 
 探针复现：`cd E:/deepseek-workspace/dsh-ops-upstream-dynamics && for n in hidden-off hidden-on hidden-absent; do cat cases2/$n.json | E:/deepseek-workspace/dsh-ops-local/runtime/win32-x64/dsh-ops-worker.exe > cases2/out-$n.json; done && node probe-sum.mjs .`（case 文件与摘要脚本同目录；完整报告见 dsh-ops-upstream-dynamics/REPORT-2026-11-17.md）。
+
+## 十四、接入上游 Bash 解析契约（2026-11-17）
+
+上游 main 相对 0.5.5 的 24 处改动里，唯一纯文本、无宿主依赖、可离线验收的一组就是这个解析契约：`src/shells/prompt.ts` 新增常量 `BASH_PARSE_CONTRACT`（原句 `stdout/stderr.text may be partial: check truncated before parsing structured output; spillPath is optional, not a completeness guarantee.`，注释点名 #892 一处常量两个消费者），`src/shells/tool.ts` 与 `src/shells/host-tool.ts` 各自把旧句 `Output is bounded with spill paths.` 换成它。
+
+本地落点（4 个文件，改动前备份在 E:/deepseek-workspace/dsh-ops-upstream-dynamics/backup-20261117-1155/）：
+
+- `lib/shells/prompt.js`：在 BASH_PROMPT_SECTION 之后导出同名常量；`lib/shells/prompt.d.ts` 补声明。
+- `lib/shells/tool.js`：新增 `import { BASH_PARSE_CONTRACT } from './prompt.js'`，描述里 `... do not mix shell syntax. ` 接常量再接原 `verify absolute targets before delete/move.` 一句。
+- `lib/shells/host-tool.js`：import 改为 `{ BASH_PARSE_CONTRACT, bashOperationDescription }`，宿主描述里 `... current session workspace. ` 接常量再接 `Use command for short commands; ...`。
+
+验证（都可复跑）：`node --check` 四文件全过；`node E:/deepseek-workspace/dsh-ops-upstream-dynamics/verify-bash-contract.mjs <本地目录> <上游 main 解包目录>` 13/13——含「本地常量与上游 TS 逐字一致」「独立档描述里该句恰好出现一次且紧跟 verify 步」「宿主描述拼接形态正确、旧句消失、常量恰好引用两次」「d.ts 文本一致」「lib/shells 下无文件残留旧句」「原有 guidance caveat 仍在」；回归：`ops-batching-guidance-once-per-session/verify.mjs` 17/17、`dsh-ops-contract-verify` outcome 11/11 + total 6/6、`worker-cases` 16/16。
+
+运行时验收需要重启宿主（桌面版没有 dev:web watcher，描述在插件加载期组装）。判据：重启后活的 ops_bash 描述里出现 `stdout/stderr.text may be partial`，且不再出现 `Output is bounded with spill paths.`。
+
+同轮未接的两组（留证）：root 能力守卫兼容（reentry、result-admission、read-dedup、native runtime 共 5 文件）——触发条件是 dsh-tui 那类拒绝 root 能力的宿主，桌面宿主没拒，且上游只兜住本地 4 处 `root.effect` 中的 1 处，把 read-dedup 从 root 换到 caller ctx 再改 global 派发属语义变更，无法离线证明等价；`includeHidden` 与原生排除（`src/capabilities/file.ts` + 新增 `native/crates/ops-search/src/exclusions.rs` 等）——实测运行中的 0.5.5 worker 对含该字段的 envelope 硬回 INVALID_ARGUMENT，须等 0.5.6 连 worker 一起发。
