@@ -1,4 +1,6 @@
 export declare const WORKER_TIMEOUT_MS = 30000;
+/** Hard ceiling for an operator-configured worker budget; the envelope clamps to it. */
+export declare const MAX_WORKER_TIMEOUT_MS = 600000;
 export declare const WORKER_OUTPUT_BYTES: number;
 export declare const INDEX_CACHE_MODE = 448;
 /** The file-system calls index-cache preparation needs; injectable for tests. */

@@ -13,8 +13,9 @@
 /**
  * Keys only the removed FastCtx surface read. Existing rows still carry them
  * (the bundle patch wrote `enableShellTools` and `toolCallTimeoutMs` into every
- * file row), so they stay accepted and type-checked, are never returned, and
- * config update 2 removes them from saved rows (`lib/config-updates.js`).
+ * file row), so they stay accepted and type-checked, and config update 2 removes
+ * them from saved rows (`lib/config-updates.js`). `toolCallTimeoutMs` is no
+ * longer legacy: the worker budget honours it again.
  */
 export declare const LEGACY_FASTCTX_KEYS: readonly string[];
 export declare const CORE_CONFIG_KEYS: readonly string[];
@@ -47,6 +48,8 @@ export declare const DEFAULT_RESULT_CACHE: ResultCacheConfig;
 /** The resolved configuration, with every default applied. */
 export interface ResolvedConfig {
     configUpdateVersion: number;
+    /** Worker budget in milliseconds; undefined keeps WORKER_TIMEOUT_MS. */
+    toolCallTimeoutMs: number | undefined;
     binaryPath: string | undefined;
     required: boolean;
     denyCredentialReads: boolean;
