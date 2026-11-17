@@ -45,6 +45,23 @@ never overridden. The batch-call guidance (`batchingGuidance`) is kept and defau
   shell 调用用 `literalShellFileWork` 只看字面 `command`/`script` 串（stdin 过滤器不算文件访问），替换原先
   整程序扫的 `SHELL_FILE_WORK` 粗正则。改动只在 `lib/ptc/batching-guidance.js`；本地的会话级闩锁、
   `reserve`/`commit` 投递语义与 `BATCHING_GUIDANCE_REVISION = '3'` 不变。
+- Failure receipts from the PTC projection now always carry a next step, and a generic worker sentence
+  gains the concrete one: `ops_batch` failures name the retained `detailsRef` (page it with `ops_result`
+  instead of retrying), `INVALID_ARGUMENT` distinguishes a pattern that failed to parse, a field the tool
+  does not accept, a directory, and a relative root, `NOT_FOUND` and `IS_DIRECTORY` get their own step,
+  and every `RESULT_UNKNOWN` branch plus the continuation-less `RESULT_PARTIAL` gets a code- or
+  effect-based default (unknown effects warn against repeating a possible write). Local fork change in
+  `lib/projections/ptc/outcome.js`. Rationale: the audit found the projection passed worker guidance
+  through verbatim and authored none of its own, so any worker path that omitted `nextAction` left the
+  model without a next step — 6 of 11 fabricated receipts in the deterministic matrix.
+
+- 本地改动：PTC 投影层的失败回执现在一定带下一步。worker 只给了泛化句时，投影层补上具体那一句——
+  `ops_batch` 失败会点出保留的 `detailsRef`（用 `ops_result` 翻页而不是重试）；`INVALID_ARGUMENT` 区分正则
+  解析失败、工具不接受的字段、目录、相对路径；`NOT_FOUND` 与 `IS_DIRECTORY` 各有自己的下一步；三条
+  `RESULT_UNKNOWN` 与「不完整且无续传」的 `RESULT_PARTIAL` 都有基于错误码或效果状态的兜底（效果未知时
+  明确劝阻重复可能的写入）。改动只在 `lib/projections/ptc/outcome.js`。理由：审计发现投影层对 nextAction
+  是纯透传、自己一句不生成，worker 哪条路径漏了，模型就在哪条路径上没有下一步——确定性矩阵 11 条人造
+  回执里 6 条如此。
 
 - Cherry-picked from upstream 0.5.5 without merging the release: the Rust search-side diagnostics and
   paging (#867 `gap_examples`, `ENAMETOOLONG`/`ELOOP` classification, `INVALID_ARGUMENT`,

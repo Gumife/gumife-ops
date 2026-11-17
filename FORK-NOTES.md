@@ -459,3 +459,21 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **结论**：五条契约里四条在实测面上成立，唯一整体不成立的是 G7（时间预算无回执）；其余是文案与语义精度问题，不是「说一套做一套」。
 
+## 十九、契约审计的修复：失败回执一律带下一步（2026-11-17）
+
+起因是第十八节审计的 G1 与 G2（G2 已按 8 个错误码的抽样更正为「按码分裂」）。只改 `lib/projections/ptc/outcome.js` 一个文件。
+
+**改动**：新增 `FALLBACK_GUIDANCE`（按错误码给默认下一步）、`INVALID_ARGUMENT_DETAILS`（按 message 分四种：正则解析失败 / 不接受的字段 / 目录 / 相对路径）、`guidance()` 组合规则——worker 自己的建议优先，只有泛化句才追加具体一句；`detailsRef` 未被提及才追加翻页指引；错误码与效果状态都无据可依时，效果未知的那条兜底句明确劝阻重复可能的写入。`failure()` 增加一个 fallback 参数。
+
+**改前 → 改后（实测样例）**：目录当文件读 `Correct the request or inspect the manifest.` → 追加 `The path is a directory: choose a file, or list its entries first.`；坏正则 → 追加 `The pattern itself failed to parse: fix the regular expression and send it again.`；不接受的字段 → 追加 `… remove or rename it, as the message lists the accepted fields.`；相对 root → 追加 `Pass an absolute path.`；`ops_batch` 失败 → 追加 `Per-operation receipts are retained at j-…; page them with ops_result instead of retrying.`；三条 `RESULT_UNKNOWN` 与「不完整且无续传」的 `RESULT_PARTIAL` 从「没有 nextAction」变成有默认句。
+
+**顺带发现的排序特性**：`ops_batch` 回执若没有结构化 `error` 对象，会先命中 `status === 'error'` 分支变成 `RESULT_UNKNOWN`，因此投影层自己那句「inspect detailsRef」永远不会执行。新的 `detailsRef` 追加规则正好把这条补上，已加断言。
+
+**测试**：新增 `test/local/outcome-guidance.test.mjs` 21 条，并接进 `run-all.sh`。同时把既有的 `test/local/outcome-contract.test.mjs` 的 C7 从「nextAction 严格相等」放宽为「保留 worker 的 code/message 与那句泛化建议，允许追加具体下一步」——那条断言原本把透传钉死了，与新行为冲突。
+
+**复跑**：`bash test/local/run-all.sh` → batching 17、outcome-contract 11、hide-official 20、outcome-guidance 21、outcome-total 6、worker-cases 16，overall PASS，exit 0。
+
+**备份**：`dsh-ops-audit/backup-20261117-1320/outcome.js`（改动前工作树干净，内容取自 `git show HEAD:lib/projections/ptc/outcome.js`，sha256 `6077bd65988bd386f8633ddcff1feb526534a2cfb104157204c2c6bb20646d04`）。
+
+**未做**：G3（message 规范化，需决定改 Rust 还是投影层兜底）、G4（coverage 语义）、G5/G6（措辞，各 1-3 行）、G7（上游）。
+
