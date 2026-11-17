@@ -583,6 +583,22 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **旁证两件**：① `lib/client.js` 的 mtime 是 16:39:42，早于重启，宿主读到的就是打过补丁的那份；② 把 bundle 的入口 `client/index.js` 用自身 loader 载起来求值，导出 `name, inject, apply`，只向外 require `react` / `react/jsx-runtime` / `@deepseek-ai/dsh-ui-primitives`——手写补丁没有在模块作用域打断入口（parity 测例只覆盖 `row-schema`、`row-form` 两级，入口这一层是本轮补的）。
 
-**已知残留文案（用户决定暂留）**：页面结构干净了，但三句提示文字仍在描述已经拿掉的东西——`groupOtherHint`（`lib/client/locales.js:123` zh / `:37` en，「数据采集与 TUI 联动。」）、`executorHint`（`locales.js:130` zh / `:44` en，「使用随包的 Niubash，或指定一个 Git Bash / MSYS 可执行文件」）、`runtimeHelp`（`locales.js:166` zh / `:80` en，「随包载荷无需安装……」）。成因是接缝刻意保留上游 locale 文案、只对结构性表格做派生，文案不在过滤范围内；用户选择暂时留着，等真正决定 Niubash 载荷去留时一并处理。要清的话，做法是在 `lib/local/profile.js` 加 `LOCALE_OVERRIDES`（en/zh 两张覆盖表 + `applyLocale(dict)`），源文件与 bundle 各接一次，与 `row-schema` 同一套接缝。
+**已知残留文案（用户决定暂留）**：页面结构干净了，但三句提示文字仍在描述已经拿掉的东西——`groupOtherHint`（`lib/client/locales.js:123` zh / `:37` en，「数据采集与 TUI 联动。」）、`executorHint`（`locales.js:130` zh / `:44` en，「使用随包的 Niubash，或指定一个 Git Bash / MSYS 可执行文件」）、`runtimeHelp`（`locales.js:166` zh / `:80` en，「随包载荷无需安装……」）。成因是接缝刻意保留上游 locale 文案、只对结构性表格做派生，文案不在过滤范围内；用户选择暂时留着，等真正决定 Niubash 载荷去留时一并处理。
+
+## 二十六、文档读取族、批处理与 worker 时间预算的首次实测（2026-11-17）
+
+前一轮「全量验证」留了四项没覆盖。这一轮补齐三项半，并因此修掉一个上一轮**自己引入**的错误指引。
+
+**G7（worker 时间预算）**：本地无法端到端触发 30 秒预算——扫描先撞 10000 文件上限就返回（5.7 秒）。改为直接驱动 worker：按 `lib/execution/protocol.js` 的 envelope 形状拼请求（`version` / `component` / `budget.timeoutMs` / `request`），把预算压到 200ms 喂给 `runtime/win32-x64/dsh-ops-worker.exe`，实测 **exit 124、stdout 零字节、343ms 返回**。把这枚真实退出码喂给 `lib/execution/settlement.js`：只读 → `TIMEOUT` / `effectState:none` /「Narrow the request … the executor is healthy and only ran out of its time budget.」；写入 → `RESULT_UNKNOWN` / `unknown` /「Inspect the target path with a read before retrying…」；普通非零退出保留原码并带 stderr。该映射另有 `test/local/settlement.test.mjs` 6 条。要端到端只剩一条路：把配置里的 `toolCallTimeoutMs` 压到 200ms 后重启宿主再跑一条 `ops_glob`——本轮没做，因为它会把整个会话期间所有文件操作的时间预算一起压低。
+
+**文档读取族**：新增 `test/local/make-document-fixtures.py`（python-docx + 手写 classic-xref PDF）生成 `test/local/fixtures/documents/{table.csv,memo.docx,report.pdf}`。pdf 与 csv 可逐字节复现（`sha256` 相同），docx 因 zip 内嵌时间戳每次不同，属预期。
+实测结论：CSV 的引号内多行（`lineStart`/`lineEnd` 与物理行对齐）、中文、`columns`、`nextOffset` 全部正确；DOCX 段落在 `block`，表格单元带 `table`/`row`/`cell`；PDF 两页的 `page`/`text`/`runs` 正确且 `offset` 可翻页。写错格式走真实错误码：`.pdf` 当 DOCX 读 → `DOCUMENT_PARSE_ERROR`「ZIP end record is missing or has trailing data」；`.csv` 当 PDF 读 → `UNSUPPORTED_DOCUMENT`；`format:'tsv'` 强解 CSV → `TABLE_PARSE_ERROR`「Quote inside unquoted field at physical line 3」且**保留前 1 行**；二进制当 CSV → `ERR_INVALID_ENCODING`。
+
+**批处理**：`plan` 只建计划不落盘（`phase:preflight`、`done:0`、`logicalBytes`），`run` 才落盘（`settled`、`done:1`）；重复 `run` 同一批 → `REVISION_CONFLICT` +「Inspect the current revision… do not blindly retry」；`plan` 之后 `resume` 可接着执行，再 `resume` 幂等回报同一状态；含不存在源的批处理**全有或全无**（目标文件确实没有出现）。
+
+**修掉的缺陷（本轮实测暴露）**：`lib/projections/ptc/outcome.js` 里 `detailsRef` 的追加句原本无条件说「page them with ops_result instead of retrying」——但 `detailsRef` 是 job id（`j-…`，见 `lib/execution/jobs.js:72/171/183`），而 `ops_result` 只接受 `ref://` 引用，实测直接 `INVALID_ARGUMENT: Result requires page/release with an owned reference ID.`。改为：只有 `ref://` 才承诺可翻页，job id 只说「回执留在该 job 下，改正被拒的操作再发」。同时补两条按码建议：`UNSUPPORTED_DOCUMENT`（按字节而不是扩展名选读取器）、`DOCUMENT_PARSE_ERROR`（确认文件类型与是否被截断）。`test/local/outcome-guidance.test.mjs` 26 → **29** 条。
+
+**未修，留待决定**：`nextOffset` 在 `coverage.isComplete === true` 时仍会出现——`table.csv` 共 4 行却给 `nextOffset:5`，空页更把请求的 offset 原样返回（`ops_read_table offset:5` → `nextOffset:5`），照着走会原地打转。建议在投影层对 `isComplete` 为真的结果删掉 `data.nextOffset`；这会改变「完整结果仍带续传位」的现状，所以没擅自动。
+要清的话，做法是在 `lib/local/profile.js` 加 `LOCALE_OVERRIDES`（en/zh 两张覆盖表 + `applyLocale(dict)`），源文件与 bundle 各接一次，与 `row-schema` 同一套接缝。
 
 

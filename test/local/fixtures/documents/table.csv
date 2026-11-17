@@ -1,0 +1,6 @@
+name,qty,note
+alpha,1,plain
+beta,2,"line one
+line two"
+汉字,3,中文备注
+gamma,4,"comma, inside"
