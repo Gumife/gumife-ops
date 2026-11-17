@@ -579,6 +579,10 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **验收**：新增 `test/local/client-seam.test.mjs` **30 条**并接进 `run-all.sh` 的 `client-seams` 段。其中 parity 部分用 bundle 自己的 loader 载入内联模块（把尾部 `return load("client/index.js")` 换成 `load("client/row-schema.js")`，用 `window.__ModuleLoader__` 捕获 factory），逐项对照源码导出：`ROW_ID`、`GLOBAL` 路径、`GROUPS` 的 id 与字段路径、`EXECUTOR_SECTIONS`、`readExecutor` 四种情形，另加两条要求 bundle 里的 `NIUBASH_OFFERED` 与 `EXECUTOR_OFFERED` 同向、以及 row-form 条目能被求值并导出 `RowForm`。全量 `bash test/local/run-all.sh` → **=== overall PASS**（batching 17、local-profile-seams 26、client-seams 30、outcome-guidance 26、worker-settlement 6、outcome-total 6、W1–W16 16）。
 
-**还没验的**：bundle 就是宿主 GUI 的真实 UI，parity 只能证明两份表一致、不能证明页面渲染正确；端到端要在重启宿主后肉眼确认设置页——四门 + 四张预设卡 + other 卡只剩 panel + 执行器卡没有 Niubash 单选。
+**端到端实测（2026-11-17 16:48 重启后，GUI 端口 61728）PASS**：设置页四条逐一对照通过——总开关四门（`bash` / `hidePwsh` / `hideOfficialTools` / `dynamicTools`，无 `forceDefaultOpsPtc`）；四张预设卡（极简 / 标准 / PTC / 创造，无 `ops-ptc`）；「其他」卡只剩「数据采集」（`tui.enabled` 与 `other.pwsh7Link` 都不在页面上）；「Bash 执行器」卡只剩「Git Bash（指定路径）」一个单选（Niubash 那条 markup 还在，被 `EXECUTOR_OFFERED.includes('niubash')` 挡住），运行时状态同步显示「ops_bash 由 bashPath 指定的 Git Bash 提供执行」、执行器 `Git Bash (MSYS)（显式路径）`、更新时间 16:48:53。
+
+**旁证两件**：① `lib/client.js` 的 mtime 是 16:39:42，早于重启，宿主读到的就是打过补丁的那份；② 把 bundle 的入口 `client/index.js` 用自身 loader 载起来求值，导出 `name, inject, apply`，只向外 require `react` / `react/jsx-runtime` / `@deepseek-ai/dsh-ui-primitives`——手写补丁没有在模块作用域打断入口（parity 测例只覆盖 `row-schema`、`row-form` 两级，入口这一层是本轮补的）。
+
+**已知残留文案（用户决定暂留）**：页面结构干净了，但三句提示文字仍在描述已经拿掉的东西——`groupOtherHint`（`lib/client/locales.js:123` zh / `:37` en，「数据采集与 TUI 联动。」）、`executorHint`（`locales.js:130` zh / `:44` en，「使用随包的 Niubash，或指定一个 Git Bash / MSYS 可执行文件」）、`runtimeHelp`（`locales.js:166` zh / `:80` en，「随包载荷无需安装……」）。成因是接缝刻意保留上游 locale 文案、只对结构性表格做派生，文案不在过滤范围内；用户选择暂时留着，等真正决定 Niubash 载荷去留时一并处理。要清的话，做法是在 `lib/local/profile.js` 加 `LOCALE_OVERRIDES`（en/zh 两张覆盖表 + `applyLocale(dict)`），源文件与 bundle 各接一次，与 `row-schema` 同一套接缝。
 
 
