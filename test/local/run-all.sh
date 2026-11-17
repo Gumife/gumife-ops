@@ -6,6 +6,7 @@ fail=0
 run() { name="$1"; shift; echo "=== $name"; "$@" || { echo "--- $name FAILED"; fail=1; }; }
 run batching-guidance-latch node "$DIR/batching-guidance.test.mjs"
 run ptc-outcome-contract  node "$DIR/outcome-contract.test.mjs"
+run hide-official-targets node "$DIR/hide-official.test.mjs"
 run ptc-outcome-total     node "$DIR/outcome-total.test.mjs"
 run worker-cases-replay   bash "$DIR/worker-cases/run-cases.sh"
 run worker-case-asserts   node "$DIR/worker-cases/check-cases.mjs"

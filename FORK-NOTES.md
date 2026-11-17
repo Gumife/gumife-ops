@@ -401,3 +401,38 @@ test/local/worker-cases/                 worker 用例表 16 条（cases/ 模板
 `test/local/.gitignore` 排除 `out/`、`cases.resolved/`、`generated/`（回放产物，可随时重生成）。
 
 没搬 `verify-bash-contract.mjs` 与 `verify-runtime-desc.mjs`：前者断言本 fork 的解析契约落点，后者读本机会话记录（`~/.dsh/sessions/...`），都不属于插件自身的回归面，仍留在 `dsh-ops-upstream-dynamics/`。
+
+## 十七、本地修好「隐藏官方工具」在 PTC 下的空开关（2026-11-17）
+
+上游 #960/#961 承认 `hideOfficialTools` 对所有 PTC 系预设完全失效（原话 `was inert for every PTC-based preset`），#961 至今未合并。本地自查（E:/deepseek-workspace/dsh-ops-hide-official-check/）发现：症状相同，链路也是本 fork 自己那条——不是上游那条 `MODE_PLANS.nativeFiles` 的判定。
+
+**两条路径同时让这个开关失效**
+
+1. 替换发布的目标表是空的：`lib/presets/builtin.js` 把文件目标挡在 `config.hideOfficialTools && plan.nativeFiles` 后面，而 `lib/presets/defaults.js` 的 ptc 行是 `nativeFiles: false` → `lib/consumer/replacements.js` 的 `replacementTargets()` 整段跳过文件项；`lib/publication/replacements.js:8` 拿到空表直接 `return`，静默 no-op（没有日志，这正是 inert 的字面来源）。实测四模式矩阵：minimal → []、standard → [read,glob,grep]、**ptc → []**、cordis → [read,glob,grep]。
+2. `hide-official` 组件在 PTC 下过不去，而且本机根本没挂：`lib/official-tool-hiding.js` 的 `owned`/`maskable` 都基于 `nativeProviders(ctx, agent)`，而 PTC 走 `lib/publication/ptc.js` 自己的注册路径，`nativeProviders` 恒空 → readiness 失败 → `deny: []`。本机 profile（`C:/Users/17152/.dsh/profiles/desktop/cordis.patch.yml` 的 dsh-ops-local 行）也没有 `replaceTools` 键。
+
+**为什么可以就地修**
+
+`lib/publication/replacements.js:46-98` 的替换控制器本身就是条件隐藏：它把官方 definition 复制一份注册在官方名下，`when` 返回 true 表示保留官方行为、false 表示隐藏；判定顺序是「对应项不存在 → 保留官方；对应项被发布准入 → 隐藏；否则看 executable」。PTC 发布的工具天然带 admission（`lib/publication/registrar.js` 的 `publicationAdmission()`）。也就是说上游 #961 新加的 PtcServability 分支，本地这套已经具备，缺的只是「PTC 的文件目标从来没有进过 targets」。
+
+**改了什么（4 文件）**
+
+- `lib/consumer/replacements.js`：新增导出 `ptcFileTargets(allowedTools, { resident, dynamic })` —— 遍历 `RAW_OFFICIAL_REPLACEMENTS`，只把「常驻 API（`PTC_RESIDENT_TOOLS`）」或「有 loader 且在该行的 `allowedTools` 里」的对应项放进表。
+- `lib/consumer/replacements.d.ts`：补声明。
+- `lib/presets/builtin.js`：新增导出 `modeReplacementTargets(config, mode, platform)`（先取 native 目录那份，再在 `config.hideOfficialTools && plan.ptc` 时并入 `ptcFileTargets`），`applyResolvedMode()` 改用它。抽成纯函数的理由是可脱离宿主断言（R10）。
+- `lib/presets/builtin.d.ts`：补声明。
+
+**20 条断言（test/local/hide-official.test.mjs）**：目录三项映射、PTC 常驻只有 `inspect_local_file`、PTC 默认行三件全隐藏、三个开关各自的降级（`dynamicTools:false` → 只 read；`residentTools:false` → 只 glob/grep；`allowedTools:['glob']` → read+glob）、`hideOfficialTools:false` 时 PTC 一件文件工具都不隐藏、两开关全关时也不隐藏（不制造不可用工作流）、`standard`/`cordis`/`minimal` 行为未变、旧导出 `replacementTargets()` 保持原语义。
+
+**验证与复跑**
+
+```bash
+cd E:/deepseek-workspace/dsh-ops-local
+node --check lib/consumer/replacements.js && node --check lib/presets/builtin.js
+bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
+```
+
+**重启后的运行时判据**：活体工具面里官方 `read`、`glob`、`grep` 应消失（`ops_inspect_local_file`、`ops_glob`、`ops_grep` 在），`standard`/`cordis` 行照旧；若影子链接没被继承，宿主日志会出现 `dsh-ops: ptc replacement scope linkage unavailable; keeping official tools for this agent` 并退回官方（安全失败）。
+
+**本次未证到**：影子是否真能压过官方（需改代码 + 重启才能测）；外部预设装配路径 `lib/integration/index.js:27` 的同样缺口未修（记为已知缺口）。
+
