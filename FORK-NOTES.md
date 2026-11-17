@@ -510,7 +510,7 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **护栏**：`test/local/outcome-guidance.test.mjs` 的 `projected coverage always matches the published outcome schema` 直接读 `outcomeSchema()` 的 `oneOf` 与 `ERROR_SCHEMA`，核对 coverage 的键集合、必填键、`isComplete` 常量值，以及 error 的键集合；用例覆盖 glob 完整扫描、grep `failed>0`、read_files 行分页、顶层 NOT_FOUND。改动前 25 条测试全绿却漏掉，是因为它们从不对照 schema。
 
-**活体验收（重启后）**：条目级 `error.detail.osError === 2` 且 `nextAction` 具体；`ops_read_files` 顶层带 `coverage{matchedFrom:'matched', isComplete:false}`；`ops_grep C:/Windows/System32` 顶层 `coverage{scannedFiles:4748, matchedFrom:'matchedObserved', truncatedBy:'scan-budget', skipReasons:{byte-limit:1, invalid-encoding:4736}}`。`ops_inspect_local_file` 读不存在文件在 `ERROR_SCHEMA` 补齐前仍抛 schema 错，补齐后待下一轮确认。
+**活体验收（重启后）**：条目级 `error.detail.osError === 2` 且 `nextAction` 具体；`ops_read_files` 顶层带 `coverage{matchedFrom:'matched', isComplete:false}`；`ops_grep C:/Windows/System32` 顶层 `coverage{scannedFiles:4748, matchedFrom:'matchedObserved', truncatedBy:'scan-budget', skipReasons:{byte-limit:1, invalid-encoding:4736}}`。`ops_inspect_local_file` 读不存在文件在 `ERROR_SCHEMA` 补齐前仍抛 schema 错，补齐后（`16440528`）再验收：`ops_inspect_local_file` 读不存在路径返回 `NOT_FOUND`、`nextAction` 含 `Confirm the path from a prior listing (ops_glob) instead of guessing it.`、`detail.osError === 2`，不再抛 schema 错——上一轮那条报错是进程仍在跑 `54aa3a46` 之前的代码；离线用最小 oneOf 校验器复核：当前 schema 命中失败分支，剥掉 `detail` 键则 0 命中。
 
 **教训**：改「输出契约」的字段名或必填项时，必须拿 `outcomeSchema()` 自检一遍；schema 不通过时整条回执被宿主丢弃，用户看到的是「工具坏了」，而不是「少了一个字段」。
 
