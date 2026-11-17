@@ -57,7 +57,25 @@ check('batch failure names the retained detailsRef', () => {
     assert.equal(out.error.code, 'NOT_FOUND');
     assert.match(out.error.nextAction, /prior listing/);
     assert.match(out.error.nextAction, /j-abc123/);
-    assert.match(out.error.nextAction, /ops_result/);
+    // a job id is not a pageable observation: ops_result rejects it, so never advertise paging
+    assert.doesNotMatch(out.error.nextAction, /page them with ops_result/);
+    assert.doesNotMatch(out.error.nextAction, /can be paged with ops_result/);
+});
+check('a genuine reference is advertised as pageable', () => {
+    const out = toOutcome('glob', {}, {
+        error: { code: 'RESULT_PARTIAL', message: 'too many rows', effectState: 'none' },
+        detailsRef: 'ref://session-abc',
+    });
+    assert.match(out.error.nextAction, /ref:\/\/session-abc can be paged with ops_result/);
+});
+check('unsupported document names the right reader', () => {
+    const out = toOutcome('read_docx', { path: 'x.pdf' }, { error: { code: 'UNSUPPORTED_DOCUMENT', message: 'Only PDF 1.0-1.7 with an exact header and classic xref table is supported', effectState: 'none' } });
+    assert.match(out.error.nextAction, /ops_read_pdf/);
+    assert.match(out.error.nextAction, /CSV\/TSV/);
+});
+check('document parse error asks for a format check', () => {
+    const out = toOutcome('read_docx', { path: 'x.pdf' }, { error: { code: 'DOCUMENT_PARSE_ERROR', message: 'ZIP end record is missing or has trailing data', effectState: 'none' } });
+    assert.match(out.error.nextAction, /not truncated/);
 });
 check('batch receipt without a structured error still names detailsRef', () => {
     const out = toOutcome('batch', { action: 'plan' }, { status: 'error', done: 0, failed: 1, detailsRef: 'j-abc123' });
