@@ -119,6 +119,25 @@ never overridden. The batch-call guidance (`batchingGuidance`) is kept and defau
 - 本地改动：回归测试搬进仓库。`bash test/local/run-all.sh` 一次跑完会话级闩锁（17 条）、PTC 投影层
   （11 + 6 条）与 worker 用例表（16 条，对着打包的 native worker 回放）。fixture 用 `__REPO__`/`__WORKSPACE__`
   占位符，不依赖作者本机路径；回放产物由 `test/local/.gitignore` 排除。
+- `hideOfficialTools` now reaches the `ptc` preset. Its plan carries `nativeFiles: false`, so the reviewed
+  catalogue never yielded its file entries and this fork shipped a visibility switch that hid nothing in PTC
+  mode (`lib/publication/replacements.js` returns early on an empty target map). The PTC contribution is now
+  derived from what the publication can actually serve: a resident PTC API, or a discoverable one a loader can
+  select. Added `ptcFileTargets()` in `lib/consumer/replacements.js` and `modeReplacementTargets()` in
+  `lib/presets/builtin.js`; `standard`, `minimal` and `cordis` keep their exact behaviour, the old
+  `replacementTargets()` export keeps its signature and semantics, and an API with no servable counterpart
+  (neither resident nor loadable) keeps its official tool instead of leaving the model without a search path.
+  Covered by `test/local/hide-official.test.mjs` (20 assertions). Known remaining gap: the external-preset
+  assembly path (`lib/integration/index.js:27`) still computes its file targets the native way and is not
+  changed here.
+- 本地改动：`hideOfficialTools` 现在对 `ptc` 预设也生效。PTC 的计划是 `nativeFiles: false`，替换目录在这条路径上
+  永远给不出文件项，于是本 fork 的「隐藏官方工具」开关在 PTC 模式下什么都没隐藏（`lib/publication/replacements.js`
+  遇到空表直接返回）。现在 PTC 的贡献只由「这个发布真的能提供什么」决定：常驻的 PTC API，或有 loader 能选中的
+  可发现 API。新增 `lib/consumer/replacements.js` 的 `ptcFileTargets()` 与 `lib/presets/builtin.js` 的
+  `modeReplacementTargets()`；`standard`/`minimal`/`cordis` 行为完全不变，旧的 `replacementTargets()` 导出签名与
+  语义保持兼容；若某 API 既非常驻又没 loader（不可服务），就保留官方工具，而不是让模型失去搜索路径。断言见
+  `test/local/hide-official.test.mjs`（20 条）。已知未修缺口：外部预设装配路径（`lib/integration/index.js:27`）
+  仍按 native 方式算文件目标，本次不动。
 ## [0.5.4] — 2026-11-11 — Patch release
 
 - Fix `ops-ptc` silently losing batching guidance when an older profile replaces the whole bundle row config and omits the new mode section. The code now defaults `batchingGuidance` to true for `ops-ptc` only; explicit false still disables it, other modes remain off, and telemetry remains opt-in.

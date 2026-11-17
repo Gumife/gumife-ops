@@ -5,6 +5,7 @@ import { type DiscoveryConfig } from '../discovery/config.js';
 import { type ModeConfig } from './config.js';
 import type { ModeId } from './types.js';
 export declare function replacementTargets(mode: ModeId, platform?: string, hidePwsh?: boolean): ReadonlyMap<string, string>;
+export declare function modeReplacementTargets(config: ModeConfig, mode: ModeId, platform?: string): ReadonlyMap<string, string>;
 export declare function applyMode(root: Context, rawConfig: unknown, mode: ModeId): void;
 /**
  * The gate one built-in mode hands its consumer.
