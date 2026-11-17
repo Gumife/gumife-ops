@@ -458,6 +458,25 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 报告全文：`E:/deepseek-workspace/dsh-ops-audit/REPORT-2026-11-17.md`。
 **运行时验收（重启后，2026-11-17）**：活体 `ops_inspect_local_file` 传目录 → `nextAction` = `Correct the request or inspect the manifest. The path is a directory: choose a file, or list its entries first.`；传不存在的文件 → 首句 + `Confirm the path from a prior listing (ops_glob) instead of guessing it.`，两条的 `retry: after-input-change` 都不变。改前这两条都只有首句。
 
+## 二十、条目级回执与错误分支的覆盖补齐（2026-11-17）
+
+起因：G3/G4 在活体上验证过一轮（见 `dsh-ops-audit/VERIFY-G3-G4-2026-11-17.md`）。G3 的结论是**不改文案语言**——功能无损，zh-CN 宿主上中文更好读，JS 层改写会让每次上游同步都要复检；G4 的结论是 coverage 按工具分裂、会导致错误的完整性判断，值得补。
+
+**改动**（只在 `lib/projections/ptc/outcome.js`，118 → 154 行）：
+
+1. **条目级 error 走同一套 guidance**：`if (count(data.failed) > 0)` 分支改为先 `withItemAdvice(data)`。该函数只对带 `error` 对象的条目做浅拷贝替换（成功条目零拷贝，`touched` 为 false 时原样返回），每个条目 error 补 `nextAction` 与 `detail`。改动前条目级只有 worker 那句泛化 `Correct the request or inspect the manifest.`，而顶层文案恰恰是「inspect each retained receipt」。
+2. **错误分支保留覆盖**：不完整且无续传时返回 `{ ...failure(...), coverage: coverage(data, false) }`；`grep` 与不可续传的 `glob` 因此不再丢掉 `scannedFiles`/`matchedObserved`/`skipReasons`。
+3. **coverage 语义**：`scannedFiles` 仅在 worker 真报了 `Number.isSafeInteger(data.scannedFiles)` 时出现——行分页读文件本来就没扫目录，不再报 0；`matchedCount` 值不变（兼容），新增 `matchedFrom` 指明来源（`matchedObserved` / `matched` / `done`）；`skipReasons` 随 coverage 带出。
+4. **OS 错误号可机读**：`detailFor(message)` 用 `/\(os error (\d+)\)/` 取号写入 `error.detail.osError`，message 一个字不改。
+
+**测试**：`test/local/outcome-guidance.test.mjs` 21 → 25 条。踩到的两个 fixture 坑：① 条目级用例若写 `status:'error'`，会先落进 `rejected|conflict|error` 分支变 `RESULT_UNKNOWN`（该分支排在 `failed>0` 之前），必须用活体真实值 `status:'partial'`；② grep 用例必须带 `complete:false`，否则命中「worker omitted its execution receipt」守卫。
+
+**复跑**：`bash test/local/run-all.sh` → 17 + contract + 20 + 25 + 6 + 16，overall PASS。
+
+**未做**：message 文案语言（上游 Rust）、现有字段改名（破坏性）、G7（上游）、G8（写工作区外，未测）。
+
+**重启后二次验收**：`ops_read_files` 读一个不存在的文件 → 条目 `error.nextAction` 应含 `Confirm the path from a prior listing`；`ops_grep` 触发不可续传 → 根级 `coverage` 出现且 `matchedFrom === 'matchedObserved'`。
+
 **结论**：五条契约里四条在实测面上成立，唯一整体不成立的是 G7（时间预算无回执）；其余是文案与语义精度问题，不是「说一套做一套」。
 
 ## 十九、契约审计的修复：失败回执一律带下一步（2026-11-17）
