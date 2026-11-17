@@ -497,3 +497,20 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **未做**：G3（message 规范化，需决定改 Rust 还是投影层兜底）、G4（coverage 语义）、G5/G6（措辞，各 1-3 行）、G7（上游）。
 
+## 二十一、coverage 与 error.detail 的 schema 一致性（2026-11-17）
+
+**问题**：第二十节那笔实现（7519c583）在活体上暴露两处输出契约不一致，两处都让宿主把**整条回执**判成 invalid output 丢弃（`tool "ops_xxx" returned invalid output: "value" must match exactly one oneOf branch (matched 0)`），比字段缺失严重得多：
+
+1. `coverage` 里加了 `matchedFrom`、又按需省略 `scannedFiles`，而 [schema.js](dsh-ops-local/lib/projections/ptc/schema.js) 的 coverage 是 `additionalProperties: false` 且 `scannedFiles` 必填；failure 分支原本也没有 `coverage` 属性，失败回执一带 coverage 同样被拒。
+2. `failure()` 写入 `error.detail = { osError }`，而 `ERROR_SCHEMA` 没有 `detail` 键。条目级失败不受影响，是因为条目 error 位于 `data.items[].error`，而 `data` 的 schema 不校验其内部结构。
+
+**改法**（`54aa3a46`、`16440528`）：coverage 的 `scannedFiles` 改为可选、新增 `matchedFrom`（enum `matchedObserved`/`matched`/`done`）与 `skipReasons`，必填只剩 `matchedCount`/`isComplete`；failure 分支补 `coverage: coverage(false)`；`ERROR_SCHEMA` 补 `detail: { type: 'object' }`。[outcome.js](dsh-ops-local/lib/projections/ptc/outcome.js) 新增 `observed(data)` 门（只有真带扫描事实的数据才出 coverage，纯写入批次不出），失败分支的 coverage 一律 `isComplete: false`（schema 里是 const，写 true 会再次被拒）。
+
+**为什么是加宽 schema 而不是删字段**：`matchedCount` 到底是命中数还是扫描行数，是 G4 要回答的核心问题，`matchedFrom` 是唯一能区分两者的信息；`error.detail` 把机器可读的 OS 错误码与给人读的原文分开，而原文保持 worker 写的中文未动。删字段等于把刚建立的语义退回去。加宽只影响投影层内部输出契约，不构成对外 API 变更。
+
+**护栏**：`test/local/outcome-guidance.test.mjs` 的 `projected coverage always matches the published outcome schema` 直接读 `outcomeSchema()` 的 `oneOf` 与 `ERROR_SCHEMA`，核对 coverage 的键集合、必填键、`isComplete` 常量值，以及 error 的键集合；用例覆盖 glob 完整扫描、grep `failed>0`、read_files 行分页、顶层 NOT_FOUND。改动前 25 条测试全绿却漏掉，是因为它们从不对照 schema。
+
+**活体验收（重启后）**：条目级 `error.detail.osError === 2` 且 `nextAction` 具体；`ops_read_files` 顶层带 `coverage{matchedFrom:'matched', isComplete:false}`；`ops_grep C:/Windows/System32` 顶层 `coverage{scannedFiles:4748, matchedFrom:'matchedObserved', truncatedBy:'scan-budget', skipReasons:{byte-limit:1, invalid-encoding:4736}}`。`ops_inspect_local_file` 读不存在文件在 `ERROR_SCHEMA` 补齐前仍抛 schema 错，补齐后待下一轮确认。
+
+**教训**：改「输出契约」的字段名或必填项时，必须拿 `outcomeSchema()` 自检一遍；schema 不通过时整条回执被宿主丢弃，用户看到的是「工具坏了」，而不是「少了一个字段」。
+
