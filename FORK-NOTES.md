@@ -608,6 +608,21 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **`TIMEOUT` 与结算页语义写进文档**：`docs/PTC结果契约.md` 在「搜索扫描覆盖…」那段之后补两段——已完成的分页不返回 `nextOffset`（末页、空页、`isComplete` 为真皆然）；执行器撞自身时间预算返回 `code: "TIMEOUT"` / `effectState: "none"` / `retry: "never"`，表示这次请求没有落盘、缩小范围重发即可，写入类超预算改报 `RESULT_UNKNOWN`，须先只读确认再决定是否重试。
 
-**运行时验收待重启**：投影层改动在活体进程里要等宿主重启才生效；重启后 `ops_read_table` 读 4 行 CSV 的末页应不再带 `data.nextOffset`。
+**运行时验收已通过**（2026-11-17 17:05 重启后活体实测）：`ops_read_table` 读 `test/local/fixtures/documents/table.csv`（6 物理行 / 4 数据行，含多行引号单元格）——`offset1 limit2` → `status:partial`、2 行、`nextOffset:3`、带 `continuation`、`coverage {matchedCount:0,isComplete:false,truncatedBy:'row-limit'}`；`offset3 limit2` → `completed`、2 行、**不带 `nextOffset`**、`isComplete:true`；`offset5` 空页 → `completed`、0 行、同样不带 `nextOffset`。改前末页给 5、空页原样回吐 offset。
+
+## 二十八、worker 时间预算的端到端实测与超时文案（2026-11-17）
+
+**开关在哪**：真开关是常量 `lib/execution/protocol.js:6` `export const WORKER_TIMEOUT_MS = 30000;`（`workerEnvelope` 拿它填 `budget.timeoutMs`；`lib/projections/ptc/contract.js:18` 再用 `WORKER_TIMEOUT_MS + 2000` 当调用超时）。配置项 `toolCallTimeoutMs` 是**死键**：`lib/config.js:19` 把它列进 `LEGACY_FASTCTX_KEYS`（注释写明 accepted 但 never returned），:199-203 只做正数与上限校验（`MAX_TOOL_CALL_TIMEOUT_MS = 2_147_483_647`）然后丢弃，:209 起的返回对象里没有它，`lib/publication/scope-owner.js:48` 的 `config.toolCallTimeoutMs ?? WORKER_TIMEOUT_MS` 因此永远拿到 undefined。写 YAML 对这个值无效。
+
+**实验与结果**：把常量临时改成 200ms，重启后跑一条只读 `ops_glob({path:'C:/', pattern:['**/*.zz-probe-none'], limit:1})`，336ms 返回 `{status:'error', error:{code:'TIMEOUT', message:'Read-only worker deadline expired; no files were changed.', effectState:'none', retry:'never'}}`，`data` 里同步带一套错误字段（`phase:'execute'`、`changed/matched/skipped/failed` 全 0、`complete:false`）。只读超预算即声明没有落盘，缩范围重发是安全的。
+
+**写入分支顺手实测**：同一 200ms 窗口里 `ops_edit_file` 返回 `status:'unknown'`、`changed:0`，而 `git diff` 证明文件未变——「可能落了也可能没落，先读再决定」，既不能当失败也不能当成功。读同样被掐：`ops_inspect_local_file` 在该窗口返回空 `items`。结论：预算掐断时，读到的空结果和写回的 unknown 都不构成结论。
+
+**回滚路径（做这类实验前先想好）**：`git checkout` / `git restore` 在这里被 CC Safety Net 拦（规则 `git.checkout-double-dash` / `git.restore-unstaged`），而 worker 被自己掐住时 `ops_edit_file` 不可信；可用的是 `sed -i` 就地改回（`ops_bash` 走 bash-ipc，不消耗 worker 预算），改完以 `git diff --stat` 空、`git status --porcelain` 空、`sed -n '6p'` 显示 30000 三点确认。
+
+**超时不再被说成「去修权限」**：`lib/execution/files.js:25` 与 `lib/execution/jobs.js:19` 的 `failure()` 原先把所有 `effectState: none` 的失败统一塞一句 `Correct the request or restore host authority.`，而 `TIMEOUT` 分支（`files.js:247`、`jobs.js:160`）恰好没传 nextAction，于是执行器健康、只是请求太大，却被指去修权限。新增 `lib/execution/next-step.js` 的 `nextStepFor(code, effectState)` 按码分派：`TIMEOUT` 缩小范围重发并声明执行器健康、`ABORTED` 说明没发生改动、`OUTPUT_LIMIT` 换更小的页、`EXECUTOR_UNAVAILABLE` 指向配置而非请求、`POLICY_DENIED`/`ACCESS_DENIED` 保留原句、未命中码退回 `Correct the request before re-sending it; no files were changed.`；`effectState: 'unknown'` 永远优先（先读再决定，不重复可能的写入）。两处 `failure()` 的默认值改走该表，`test/local/next-step.test.mjs` 9 条断言（含源码守卫：两文件都必须 `import { nextStepFor }` 并调用、且不得再出现内联旧默认句）挂进 `run-all.sh`。
+
+**验收**：`bash test/local/run-all.sh` → `=== overall PASS`（next-step 9 / worker-settlement / ptc-outcome-guidance / ptc-outcome-total 6 / worker-case-asserts 16 全过）。新文案要在活体生效仍需再次重启宿主。
+
 
 
