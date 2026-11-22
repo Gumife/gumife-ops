@@ -695,6 +695,12 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **取舍**：#1045③（Native 注入 PTC 教案）不适用——本插件只在 `lib/publication/ptc.js` 观察根 `run_code`；#871①②④ 在宿主侧；#888（load 后再注册）可用但要动注册/租约路径，单独立项；#1025 与本地 profile 开关重叠，不接。
 
+**活体验收（PASS，2026-11-22 重启后）**：
+- #871③：`ops_inspect_local_file` 传 `lib` 目录 → `INVALID_ARGUMENT`，`nextAction` 结尾是「The path is a directory: pass a file path, or enumerate its entries with ops_glob and kind:"directory".」
+- #1045①：`package.json` + `offset:0, limit:1` → `line:1`、`nextOffset:1`，续传句柄解出 `{offset:2, limit:1}`；按句柄取 `offset:2` → `line:2`（第二行），首页不再重放。
+- #1045②：`ops_grep` 命中 `export function toOutcome`，`definitions` + `lineNumbers:false` → `line:0`；不给该字段 → `line:145`。
+- #909 与 #973 只有单元/离线证据：#909 的 `callId` 由宿主注入、工具输出里看不到；#973 的 prepared 目录在本机从未构建（走 Git Bash），清单靠 177 条计数与 sha256 自检。
+
 
 
 
