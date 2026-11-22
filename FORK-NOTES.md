@@ -741,7 +741,29 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **真实文件系统复验（重启后，2026-11-22 11:00）**：新增一次性探针 `E:/deepseek-workspace/.scratch/panel-live-check.mjs`，直接 import 宿主正在加载的那份 `lib/panel/collect.js`、用默认 `node:fs` 而不是内存沙盘，在 `.scratch/panel-live-<pid>` 下跑真目录，12/12 全过：64 个不合格目录仍是 1 条告警；实时折叠的归档摘要与磁盘上那份 NDJSON 逐字节一致（`disk=88dd8027…` / `entry=88dd8027…`，297 字节）；封存期间与封存之后的 `merge()` 都不再清空文档（`count=1`）；同工作区两会话并发折叠后，两份文档的 viewer 条目都等于磁盘 `panel.html` 的字节（`13690143…` 两边同值），无 `.tmp-` 残留；DSH home 内的会话仍不被采集。临时目录跑完即删。
 
-**活体边界**：本 profile 的 `panel.enabled` 是 `false`（`C:/Users/17152/.dsh/profiles/desktop/cordis.patch.yml` 第 3465 行），所以桌面会话本身不落任何 `.dsh-ops/panel` 产物，四条路径也无法在正常对话里自然触发。这层证据的强度是「真实文件系统 + 宿主同源模块 + 合成会话」，不是「我重启后看到现象消失」。 `merge()` 去做一次无的放矢的重折。
+**活体边界**：本 profile 的 `panel.enabled` 是 `false`（`C:/Users/17152/.dsh/profiles/desktop/cordis.patch.yml` 第 3465 行），所以桌面会话本身不落任何 `.dsh-ops/panel` 产物，四条路径也无法在正常对话里自然触发。这层证据的强度是「真实文件系统 + 宿主同源模块 + 合成会话」，不是「我重启后看到现象消失」。
+
+---
+
+## 第三十五节：上游 #794（按步准入收敛工具面）——本机前提判定与取证器
+
+原议题自称「待验证性能设计」，明文要求大量 bench 与正确性门槛才能宣称优化或改默认输出。本轮只做它的第 1–2 步：落一个只读取证器，用它判定该前提在本 profile 是否成立。**默认行为一行未改。**
+
+**判定：前提不成立。** `lib/capabilities/replacements.js:2-4` 的精选目录只有三对（`read`/`glob`/`grep`），`lib/publication/replacements.js` 的 `decide()` 五分支里，能表达「有对应项」的两支恒满足 `keep === !admitted`——官方项留在可见面当且仅当对应项不可用或未准入。「广告了但调不动」在 shadow 这条路径上无法构造。活体样本一致：本会话可见 `ops_inspect_local_file`/`ops_glob`/`ops_grep`，官方 `read`/`glob`/`grep` 不可见；`write`/`edit` 不在精选目录，故始终官方提供且可执行。
+
+真正会「整步拒绝」的是另一处：`lib/official-tool-hiding.js` 的遗留守卫（`selected OPS counterparts are not admitted for the captured step`）。本 profile 走的是 `lib/consumer/mount.js` → `mountReplacements(..., keepOfficial: () => false)` 的预设发布路径，遗留行未挂载；若有人重挂它，宽拒绝会重现，届时取证器会直接看到 `advertised: true, admitted: false`。议题禁止删 guard、禁止无限制 fallback，故此处只留证据不做收敛。
+
+**取证器**：`lib/integration/admission-ledger.js`，默认关闭，两处真实决策点各记一条闭合记录——`lib/publication/replacements.js` 的每次 activation（`kind: activation`，带五分支之一的 `reason`、`advertised`、`admitted`、该步可见面 `tools`/`bytes` 成本），`lib/official-tool-hiding.js` 的两处拒绝（`kind: dispatch` / `assembly`，记录被拒名是否在当时可见面里）。记录形状闭合到 11 个键，实参、消息、提示词、路径、工具输出都进不去；`scope` 用会话 id 的 sha256 前 12 位；写失败只计数不抛出。
+
+**开启方式**（桌面版不能改启动环境，故用标记文件）：
+
+```
+mkdir -p "$DSH_HOME/dsh-ops/admission" && touch "$DSH_HOME/dsh-ops/admission/ENABLED"
+```
+
+产物 `admission-<pid>.jsonl`，8 MiB 后停写；删掉 `ENABLED` 即关闭。**判据**：出现 `advertised: true` 且 `admitted: false`，或 `kind` 为 `dispatch`/`assembly` 而 `advertised: true`，即为分歧——本机预期 0 条。成本口径 `bytes` 是本步 definitions 的序列化字节（name/description/schema），不是 wire 载荷（宿主才拥有那个），但它是决策依据的同一份清单，两臂可比。
+
+**为什么不跑 bench**：议题门槛是主 A/B ≥240 session/模型、两个模型配置分别复验、A/A 噪声底、配对聚类分析、每任务每臂 ≥20 次独立会话。本机没有这个规模，硬凑出来的数字只会是噪声，写进结论就是假证据。完整分析见 `E:/deepseek-workspace/dsh-ops-audit/UPSTREAM-794-2026-11-22.md`。
 
 
 
