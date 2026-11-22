@@ -739,6 +739,10 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **取舍**：不引入跨会话锁——复用只发生在「同一路径、同一次暂存」的窗口内，写完即把缓存替换成页面实际内容，不保留可能过期的旧文本；封存后拒绝任何再折叠，而不是让迟到的 `merge()` 去做一次无的放矢的重折。
 
+**真实文件系统复验（重启后，2026-11-22 11:00）**：新增一次性探针 `E:/deepseek-workspace/.scratch/panel-live-check.mjs`，直接 import 宿主正在加载的那份 `lib/panel/collect.js`、用默认 `node:fs` 而不是内存沙盘，在 `.scratch/panel-live-<pid>` 下跑真目录，12/12 全过：64 个不合格目录仍是 1 条告警；实时折叠的归档摘要与磁盘上那份 NDJSON 逐字节一致（`disk=88dd8027…` / `entry=88dd8027…`，297 字节）；封存期间与封存之后的 `merge()` 都不再清空文档（`count=1`）；同工作区两会话并发折叠后，两份文档的 viewer 条目都等于磁盘 `panel.html` 的字节（`13690143…` 两边同值），无 `.tmp-` 残留；DSH home 内的会话仍不被采集。临时目录跑完即删。
+
+**活体边界**：本 profile 的 `panel.enabled` 是 `false`（`C:/Users/17152/.dsh/profiles/desktop/cordis.patch.yml` 第 3465 行），所以桌面会话本身不落任何 `.dsh-ops/panel` 产物，四条路径也无法在正常对话里自然触发。这层证据的强度是「真实文件系统 + 宿主同源模块 + 合成会话」，不是「我重启后看到现象消失」。 `merge()` 去做一次无的放矢的重折。
+
 
 
 
