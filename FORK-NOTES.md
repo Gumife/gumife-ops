@@ -761,7 +761,7 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 mkdir -p "$DSH_HOME/dsh-ops/admission" && touch "$DSH_HOME/dsh-ops/admission/ENABLED"
 ```
 
-产物 `admission-<pid>.jsonl`，8 MiB 后停写；删掉 `ENABLED` 即关闭。**判据**：出现 `advertised: true` 且 `admitted: false`，或 `kind` 为 `dispatch`/`assembly` 而 `advertised: true`，即为分歧——本机预期 0 条。成本口径 `bytes` 是本步 definitions 的序列化字节（name/description/schema），不是 wire 载荷（宿主才拥有那个），但它是决策依据的同一份清单，两臂可比。
+产物 `admission-<pid>.jsonl`，8 MiB 后停写；删掉 `ENABLED` 即关闭。**判据**：分歧只有一种——`kind` 为 `dispatch`/`assembly` 且 `advertised: true`（官方名在可见面里却被同一步拒掉）。`activation` 记录里的 `advertised: true` + `admitted: false` 不是分歧，是设计要的回退：官方留下正因为对应项本轮不能服务。成本口径 `bytes` 是本步 `tools.definitions(agent, toolSet)` 全量清单的序列化字节（实测 343 条 / 1,144,509 字节），不是 wire 载荷，也不是本步广告子集。 **活体读数（真进程 33668）**：装载 `ops_glob`/`ops_grep` 之前，`glob`/`grep` 记录为 `counterpart-unavailable`（官方留在面上）；`ops_load_sdk` 之后下一轮 activation 立刻变成 `counterpart-admitted`（官方离面）。`dispatch`/`assembly` 记录 0 条。
 
 **为什么不跑 bench**：议题门槛是主 A/B ≥240 session/模型、两个模型配置分别复验、A/A 噪声底、配对聚类分析、每任务每臂 ≥20 次独立会话。本机没有这个规模，硬凑出来的数字只会是噪声，写进结论就是假证据。完整分析见 `E:/deepseek-workspace/dsh-ops-audit/UPSTREAM-794-2026-11-22.md`。
 
