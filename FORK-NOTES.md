@@ -713,6 +713,32 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **为何不等上游**：issue #954 至今 open，0.5.6 的说明里也没有这条；这是纯 JS 侧、零 Rust 依赖，属于能自己闭合的一类。
 
+**活体验收（重启后）**：日志这条路判不了——整份会话日志 35 种事件类型里没有任何 warning/notification 类事件（按类型归类 `warnishTypes: []`），所有 `prompt variable` 命中都是对话正文；这类提示是渲染期即时告警、不落盘。改用真实宿主代码做 A/B：宿主的 `renderPrompt`（`dsh-system-prompt/lib/index.js:119-121`，抛错在同一文件第 179 行）配合变量解析器 `dsh-agent-loop/lib/index.js:1373` 的 `context.modelSelection?.model ?? context.agent?.options.model`；同一个探针 prompt（`deployment:persona-prefix` 段含 `{{model}}`、scope 为正常 agent 形状）下，`d7b1246c^` 的旧版抛原文 `prompt variable "{{model}}" has no value for this assembly (section "deployment:persona-prefix")`，当前版本渲染出 `Assistant persona for deepseek-v4.`。宿主进程启动于 10:05:25，晚于该提交，运行的就是修复后代码。
+
+**残余边界**：scope 里 `agent` 本身缺失时 `model` 依旧无值、仍会告警——伪造 `options.model` 等于先骗过插值再读 section，不做。所有探针调用点（`publication/ptc.js:64-68`、`publication/native.js:62`、`integration/diagnostics.js:64`、`publication/presentation.js:31`）都在 `activation.agent === agent` 这类判据之后才跑，这条路径当前打不到。
+
+## 三十四、#976 面板封存与查看器的竞态：四个缺陷全部复现并闭合（2026-11-22）
+
+**读数（改前实测，与 issue 表逐项一致）**：64 个不合格工作目录产生 64 条告警（期望 1）；`close()` 未完成前的 `merge()` 令封存文档消息数归零（期望 1）；同一工作区两个会话并发折叠时查看器文本被读 4 次（期望 1）；单次实时折叠把 NDJSON 整份读 2 次（期望 1）。
+
+**根因（四处，都在 `lib/panel/collect.js`）**：
+
+1. 告警去重键是 `note('path:' + cwd, …)`，每个不合格目录各占一个键，`note()` 的 `noted` 集合等于空转。
+2. `close()` 先置 `state.closed = true`，再排队 final 折叠；此间进来的 `merge(id)` 仍能排一次非 final 折叠。final 折叠已 `rm` 掉 wal，非 final 再读到一个空串，把刚封存的文档覆盖成空文档。
+3. `writeViewer()` 自己 `readText(panel.html)` 一次，随后 `describe()` 又 `stat + readFile` 读第二次；同工作区的两个会话各走一遍，共 4 次。
+4. `materialise()` 已把 NDJSON 读进 `text`，`describe(paths.wal, …)` 为算长度和摘要又整份读一遍。
+
+**修法**：
+
+- 告警键收成类别常量 `'unsafe-session'`：一条警告仍说清拒绝了哪个会话、为什么，但不再按目录重复。
+- 新增 `state.sealed` 记住封存 promise：`merge()` 遇到已封存会话直接返回它（不再重折），`closed && !final` 也不排队；`close()` 返回 `state.sealed`。
+- 新增按路径的 `viewerText` 单飞缓存：同一 `panel.html` 的首次读以 promise 共享，写完把缓存替换为页面实际内容；`describe()` 随之删除，查看器归档条目直接由这次写入的字节算 `bytes`/`sha256`。
+- 归档条目改为 `{ path, bytes: Buffer.byteLength(text), sha256: sha256(text), role: 'events' }`：长度与摘要都来自同一次解析，不再第二次读文件。
+
+**测试**：新增 `test/local/panel-races.test.mjs`（13 条断言、4 个独立用例），用内存 io 沙盘（读写可计数、可挂住一次读以构造并发）。改前四条全红且读数与 issue 表一致，改后全绿；已接进 `test/local/run-all.sh`。全套本地回归 `fail=0`（含 worker-cases 16/16）；`bash run-all.sh` 在本沙箱仍起不来（`CreateFileMapping … Win32 error 5`），故逐套件 `node` 直跑。
+
+**取舍**：不引入跨会话锁——复用只发生在「同一路径、同一次暂存」的窗口内，写完即把缓存替换成页面实际内容，不保留可能过期的旧文本；封存后拒绝任何再折叠，而不是让迟到的 `merge()` 去做一次无的放矢的重折。
+
 
 
 
