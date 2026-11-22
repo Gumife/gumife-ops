@@ -36,6 +36,13 @@ check('relative root gets absolute path advice', () => {
     const out = toOutcome('batch', {}, invalid('root must be an absolute path.'));
     assert.match(out.error.nextAction, /Pass an absolute path/);
 });
+check('an OS-level refusal says the permission selector will not help', () => {
+    const out = toOutcome('write_file', {}, { error: { code: 'ACCESS_DENIED', message: 'write_file: 拒绝访问。 (os error 5)', effectState: 'none' } });
+    assert.equal(out.error.code, 'ACCESS_DENIED');
+    assert.match(out.error.nextAction, /executor process/);
+    assert.match(out.error.nextAction, /does not lift that/);
+    assert.doesNotMatch(out.error.nextAction, /change the DSH permission selector to danger-full-access/);
+});
 check('NOT_FOUND keeps the generic sentence and adds the listing step', () => {
     const out = toOutcome('glob', {}, { error: { code: 'NOT_FOUND', message: 'glob: path not found', effectState: 'none', nextAction: generic } });
     assert.match(out.error.nextAction, /^Correct the request/);
