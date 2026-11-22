@@ -336,6 +336,8 @@ export declare const NIUBASH_HOME_PATH = "dsh-ops/shells/niubash";
 export declare const niubashFileHash: (file: string) => string;
 /** Digest of the compiled inventory, also the version key of the prepared runtime. */
 export declare const NIUBASH_MANIFEST_SHA256: string;
+/** Prepared-runtime version key: payload digest mixed with the face-list digest. */
+export declare const NIUBASH_PREPARED_VERSION: string;
 type TarEntry = {
     name: string;
     type: string;

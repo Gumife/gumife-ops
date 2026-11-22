@@ -30,7 +30,7 @@ check('unknown field gets schema advice', () => {
 });
 check('directory read gets listing advice', () => {
     const out = toOutcome('inspect_local_file', {}, invalid('inspect_local_file: path is a directory; choose a file, or list directory entries with the shell'));
-    assert.match(out.error.nextAction, /choose a file, or list its entries first/);
+    assert.match(out.error.nextAction, /enumerate its entries with ops_glob/);
 });
 check('relative root gets absolute path advice', () => {
     const out = toOutcome('batch', {}, invalid('root must be an absolute path.'));
