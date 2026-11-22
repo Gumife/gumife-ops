@@ -681,6 +681,20 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **探针值已撤**：验收完把 `global:` 与 `ptc:` 里的 `toolCallTimeoutMs: 3000` 都删掉，YAML 回到原始形态（`global:` 只有 bash/hidePwsh/hideOfficialTools/dynamicTools；`ptc:` 只有 enabled/residentTools/spill*/bashPath）。重启后同一条探针回到默认行为：`RESULT_PARTIAL`（`nextAction` 为「Narrow path to a smaller readable subdirectory…」），耗时随系统缓存波动（6323ms，首次实测 8577ms），`ops_*` 工具全部在位。即：**键可用，默认未动**。以后加键必须同时过三道校验器：`lib/config.js`（CORE/LEGACY）、`lib/presets/config.js`（`MODE_CONFIG_KEYS`）、`lib/settings/merged.js`（global 白名单）。
 
+## 三十二、上游 issue 的本地取舍：四条已在 JS 层闭合（2026-11-22）
+
+对 `T-Auto/dsh-ops` 的 1000 条记录（534 issue / 466 PR，其中 open issue 28）做了一轮判定，口径是「能在本机 JS 层闭合且可实测验证」。判定报告与证据路径见 `E:/deepseek-workspace/dsh-ops-audit/UPSTREAM-ISSUES-2026-11-22.md`；正式最新版是 v0.5.5，v0.5.6 是 `prerelease:true`（未发 npm）。
+
+- **#973 Niubash face 清单**：`lib/niubash/faces.js` 从 153 条（含已移除的 `jq`、`link`，且缺 26 个已实现命令）改成 177 条 = `winuxcmd wpm links list` 的 171 条 + 6 个 argv0 内建（`env/false/kill/test/[/true`）。`jq`/`link` 故意不建链：一个会遮蔽用户自己的 jq，另一个是 MSVC 链接器名。光修清单不够——prepared 目录名原本只取载荷摘要 `NIUBASH_MANIFEST_SHA256`，清单变了目录名不变，旧目录会残留 `jq.exe` 且永远补不上新 face；新增 `NIUBASH_PREPARED_VERSION = sha256(payload + "\n" + faces)`（`lib/cli/niubash-payload.js`），`lib/niubash/runtime.js:19` 与 `lib/cli/cache-reclaim.js:211` 改用它，`lib/niubash/prepared-cache.js:5` 的 64 位 hex 判据无需改动（`.stage-`/`.retired-` 逻辑照旧）。
+- **#909 作业关联**：`lib/shells/jobs.js` 的 `jobs.start` 原先只传 `owner`，宿主 job 事件没有 `callId`，面板只能回退显示 `bash`。现在 `exec.callId` 非空时补 `toolCall: { callId, rootCallId? }`，缺 `rootCallId` 就不写（不编造关联）。
+- **#1045① offset 0 续页重复**：worker 把 `offset:0` 折到第一行，游标却按 `offset + limit` 返回，续页会重放首页。补偿在 `lib/projections/ptc/continuation.js`：`args.offset === 0 && integer(args.limit)` 时取 `max(limit + 1, nextOffset)`；非零游标原样透传。
+- **#1045② definitions 忽略 lineNumbers**：worker 对声明行固定写 `index + 1`。Rust 侧本机编不了，投影层补：新增 `withoutDeclarationLines(tool, args, data)`，`grep` + `outputMode:'definitions'` + `lineNumbers:false` 时把这些行的 `line` 置 0（与 content 模式已有的 0 一致）。
+- **#871③ 目录拒绝文案**：`INVALID_ARGUMENT_DETAILS` 原本只写「choose a file, or list its entries first」，没告诉模型用哪个工具；改成指向 `ops_glob` 的 `kind:"directory"`。
+
+**验证**：新增 `test/local/upstream-fixes.test.mjs`（13 条断言）并接进 `run-all.sh`；13 个 node 用例全绿。`worker-cases/run-cases.sh` 仍需真 bash，本沙箱里 `ops_bash` 起不来（`CreateFileMapping ... Win32 error 5`），改用 `pwsh` 逐条 `node` 跑。
+
+**取舍**：#1045③（Native 注入 PTC 教案）不适用——本插件只在 `lib/publication/ptc.js` 观察根 `run_code`；#871①②④ 在宿主侧；#888（load 后再注册）可用但要动注册/租约路径，单独立项；#1025 与本地 profile 开关重叠，不接。
+
 
 
 

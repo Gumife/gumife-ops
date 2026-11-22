@@ -15,6 +15,7 @@ run next-step-guidance  node "$DIR/next-step.test.mjs"
 run worker-budget        node "$DIR/worker-budget.test.mjs"
 run identity-consistency node "$DIR/identity-consistency.test.mjs"
 run ptc-outcome-total     node "$DIR/outcome-total.test.mjs"
+run upstream-fixes        node "$DIR/upstream-fixes.test.mjs"
 run worker-cases-replay   bash "$DIR/worker-cases/run-cases.sh"
 run worker-case-asserts   node "$DIR/worker-cases/check-cases.mjs"
 if [ "$fail" -eq 0 ]; then echo "=== overall PASS"; else echo "=== overall FAIL"; fi

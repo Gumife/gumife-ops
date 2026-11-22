@@ -37,7 +37,7 @@ check('C7 错误回执 -> 保留 code/message/nextAction 并补具体下一步',
     && o5.error.message === err.error.message
     && typeof o5.error.nextAction === 'string'
     && o5.error.nextAction.startsWith('Correct the request or inspect the manifest.')
-    && /choose a file, or list its entries first/.test(o5.error.nextAction), o5)
+    && /enumerate its entries with ops_glob/.test(o5.error.nextAction), o5)
 
 const o6 = toOutcome('grep', args, { scannedFiles: 3 })
 check('C8 缺执行回执 -> RESULT_UNKNOWN', !!o6.error && o6.error.code === 'RESULT_UNKNOWN', o6)
