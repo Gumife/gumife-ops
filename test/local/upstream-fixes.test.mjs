@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { continuationFor, decodeContinuation } from '../../lib/projections/ptc/continuation.js';
 import { toOutcome } from '../../lib/projections/ptc/outcome.js';
 import { startBashJob } from '../../lib/shells/jobs.js';
+import { inspectPresentation } from '../../lib/publication/presentation.js';
 
 // #1045 (1): the worker folds offset 0 onto the first line yet reports offset + limit as the cursor.
 const token = continuationFor('inspect_local_file', { path: 'notes.txt', offset: 0, limit: 100 }, { nextOffset: 100 });
@@ -45,4 +46,14 @@ const dir = toOutcome('inspect_local_file', {}, { status: 'error',
         nextAction: 'Correct the request or inspect the manifest.' } });
 assert.match(dir.error.nextAction, /enumerate its entries with ops_glob/);
 
-console.log('upstream fixes: #909 #1045(1,2) #871(3) locked');
+// #954: the presentation probe hands the agent to the assembly, because {{model}} reads context.agent.options.
+const seenContexts = [];
+const promptOf = { assemble: async (context) => { seenContexts.push(context); return { tools: [], sections: [] }; } };
+await inspectPresentation(promptOf, { id: 'agent-1', options: { model: 'deepseek-chat', provider: 'deepseek' } }, undefined);
+assert.equal(seenContexts[0].agent?.options?.model, 'deepseek-chat', 'the probe assembly resolves agent-backed variables');
+await inspectPresentation(promptOf, undefined, undefined);
+assert.equal('agent' in seenContexts[1], false, 'a caller without an agent must not get a fabricated one');
+await inspectPresentation(promptOf, { scope: 'plain' }, undefined);
+assert.equal('agent' in seenContexts[2], false, 'a scope that is not an agent stays a scope');
+
+console.log('upstream fixes: #909 #1045(1,2) #871(3) #954 locked');
