@@ -765,6 +765,8 @@ mkdir -p "$DSH_HOME/dsh-ops/admission" && touch "$DSH_HOME/dsh-ops/admission/ENA
 
 **为什么不跑 bench**：议题门槛是主 A/B ≥240 session/模型、两个模型配置分别复验、A/A 噪声底、配对聚类分析、每任务每臂 ≥20 次独立会话。本机没有这个规模，硬凑出来的数字只会是噪声，写进结论就是假证据。完整分析见 `E:/deepseek-workspace/dsh-ops-audit/UPSTREAM-794-2026-11-22.md`。
 
+**G8 复核（`danger-full-access` 下重测）**：写工作区外四处路径（含 `%TEMP%`）一律 `ACCESS_DENIED`「拒绝访问。(os error 5)」，而同一会话用宿主自带写工具写同一路径成功——墙在 worker 进程的系统级令牌，`lib/execution/files.js:192` 在完全访问下甚至不发 `write_roots`。插件没有参数能放宽它。
+
 
 
 
