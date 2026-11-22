@@ -701,6 +701,18 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 - #1045②：`ops_grep` 命中 `export function toOutcome`，`definitions` + `lineNumbers:false` → `line:0`；不给该字段 → `line:145`。
 - #909 与 #973 只有单元/离线证据：#909 的 `callId` 由宿主注入、工具输出里看不到；#973 的 prepared 目录在本机从未构建（走 Git Bash），清单靠 177 条计数与 sha256 自检。
 
+## 三十三、#954 的探针态没有 agent：{{model}} 每次插值都抛一条 warning（2026-11-22）
+
+**现象**：会话里周期性出现 `prompt variable "{{model}}" has no value for this assembly (section "deployment:persona-prefix")`，不阻断回合但每次都污染上下文，且看着像配置写错。
+
+**根因**：`lib/publication/presentation.js:11` 的 `inspectPresentation` 组装时只给 `{ scope, signal }`，宿主注册的 `model`/`provider`/`cwd` 变量读的是 `context.agent?.options.*`——探针态没有 `agent`，值为 `undefined`，插值直接抛。正常回合带 `assembleContextFor(agent)`，所以只有探针触发。
+
+**修法**：调用方本来就是把 agent 当 scope 传进来的（`isNativePresentation(prompt, agent, exec.signal)`、`result-admission.js` 的 `exec.agent`、`activationIsPtc` 的 `context.agent`），所以判据是「scope 形状像 agent（有 `options` 对象）」时补 `agent: scope`；不像就不补，绝不伪造 `options.model` 让变量有值——探针只用来读 section 形态，不该先骗过插值再读。
+
+**测试**：`upstream-fixes.test.mjs` 增 3 条（agent 传入后 `context.agent.options.model` 可见、无 agent 不伪造、普通 scope 不升级成 agent）；13 个 node 用例全绿。
+
+**为何不等上游**：issue #954 至今 open，0.5.6 的说明里也没有这条；这是纯 JS 侧、零 Rust 依赖，属于能自己闭合的一类。
+
 
 
 
