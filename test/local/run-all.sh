@@ -17,6 +17,7 @@ run identity-consistency node "$DIR/identity-consistency.test.mjs"
 run ptc-outcome-total     node "$DIR/outcome-total.test.mjs"
 run upstream-fixes        node "$DIR/upstream-fixes.test.mjs"
 run panel-races           node "$DIR/panel-races.test.mjs"
+run admission-ledger      node "$DIR/admission-ledger.test.mjs"
 run worker-cases-replay   bash "$DIR/worker-cases/run-cases.sh"
 run worker-case-asserts   node "$DIR/worker-cases/check-cases.mjs"
 if [ "$fail" -eq 0 ]; then echo "=== overall PASS"; else echo "=== overall FAIL"; fi
