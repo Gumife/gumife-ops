@@ -49,6 +49,11 @@ conventions a pull request is reviewed against. 中文版：[贡献指南.md](�
 | Target host | DSH `0.2.2-rc.1` (0.5 series; older hosts are unsupported) |
 | Linux only | the `acl` package for the POSIX ACL checks |
 
+> **本地分支（dsh-ops-local）注意**：本检出不带上游的 `src/` 构建链——没有 `src/`、没有 `tsconfig.json`、
+> 没有 `test/run.mjs`，所以 `npm run build`、`npm run verify`、`npm run typecheck`、`node test/run.mjs`
+> 在这里都不成立。跑测试用 `npm run test:local`（或 `node --test test/local/*.test.mjs`），
+> 整合跑法用 `bash test/local/run-all.sh`；改的是 `lib/` 里的文件，不是 `src/`。
+
 ```console
 npm ci --ignore-scripts
 npm run build             # compile src/ to lib/ and copy component assets

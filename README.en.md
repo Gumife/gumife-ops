@@ -36,10 +36,17 @@ Supported: Windows x64, Linux x64, and macOS 13+ on Apple Silicon or Intel
 - The single row enables the four built-in preset consumers: Standard and Cordis publish resident
   Native file tools, PTC publishes typed APIs, and Minimal has no resident file baseline.
   Batch-call guidance (`batchingGuidance`, on by default for Standard, PTC and Cordis) delivers the
-  English lesson from `prompts/batching-guidance.md`: one lesson at session start, then short
-  `additionalContexts` notices when a root `run_code` program breaks the `bypass`/`plan`/`shape`
-  shape categories (each latched once per session; compliance does not re-arm it, and a notice is spent only after the host accepted it — a failed delivery leaves the category armed for the next violating program), without touching the system prompt and without
-  blocking or rewriting the program. Native discovery and typed SDK loading are independently
+  English lesson from `prompts/batching-guidance.md` once per session. **This fork decides "already
+  taught" by reading the session surface** instead of an in-process latch: the lesson is durable
+  `user/message` history, so a host restart cannot re-deliver it, and when billion-context folds the
+  range holding it the lesson is re-delivered once (read from the `blocks` table of
+  `$BILI_SESSIONS_DIR/index.db`, read-only, 60 s cache, any failure counts as "not folded"). Short
+  `additionalContexts` notices then fire for a root `run_code` program breaking the
+  `bypass`/`plan`/`shape` categories — once per category per session, keyed by session so a
+  detach/re-attach cannot reset the latch; compliance does not re-arm it, and a notice is spent only
+  after the host accepted it. Every latch decision goes to `<DSH_HOME>/dsh-ops/latch/latch.jsonl`
+  (`DSH_OPS_LATCH_LOG` redirects or disables it). The time tiers and reminder semantics live in a
+  resident system-prompt section, not in the lesson, so compaction cannot drop them. Native discovery and typed SDK loading are independently
   configured. Advanced selections activate in the owning agent's next provider request, never by
   executing a discovery action.
 - The PTC SDK catalogue has 18 APIs: 15 file/document tools, batch, result references and its loader.
@@ -71,6 +78,40 @@ its documented partial enforcement and runtime-compatibility limits.
 
 Historical token-saving claims are not evidence that this candidate meets its release gates.
 The name “ops” means general operations, not an operations/SRE product.
+
+## What it does, what it solves, what it measures
+
+**What it does.** OPS adds a bounded, compact, auditable file and execution surface to DSH. Native mode
+publishes 16 file/document tools returning line-numbered compact text; PTC mode exposes the same Rust
+worker as typed APIs to `run_code` (with `ops_batch` and an on-demand loader); `ops_bash` provides the
+Bash executor and background jobs. Two prompt surfaces come with it: the first-request batching lesson
+(enters history) and a resident system-prompt section (re-rendered per request, never in history).
+
+**What it solves.**
+
+| Pain | Handling |
+| --- | --- |
+| Resident tool schemas eat context | Dynamic tool directory plus `ops_load_sdk`: only `ops_inspect_local_file` and `ops_load_sdk` stay resident, the rest load by name |
+| One tool call per round trip | The batching lesson asks for several calls in one `run_code` program; `ops_batch` does many file operations at once |
+| Error loops | Structured Outcomes (code plus next action), compact line-numbered results |
+| Blind waiting | 30 s of foreground then a background job; a standalone `sleep` or `run_code` timer of 5 s or more is refused with an alternative |
+| Prompts lost to compaction or re-injected | The resident section cannot be compacted; the lesson is deduplicated against the session surface and re-delivered once when folded |
+
+**What it measures (local, reproducible, not estimated).**
+
+| Metric | Value | How |
+| --- | --- | --- |
+| Schema cost of the tool surface | 3,307 characters ≈ 830 tokens resident; 54,679 characters ≈ 13.7k tokens for all 20 | The plugin's own `capabilitySchemaChars()`, asserted against the serialised catalogue in `test/local/loadsdk-cost.test.mjs` |
+| Size of the first-request lesson | 2,624 characters ≈ 656 tokens | `loadFirstRequestGuidance().length` |
+| Repeated lessons | 45 deliveries of the same lesson in one session before the fix (7,782-character version, ≈350k characters); one per session now | 45 byte-identical step-tail messages in that log; 0 re-deliveries across four restarts after the fix |
+| Shape notices | The `plan` category spoke seven times in one session before the fix; once now | Log seq 1404/1511/1799/1880/2129/2152/2735 versus one after |
+| Foreground waiting | A 35-second command returns at 30.0 s as a background job (previously ran the full 35.4 s) | `kind: promoted, timeoutMs: 30000`, command not killed |
+| Standalone `sleep` | `sleep 40` is refused immediately instead of waiting 40 s | The refusal names `job_output({jobId, wait: true})` |
+
+**What is not proven.** This branch has no end-to-end equal-task token comparison. The upstream
+`docs/ptc-cost.md` says the same about the PTC enhancement: nested calls already resolve locally in PTC,
+so batching saves audit and recovery effort rather than necessarily tokens. The figures above are static
+measurements and log counts, not benchmark scores.
 
 ## Install, update and uninstall
 
@@ -132,6 +173,89 @@ Replace `desktop` with `web` or `tui` as needed. You can also uninstall from the
 Old files explicitly provisioned by earlier versions under `<DSH_HOME>/dsh-ops/` (provisioned shells, and the FastCtx runtime earlier versions could provision) need separate cleanup: `npx --yes dsh-ops@latest uninstall --yes`. The `~/.fastctx/` state left by the removed background component is not deleted by default; add `--purge-fastctx` when needed.
 
 The former `dsh-ops/background` component (FastCtx background jobs) has been removed. A profile that still has its row keeps loading: the row publishes nothing and logs one warning, and can be deleted.
+
+## Local branch state (`Gumife/dsh-ops-local`)
+
+This checkout is not the published `dsh-ops` package: the name is `dsh-ops-local`, the version is
+`0.5.4-local.5`, and it is mounted as `link:E:/deepseek-workspace/dsh-ops-local` in the `desktop`
+profile. The source is the running code — restart the host after editing it.
+
+### Tool surface (live row configuration)
+
+`minimal`, `standard`, `ptc` and `cordis` presets are all enabled with `residentTools: true`; the
+`unrestricted` preset is `profile: native` with `replaceOfficial: true`. `global.bash` is on,
+`hidePwsh` off (host PowerShell stays), `hideOfficialTools` and `dynamicTools` on. `discovery` and
+`resultCache` (`maxAgeMs: 3600000`) are on; `panel`, `tui`, `download-guard` and `disk.retention`
+are off. All four presets pin `bashPath` to `C:\Program Files\Git\bin\bash.exe`.
+
+Published surface: 16 native file/document tools plus `ops_bash`, `ops_batch`, `ops_load_sdk` and
+`ops_discover_tools` — 20 tools in total. The Niubash 1.5.0 payload (`runtime/win32-x64/niubash/`,
+108 MB) still ships but is not used by default; see the preset note above.
+
+### Behavioural deltas from upstream
+
+Committed earlier: four upstream issues closed in the local JS layer (#973 #909 #1045 #871), plus
+#954, #976, the #794 step-admission ledger, the `lib/local/` and client seams, and the contract audit
+with failure receipts — recorded in `FORK-NOTES.md` sections 32–35.
+
+Added in this round (2026-11-24), each with a test:
+
+1. The first-request lesson is delivered once per session, decided by the session surface rather than
+   an in-process latch — `lib/ptc/lesson-latch.js`, `lib/publication/ptc.js`.
+2. When billion-context folds the range holding the lesson it is re-delivered once, capped per seq —
+   `lib/ptc/compression-fold.js`.
+3. Latch decisions are written as JSONL: `teach`/`latch`/`reteach`/`fold`/`skip` with seq, ranges
+   and query cost — `lib/ptc/latch-log.js`.
+4. Time tiers (<5 / 5–20 / >20 minutes) and reminder semantics moved to a resident system-prompt
+   section — `lib/ptc/standing-guidance.js`; the lesson no longer carries them.
+5. A standalone `sleep` of 5 s or longer is refused, with `job_output({jobId, wait: true})` and
+   `run_in_background` offered instead — `lib/shells/job-wait-guidance.js`.
+6. A `run_code` timer (`setTimeout`/`setInterval`/`Atomics.wait`) of 5 s or longer is refused the same
+   way; comments and string literals are masked first, and spans that cannot be read are allowed —
+   `lib/shells/program-pause-guard.js`.
+7. `ops_bash` waits 30 s in the foreground (was 120 s) and then hands the command to a background job
+   without killing it — `lib/shells/constants.js`, `lib/shells/host-tool.js`.
+8. Shape notices are latched per session, so a detach/re-attach no longer resets them (the `plan`
+   category used to speak seven times in one session); before the first verdict the latch reads the
+   session surface back, so a restarted process does not repeat a notice the history already carries;
+   a program whose only dispatches are terminal tools (`present` / `todo_write` / `ask_user_question`)
+   no longer counts as a shape miss — `lib/ptc/batching-guidance.js`.
+9. Tool-surface computation is memoised per epoch: one view rebuild per scope, invalidated on
+   `internal/dispatch` (upstream #1050 rebuilt the whole table on every call) —
+   `lib/publication/registrar.js`.
+10. The lesson and shape notices are offered only on a step that actually publishes `run_code`; a
+    failed probe offers nothing, and a latched session probes the fold at most once per turn
+    (upstream #1045/#1046) — `lib/publication/ptc.js`.
+11. `engines.dsh` and the DSH peer widen to `>=0.2.2-rc.1 <0.3.0-0`; `<0.2.3-0` excluded the whole
+    0.2.3 line on a host running a 0.2.3 prerelease (upstream #1056) — `package.json`.
+12. Quote check: a resident section asks for the original words, and `todo_write` is blocked when a
+    quoted span cannot be found in the session surface; an unreadable surface allows the call —
+    `lib/ptc/quote-check.js`.
+13. `presets/ops-ptc.patch.yml` is derived from the installed host preset instead of being hand-kept,
+    `presets/ops-ptc.compatibility.json` records the source sha256 and the upstream version, and
+    `npm run preset:check` reports drift (skipped when no host bundle is present) —
+    `lib/presets/preset-sync.js`, `scripts/sync-preset-ops-ptc.mjs`, `scripts/check-preset-drift.mjs`.
+    Note: this fork retires that preset (`RETIRED_MODES` / `RETIRED_COMPONENTS`
+    list it, `REGISTER_RETIRED_PRESETS = false`, and `cordis.patch.yml` has no such section), so the
+    file is never loaded by default and deriving and checking only matter on opt-in.
+
+### Verification and rollback
+
+```console
+npm run test:local                       # same suites, resolved by the script (no shell glob)
+node --test test/local/*.test.mjs        # 25 test files, currently green
+bash test/local/run-all.sh               # the harness the repo ships: ends with "=== overall PASS"
+npm run preset:check                     # preset drift against the installed host (exit 0 when in sync)
+node --check lib/ptc/lesson-latch.js     # run per edited file
+```
+
+Reading the latch log: `folded: true` followed by `kind: reteach` means the lesson was folded and
+re-delivered once (a second fold logs `skip`); `fold` without `reteach` means the folded range does
+not hold the lesson; no `fold` at all means the provider was never called (check `DSH_OPS_LATCH_LOG`).
+
+Pre-change backups stay next to the originals as `.bak-<date>-<purpose>`
+(`ptc.js.bak-20261124-taught-session-scope`, `README.en.md.bak-20261124-local-ops-state`, …); restoring one
+is a plain copy back to the original name.
 
 ## Optional read-only OPS sidebar
 

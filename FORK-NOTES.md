@@ -770,3 +770,186 @@ mkdir -p "$DSH_HOME/dsh-ops/admission" && touch "$DSH_HOME/dsh-ops/admission/ENA
 
 
 
+
+## 第三十六节：借鉴 deep-ptc-mode 清单的 A1–A8 取舍与落地（2026-11-24）
+
+来源：`E:/deepseek-workspace/deep-ptc与claude-preset借鉴清单/dsh-deep-ptc-mode借鉴清单.md`（218 行），对象
+`github.com/lishize20040802-rgb/dsh-deep-ptc-mode`（MIT，v2.5.2，184 文件，仅依赖 js-yaml）。上游本体拉到
+`E:/deepseek-workspace/.scratch/deep-ptc`（codeload tarball 818731 字节；`git clone` 因 schannel 断连失败，
+raw.githubusercontent 两次 30 秒超时，api.github.com contents + base64 与 tarball 可用）。
+
+### 清单与代码对不齐的两处
+
+- 清单 A4 写「计划行加时间档 `[~12min]`」，上游全仓库不存在（`//\s*plan:`、`\[~\d+\s*min` 均 0 命中），
+  上游只说「说清做什么、大概多久」。时间档是本地新增，落在常驻 section。
+- 清单 A2 写「20 秒以上保留现有提示路径」。上游 `lib/sleep-lint.mjs:5` 是 `MAX_PAUSE_SECONDS = 5`，与我们
+  定的 5 秒一致；本地独立 `sleep` 达 5 秒直接拒绝，故 20 秒提示对裸 sleep 不可达，只留给解析不出形状的命令。
+
+### 落地的八项（文件 → 判据）
+
+| 项 | 落点 | 判据 |
+| --- | --- | --- |
+| A2 长 sleep 分两档 | `lib/shells/job-wait-guidance.js`（`standaloneSleepSeconds`、`longSleepDenial`、`mountLongSleepDenial`）、`lib/shells/program-pause-guard.js` | `test/local/sleep-guard.test.mjs` 11、`program-pause.test.mjs` 13 |
+| A1 前台让位 | `lib/shells/constants.js:22` `DEFAULT_BASH_TIMEOUT_MS = 30_000`、`lib/shells/host-tool.js:37/52` | 手动：`sleep 45` → 30028 ms 返回 `kind: promoted, timeoutMs: 30000`，命令跑满 35.4 秒未被杀 |
+| A4 时间档 | 常驻 section，`lib/ptc/standing-guidance.js`（`STANDING_GUIDANCE`、priority 3300） | `node --check` + 运行时在 system prompt 命中 |
+| A6 提醒投递语义 | 同上（`## How the reminders behave`） | 同上 |
+| A3 引文核对（第一、二步） | `lib/ptc/quote-check.js` | `quote-check.test.mjs` 16/16 + 运行时拦截伪造引文 |
+| A5 现场派生 | `lib/presets/preset-sync.js`、`scripts/sync-preset-ops-ptc.mjs`、`scripts/check-preset-drift.mjs` | `preset-drift.test.mjs` 9/9、`npm run preset:check` exit 0 |
+| #1050 视图缓存 | `lib/publication/registrar.js`（`definitionsOf`、`resetViewMemo`、`wireViewMemo`） | `publication-view-memo.test.mjs` 7/7 |
+| #1056 engines 放宽 | `package.json` `>=0.2.2-rc.1 <0.3.0-0` | `engines-range.test.mjs` 4/4，宿主 semver 实测 |
+
+A7（通用卡片层）与 A8（虚拟 DSH 自测）按清单明确不做。A3 第三步（对任意任务类输出做意图级子串检查）需要
+意图解析，清单自己标为「真工程，需评估」，仍停在 diagnosed-only。
+
+### 三处踩坑（都是一开始判错、后来靠证据改回）
+
+1. **30 秒的落点不在 `constants.js`。** 第一轮只改了 `lib/shells/constants.js:22`，重启后 `ops_bash` 仍报
+   `timeoutMs=120000` 并跑满 35 秒。真凶是 `lib/shells/host-tool.js:37` 的 `let timeoutMs = 120_000;` 与
+   `:52` 的 `local.timeoutMs ?? 120_000` 两处硬编码；工具描述也是挂载时构造，改常量不重建定义就不会更新。
+   改后第二次重启实测：30028 ms 返回 `promoted`、`timeoutMs: 30000`、作业 exit code 0。
+2. **形状提示的闩锁被 detach 重置。** `ptc.js` 的 `detach()` 调 `shapeLatch.forget(agent)`，每轮
+   detach/re-attach 拿到新句柄就得到全新 armed 状态；改成 `keyOf = agent?.session ?? agent` 并删掉那次
+   forget 后，同一会话 `plan` 类从 7 次降到 1 次，逐字节相同的程序复跑静默（日志 seq 2846 之后再无）。
+3. **`write` 工具会把 `\n` 折叠成真换行。** 写 `lib/ptc/quote-check.js` 时模板字符串里的 `'\n'` 变成换行，
+   `node --check` 报 `SyntaxError` 指向 `lib/ptc/quote-check.js:23`；改用 `String.fromCharCode(10)` 拼接。
+
+### 一次事实更正：`ops-ptc` 预设在本分支是退役的
+
+第一版 A5 记录写「该模式会把 purge 清掉的内容塞回去」，用户 m01521 直接指出本地不要这个模式。查实：
+`lib/local/profile.js:29` `RETIRED_MODES = ['ops-ptc']`、`:32` `RETIRED_COMPONENTS = ['mode-ops-ptc']`、
+`:38` `REGISTER_RETIRED_PRESETS = false`，`cordis.patch.yml` 里 `ops-ptc` / `forceDefaultOpsPtc` 零命中，
+`lib/index.js` 的 `registerOpsPtcPreset` 在门后。因此预设片段默认不加载，漂移是潜伏问题而非生效故障；
+A5 对当前配置收益为 0，只在 opt-in 时相关。派生与漂移检查按用户决定保留。
+
+### 复现与回滚
+
+```console
+cd E:/deepseek-workspace/dsh-ops-local
+node --test test/local/*.test.mjs     # 25 个文件，当前 pass 25 / fail 0
+bash test/local/run-all.sh            # 末行 === overall PASS
+npm run preset:check                  # exit 0 表示与宿主一致
+```
+
+备份：`ptc.js.bak-20261124-taught-session-scope`、`package.json.bak-20261124-engines-range`、
+`presets/ops-ptc.patch.yml.bak-20261124-preset-derive`、`README.md.bak-20261124-local-ops-state`、
+本轮文档 `*.bak-20261124-docs-update`。回滚即把备份拷回原名。
+
+## 第三十七节：形状提示闩锁跨重启补水 + 终局工具豁免
+
+**起因**：用户问「这些注入是啥」「有利还是有害」，实测 session-e54e8dac 里 22 次重启把短提示重响了 64 条（bypass ×24、shape ×22、plan ×18），合计 43,740 字符。两类毛病：闩锁是进程内存态，重启即清零；shape 类把「单次 tools.present 交报告」判成违规，而那是终局工具，本来就没有可批量的对象。
+
+**改动 1（补水）**：`lib/ptc/batching-guidance.js` 新增 `deliveredCategoriesInSurface(session)`——遍历 `session.surface.nodes`、用 `session.eventAt(seq)?.data` 取事件，只认 `source.kind === "dsh-ops:step-tail"` 且 `contributor === BATCHING_GUIDANCE_ID` 的消息，内容命中 `NOTICE_HEADS` 里某类首句即记该类已投。`createProgramLatch` 里新增 `hydrated` WeakSet，`stateFor` 首次建 state 时补水一次（`state.armed[category] = false`），之后不再读 surface。失败方向是「宁可重响」：session 不可读就返回空集，不静默关掉提示。
+
+**改动 2（终局豁免）**：`analyzeProgram` 多返回一个 `terminalOnly`——dispatch 站点非空且全部命中 `TERMINAL_TOOL = /^(?:present|todo_write|ask_user_question)$/u` 时为 true；`violationsOf` 的 shape 分支加 `&& !shape.terminalOnly`。plan 与 bypass 判定不受影响：终局程序照样该开 plan 行，照样不该用 shell 干活。
+
+**锚点**：`lib/ptc/batching-guidance.js`（`NOTICE_HEADS` / `deliveredCategoriesInSurface` / `TERMINAL_TOOL` / `terminalOnly`）、`lib/ptc/batching-guidance.d.ts`、`test/local/batching-guidance.test.mjs`（36 例，含补水只读一次、他人 contributor 不认、不可读返回空集三个边界）。
+
+**验证**：`node --test test/local/batching-guidance.test.mjs` → 36/36；`npm run test:local` → 54/54；`node --check lib/ptc/batching-guidance.js` → SYNTAX_OK；`tsc --noEmit` d.ts → OK。
+
+**运行时验证（2026-11-25 16:11 重启宿主后，session-2ab40f32）**：文件 mtime 15:44:43 早于重启时刻 16:11:06，确认进程载入的是改动后代码。用日志复刻 `deliveredCategoriesInSurface` 的判据（`source.kind` + `contributor` + 命中 `NOTICE_HEADS`）跑本会话事件，得出已投类别 = {plan, bypass, shape}，即三类都该被补水关掉。实弹探针：910 字符、只做一次 dispatch、不写 plan 行的程序（修前必然触发 plan+shape，shell 段还可能带 bypass）→ 零条 step-tail。重启后累计 6 dispatch / 11 step / 0 step-tail。对照：上一次重启 15:35 之后 15:43 三类齐发（旧代码）。
+
+**坑**：新进程里 `tools.ops_bash` 可能不是函数（`TypeError: tools.ops_bash is not a function`），改用 `tools.pwsh` 可继续；`write` 写含换行转义的字符串字面量会被折叠成真换行，拼接用 `String.fromCharCode(10)`。
+
+## 第三十八节：bash 登记被宿主扔掉后的自愈（reconcile 存活校验 + load_sdk 兜底）
+
+**起因**：m02016「现在有些会话里不使用ops了」/ m02039「你现在都不知道用ops了」。取证：session-2ab40f32 从 11-25 15:45 起连续 14 次 `TypeError: tools.ops_bash is not a function`，一直到 16:11 重启才恢复；跨 11-24～11-26 共 31 次同类报错（ops_bash 14、ops_grep 6、grep 5、ops_glob 2、ops_read_files 2、read_files 1）。该窗口内调度名只有 pwsh/edit/compress/mem_append，没有任何 ops_*；sandbox 全程 danger-full-access，无 agent-preset/selected、无 agent/* 事件，故不是权限或预设切换。dsh-plugin-manager 没有文件监听、dsh-hmr 未启用，所以此前「改活体插件文件导致掉工具」的假设作废。
+
+**根因形状**：bash 由两套代码各自发布——`lib/session-shells.js` 的 `reconcile` 只信自己的 `entry.published`，`lib/publication/ptc.js` 把 bash 当普通工具名看。宿主撤掉 Agent 层的登记时 `entry.published` 仍是 true，跳过条件 `entry.dispose && entry.published === publishable && (!publishable || entry.generation === generation)` 就永远跳过这个会话：登记丢了不会补，直到进程重启。
+
+**改动 1（存活校验）**：新增纯函数模块 `lib/shells/registration-probe.js` —— `registrationVisible(tools, agent, name)`：`tools.get` 不存在或抛错一律按「在」处理（宁可不发也不每轮重发），`get(...) != null` 才算视图里还在。`reconcile` 跳过条件改成 `... && (!publishable || (entry.generation === generation && registrationVisible(entry.ctx?.tools, agent, BASH_TOOL)))`；mask 分支（published false）不探测。
+
+**改动 2（恢复出口）**：`mountSessionBash` 返回 `{ reloadBash(agent) }`——先读 `allowed(agent)`，再 `await scheduleReconcile()`，最后**按视图回答**是否可见；自己不调 `clear()`：那是发布者的 dispose，在工具执行里调用会往正在追加的会话里写事件。
+
+**改动 3（load_sdk 兜底）**：`lib/ptc/config.js` 的 `PTC_LOADABLE_TOOLS` 只含 file+ptc 能力，bash 进不去；`for (const api of pool)` 又会去 `capabilities/ptc.js` 取 definition，而 shell 的 schema 由宿主给（`lib/shells/host-tool.js`），所以「把 bash 塞进 allowedTools」会当场炸。实际做法：`mountPtc` 新增 `recoverBash` 钩子（只有 `plan.shell` 存在时由 `lib/consumer/mount.js` 传入），`requestable(agent)` 在有钩子时把 `BASH_TOOL` 并进可请求名单；`load_sdk` 分支把 bash 从 `entry.pending` 摘出（`requested.filter(name => name !== BASH_TOOL)`），改调 `await recoverBash(entry.agent, exec.signal)`，失败 `failure('POLICY_DENIED', ...)`，成功则 `tools` 照报、`costChars` 只算真正进 pending 的名字。SDK 描述（`sdkNames`）与 on-demand 提示（`renderSdkDirectory(requestable(agent), callable)`）只在有钩子时才列 bash。
+
+**锚点**：`lib/shells/registration-probe.js`（+`.d.ts`）、`lib/session-shells.js` 跳过条件与 `const reload = async (agent)`、`lib/publication/ptc.js` 的 `recoverBash` / `requestable` / `sdkNames` / load_sdk 分支、`lib/consumer/mount.js` 的 `reloadBash` 捕获与 `recoverBash: plan.shell ? ...`、`test/local/bash-selfheal.test.mjs`（14 例）。
+
+**验证**：`node --test test/local/bash-selfheal.test.mjs` → 14/14；`npm run test:local` → 68/68（原 54）；`node --check` 五个改动文件 → SYNTAX_OK；`npx tsc --noEmit` 三个 d.ts → 退出 0。`npm run check:size` 在本 checkout 缺 `scripts/check-file-size.mjs`（MODULE_NOT_FOUND），属既有缺件，未改。
+
+**未验证**：运行时。活体插件要重启宿主才载入新代码；本进程里 reconcile 的补发路径、`load_sdk({ tools: ["bash"] })` 的真实回答都还没在 DSH 里跑过。
+
+**运行时验证（2026-11-26 12:56 重启后）**：`tools.ops_load_sdk({ tools: ["ops_bash"] })` 实测 `status: completed`、`nextTurn: true`，`recoverBash` 被调用并回答 true；系统提示的 SDK 名单末尾出现 `ops_bash`，而旧代码的 `sdkNames` 里没有这个名字 —— 两处都证明新代码已是活的。同时纠正一个误导：**`BASH_TOOL` 的真名是 `ops_bash`**（`publicToolName('bash')`），所以早先 `{ tools: ["bash"] }` 报 `INVALID_ARGUMENT: not in this scope's allowed pool` 不是机制没生效，而是名字拼错。为此新增 `lib/shells/bash-alias.js` 的 `mapBashAlias(names, bashName)`，`load_sdk` 分支在 `requestedApis` 之前先把 `bash` 改写为 `ops_bash`（`lib/publication/ptc.js` import `mapBashAlias`，分支内 `const asked = ... mapBashAlias(args.tools, BASH_TOOL)`），测试补 3 例（两种拼写同解、其它名字原样交给池子判、改写发生在校验之前）→ `bash-selfheal` 17/17、`npm run test:local` 71/71。别名生效需再重启一次。
+
+**仍未验证**：真实的「登记被撤」场景（无法在运行时制造），只能靠 `registrationVisible` 与 `reloadBash` 的单测与源码不变量兜住。
+
+## 第三十九节：壳层发布台账 —— 让「工具被撤」有据可查（2026-11-26）
+
+**后续**：第四十节把这份台账提升成全插件共享落点（模块移到 `lib/publication/publication-ledger.js`，落点改为 `~/.dsh/dsh-ops/publication/publication.jsonl`，环境变量 `DSH_OPS_PUBLICATION_LOG`，字段增加 `layer` / `site` / `reason` / `tools`，`kind` 增加 `error`）。旧的 `shell/` 路径退役，`lib/shells/publication-ledger.js` 只剩兼容再导出。本节保留当时的形状与取舍。
+
+**起因**：m02553「日志全覆盖？」。查证结论是不覆盖：本会话 3,779 条事件 / 31 种类型里没有任何 `tools/*` 类型；`tools/change` 只是宿主内存总线事件（`dsh-tools/lib/index.js:411`、`dsh-agent-preset-registry/lib/index.js:753`），从不落盘；工具被撤后模型侧「函数不存在」，压根不走派发，`tool/ptc-dispatch-start` 为 0，日志里只剩 `tool/result` 的异常串；唯一可能的间接信号 `system/message`（SDK 描述变化）对 `ops_bash` 也不触发，因为它不参与 PTC 的 `selected` 名单。`~/.dsh/dsh-ops/` 下原有 sink 只有 `latch/latch.jsonl`、`bash-ipc/`、`acl-backups/`，没有任何一处记发布状态。
+
+**改动（四类记录，只写决策不写流水）**：新增 `lib/shells/publication-ledger.js`（仿 `lib/ptc/latch-log.js` 的结构与取舍）—— 白名单键 `at / pid / kind / session / generation / published / probe / action`，`KINDS = ['skip','publish','withdraw','probe-miss']`，默认 `~/.dsh/dsh-ops/shell/publication.jsonl`，`DSH_OPS_SHELL_LOG` 可关（`0`/`false`）可改路径，2MB 轮转一次（`.1`），写失败即闭闸、绝不抛给发布路径，`session` 截到 64 字符保证一条一行。`lib/session-shells.js` 的 `reconcile` 四个决策点各自留痕：`skip`（仅 `refreshDefinitions` 那趟记，避免每趟刷屏，`action: 'kept'`）、`probe-miss`（记录「我记 published、视图里没了」这一刻，`action: 'republish'`，在 `clear()` 之前读旧 generation）、`publish`（`action: wasPublished ? 'restore' : 'register'`，`probe` 带上当趟可见性）、`withdraw`（`action: 'clear'` 或 `'mask'`）。
+
+**取舍**：不在失败路径或异常里补记，只在 reconcile 自己的判断点上记 —— 台账要回答的是「这一趟为什么没补发」，而不是捕获堆栈；真正的异常仍走 `ctx.logger?.warn`。`skip` 只在 refresh 趟记录，因为 reconcile 由工具变化与会话事件频繁触发，全记会让台账淹没在日常心跳里。
+
+**锚点**：`lib/shells/publication-ledger.js`（+`.d.ts`）、`lib/session-shells.js` 的 `sessionId` / `record` 助手与四处 `record(...)`、`test/local/publication-ledger.test.mjs`（11 例：白名单键、未知 kind 拒写、写失败闭闸只试一次、轮转一次后继续追加、session 截断、默认路径与 `DSH_HOME`、`0`/`1`/路径三种开关、四个 kind 都有记录、探测先于跳过判断、miss 先于 publish、发布器不自己写文件）。
+
+**验证**：`node --test test/local/publication-ledger.test.mjs` → 11/11；`npm run test:local` → 82/82；`bash test/local/run-all.sh` → overall PASS；`node --check lib/session-shells.js`、`node --check lib/shells/publication-ledger.js` → SYNTAX_OK；`npx tsc --noEmit` 新 d.ts → TSC_OK。
+
+**未验证**：真实撤登记场景仍造不出来，所以 `probe-miss` 这一行还没在真机上出现过；它是否会出现，取决于下次宿主重踢登记时 `registrationVisible` 是否先于补发命中。届时看 `~/.dsh/dsh-ops/shell/publication.jsonl` 里 `kind=probe-miss` 那一行即可确认闭环。
+
+
+
+## 第四十节：一份台账盖住所有会掉东西的点（2026-11-26）
+
+**起因**：m02643「登记模块覆盖整个插件？以后出错也知道怎么修。」→ m02660「梳理下整个插件哪些需要？」→ m02702「做就做好的。」。第三十九节只记了壳层 `reconcile` 的四个判断；盘点后发现全插件有 11 处发布点、只有 1 处有台账，其余「注册被拒 / 撤回失败 / 准入拒绝 / 清理失败」全是 `ctx.logger.warn` 一句或直接抛 `AggregateError` 给宿主控制台——而宿主不持久化 logger 输出（`C:/Users/17152/.dsh` 与 `AppData/Roaming/DeepSeek Harness` 下都没有 logs 目录），重启即无。
+
+**做成了什么**：把 sink 提到 `lib/publication/publication-ledger.js`（+`.d.ts`），壳层的 `lib/shells/publication-ledger.js` 改成兼容再导出。字段白名单 `at / pid / kind / layer / site / session / generation / published / probe / action / reason / tools`；`KINDS = ['skip','publish','withdraw','probe-miss','error']`；`LAYERS = ['shell','ptc','native','replace','deny','discovery','execution','kernel','ui','config','prompt']`；`REASONS` 是枚举（`no-match` / `dispatch-mismatch` / `grant-absent` / `admission-denied` / `probe-miss` / `worker-absent` / `attach-failed` / `cleanup-failed` / `cancelled` / `job-admission` / `declined` / `duplicate` / `save-failed` / `delivery-failed` / `other`），缺 `layer` 或写自由文本 `reason` 的记录一律拒写。默认落点 `~/.dsh/dsh-ops/publication/publication.jsonl`，`DSH_OPS_PUBLICATION_LOG` 开关/改路径，旧名 `DSH_OPS_SHELL_LOG` 继续认（新名优先），2MB 轮转一次，写失败即闭闸且绝不抛给发布路径，`sessionIdOf(agent)` 吞掉坏 getter。
+
+**15 处接线**：`session-shells.js`（`layer:shell`，四类 verdict 原样保留）、`publication/ptc.js`（`publish`/`error`/`withdraw`：`ptc:register` / `ptc:notice` / `ptc:attach` / `ptc:detach`）、`publication/registrar.js`（三条原本静默的准入拒绝 → `replace:registrar:admission`，`notedRefusals` 按 reason+会话每进程只写一次；清理失败先记再抛）、`publication/reentry.js`（队列取消：`replace:reentry:queue`）、`publication/native.js` + `projections/native/runtime.js`（`native:register` / `native:attach` / `native:provider`）、`official-tool-hiding.js` + `legacy/host.js`（`deny:*`：限制落地、清理失败、授权缺失）、`discovery/controller.js`（worker 不可用、挂载、取消、后台 refresh）、`execution/monitored.js`（job 准入不可用降级前台）、`kernel/result-lifecycle.js`（延迟结果清理失败，`action` 用 `classifyCleanupFailure`）、`components/panel/index.js` + `components/tui/index.js`（`ui:*`）、`config-updates.js`（`config:config:migrate` / `config:config:save`）、`prompt-injection/index.js`（`prompt:prompt:tail` 重复 id 与挂载成功）。
+
+**一个刻意没做的取舍**：不动 `admission-ledger` 的 dev-only 默认值（`lib/integration/admission-ledger.js:88` 无 `DSH_OPS_ADMISSION_LEDGER` 就 `return undefined`），改用主台账记枚举拒绝原因来拿到同样的可见性。理由是改默认值会让每个装了插件的 profile 多出一份 8MB 级的常开落点，影响面大过一个枚举字段；代价是份量信息（`bytes` / `scope` / `tools` 全表）仍只在显式开启时才有。
+
+**锚点**：`lib/publication/publication-ledger.js`（+`.d.ts`）、`lib/shells/publication-ledger.js`（兼容再导出）、上述 15 个接线文件、`test/local/publication-ledger.test.mjs`。
+
+**验证**：`node --test test/local/publication-ledger.test.mjs` → 17/17（默认路径、新旧环境变量与新名优先、键白名单、未知 kind/缺 layer/未知 layer/未知 reason/undefined 全拒写且不建文件、LAYERS 与 REASONS 每个值都能写、写失败只试一次、轮转一次、session 截 64、`sessionIdOf` 坏 getter 不抛、壳层用共享 sink 且四类 verdict 都在、探测先于跳过、miss 先于 publish、**全 lib 递归扫每个 `publicationRecord({` 必须带 `layer:` 与 `site:`**、15 个文件各自 layer 正确、关键失败站点与枚举原因存在、准入拒绝去重、**全 lib 禁止 `await publicationRecord(` 或局部 try 包裹**）；`npm run test:local` → 88/88；17 个改动文件逐个 `node --check` → SYNTAX_OK；新 `.d.ts` `tsc --noEmit` → OK。
+
+**未验证**：运行时还没重启，新落点尚未产出第一行；`probe-miss` 与各 `error` 站点仍只有单测与源码不变量兜着。重启后应确认 `~/.dsh/dsh-ops/publication/publication.jsonl` 出现 `layer:shell` 的 `skip`/`publish` 行，并试着让一处失败路径命中（例如无 shell 槽的 profile 里 `load_sdk({tools:['bash']})` 记 `POLICY_DENIED` 不走台账，改看 `ui`/`config` 类）。
+
+## 第四十一节：慢趟计时 + 教案返回值补默认（2026-11-26）
+
+**起因**：上游核查后判断本 fork 的发布面「出错后能不能只靠落盘产物定位」已经够了，但缺一个量：单趟发布到底花了多久。
+用户批准三件事（m02999「可以」）：加计时埋点、重启一次、改两处文本。
+
+**做成什么**：
+
+- 台账扩字段：`lib/publication/publication-ledger.js` 的 `RECORD_KEYS` 加 `durationMs`、`KINDS` 加 `timing`；
+  `closedShape` 增加两条校验——`durationMs` 必须是有限非负数，`kind: 'timing'` 必须带时长，否则拒写。
+- `lib/publication/registrar.js`：`refresh` 进函数时取 `Date.now()`，`finally` 里算耗时，`>= TIMED_REFRESH_MS`（50）
+  才写 `kind:'timing'`、`layer:'replace'`、`site:'registrar:refresh'`、`action: rotate ? 'rotate' : 'pass'`，
+  带 `tools: grants.size` 与首个 grant 的 session。
+- `lib/session-shells.js`：`reconcile` 拆成外层计时壳 + `reconcilePass()`，`>= TIMED_RECONCILE_MS`（50）时写
+  `kind:'timing'`、`layer:'shell'`、`site:'shell:reconcile'`、`action: refreshDefinitions ? 'refresh' : 'pass'`，
+  带 `generation` 与 `tools: entries.size`；`finally` 保证抛错那趟也有数字。
+- `prompts/batching-guidance.md`：五处示例返回值补默认值（`?? []` / `?? 0` / `?? false`）。实测依据是宿主对含
+  `undefined` 的返回值直接报 `Error: code run failed (invalid-output): program completion must be lossless JSON`，
+  一次普通加载失败会被升级成致命错误。
+- `lib/shells/host-tool.js:27`：`ops_bash` 描述追加 Windows 事实（本地 MSYS Bash；无 pty 的沙箱子进程开命名管道
+  EPERM，要求对该命令提权一次或改结构，不要换个写法重试）。
+
+**取舍**：
+
+- 阈值 50ms 而不是全量记录：常见趟是亚毫秒级，全记会把台账埋掉；50ms 已经远超正常趟一个数量级。
+- 计时进同一份 sink 而不是新开文件：一条 `at` 就能把「这一趟」和「同一时刻的 publish/error」对上，两份文件反而
+  要靠时间戳猜。
+- 计时与 #1050（每次 `tools/change` 重算整张视图）不是同一件事：`definitionsOf` 的记忆化随 `internal/dispatch`
+  清空，重算次数已经被限住；这里量的是单趟耗时，用来验证记忆化在真实 profile 上确实有效。
+
+**锚点**：`lib/publication/publication-ledger.js`、`lib/publication/registrar.js`、`lib/session-shells.js`、
+`lib/shells/host-tool.js`、`prompts/batching-guidance.md`、`test/local/publication-ledger.test.mjs`。
+
+**验证**：`node --test test/local/publication-ledger.test.mjs` → 20/20（新增三条：timing 带时长可写、缺时长/字符串时长/
+负时长全拒写且不建文件；两处热趟各自计时且 50ms 阈值与 finally 都在；教案示例的返回值不允许裸可选链）；
+`npm run test:local` → 91/91；四个改动 JS 逐个 `node --check` → OK。
+
+**未验证**：尚未重启，`timing` 行一条都还没在真实 profile 上出现；"桌面端实际耗时是否跨过 50ms" 要等重启后看
+`publication.jsonl` 里有没有 `kind:"timing"` 才能答。
+**事故与更正（同一次改动里）**：把 `reconcile` 拆成计时壳 + `reconcilePass()` 时，参数 `refreshDefinitions` 忘在壳上，
+`reconcilePass` 体里第 256 行 `... && refreshDefinitions` 成了自由变量。`node --check` 与当时的字符串型测试都查不出，
+只有运行时真走到那一行才炸：三次崩溃 16:41:13 / 16:42:51 / 16:47:57，调用链
+`reconcilePass (lib/session-shells.js:256)` ← `reconcile (:233)` ← `Immediate (:324)`，即「子进程退出触发 setImmediate 调度」那条路径；
+插件在宿主启动路径上，于是整个应用崩。由另一会话修好：
+`const reconcilePass = (refreshDefinitions = false) =>` + 壳里 `reconcilePass(refreshDefinitions)`（:233/:241）。
+已补回归测试 `test/local/bash-selfheal.test.mjs`「the reconcile wrapper hands its flag to the pass body」（壳必须传参、pass 必须声明、
+名字不许出现在更早的作用域），18/18；全套 92/92。教训：抽函数时参数遗漏是 `node --check` 与文本断言都看不见的缺陷类型，
+凡是拆壳，测试要把「壳→体」的传参本身钉住。

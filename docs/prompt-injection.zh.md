@@ -58,3 +58,20 @@ Native 与 PTC 共享执行后的观察点。不会拒绝、重复或改写 slee
 后续 sleep 不追加副本；消费者失去归属或缺少 `job_output` 时文本为空，消费者或 agent
 释放时移除。`promptPolicy: false` 不安装观察器或提示段。不使用 batch tail、不伪造用户消息，
 也不承诺模型一定停止 sleep。重载消费者会开始新的观察生命周期。
+
+## 常驻指导与引文核对（本地分支）
+
+除一次性的尾部消息外，本检出还有两段内容通过 `registerSystemSection` 常驻：每次请求重新渲染、不进会话
+历史、压缩也不会把它们丢掉。
+
+- `lib/ptc/standing-guidance.js` 以优先级 3300、id `dsh-ops:batching-guidance:standing` 注册步长分档
+  （`<5 分钟` 直接做、`~5-20 分钟` 一句话说明后立即做、`>20 分钟` 先问）与提醒语义（`bypass` / `plan` /
+  `shape` 每类每个 agent 会话只响一次，合规不解锁，被撤回的提醒从未送达，故该类仍上膛）。教学尾部因此
+  不再携带这两块内容。
+- `lib/ptc/quote-check.js` 以优先级 3310、id `dsh-ops:quote-rule` 注册引文规则，并挂 `tools/post-execute`
+  钩子：`todo_write` 被接受后，把每个 `「…」`、`『…』`、`“…”` 或 `"..."` 片段去掉空白、统一弯直引号，
+  再与会话 surface 全文（用户消息、助手正文、工具结果）比对。查不到的片段返回 `{kind: 'block'}`，
+  `info.code: 'QUOTE_NOT_FOUND'`，结果里写明 `nothing was saved`；surface 读不到、工具不是 `todo_write`、
+  执行被拒或比对抛错时，原决定原样放行。
+
+两段都随 owner 释放而移除，提示开关关闭时都不出现。

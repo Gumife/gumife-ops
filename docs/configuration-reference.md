@@ -68,6 +68,11 @@ in two places, from an external English Markdown file:
 - The analysis is a literal heuristic over the program text: a loop or `map` counts one dispatch site, not its
   runtime fan-out, and strings or comments can mislead it. Notices say so, nothing claims a measured dispatch
   count, and a cancelled or never-dispatched call is not analysed.
+- The step tiers and the reminder semantics are not part of the taught message: they live in a resident system
+  prompt section (`lib/ptc/standing-guidance.js`, priority 3300), re-rendered on every request and never written
+  to history, so a compaction cannot drop them.
+- Every latch decision is appended to `<DSH_HOME>/dsh-ops/latch/latch.jsonl`; `DSH_OPS_LATCH_LOG` takes an
+  absolute path, and `0` turns the log off.
 - Everything is plugin-context history and the tool schema is untouched, so the system prompt and its cache
   survive. The lesson counts as spent only once it appears as a durable `user/message`; a batch withdrawn
   before admission (cancellation, rejection) leaves the next accepted batch free to teach it again.
