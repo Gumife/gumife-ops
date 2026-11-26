@@ -17,6 +17,18 @@ guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `pt
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
 
+- A rejected row configuration no longer takes every ops tool with it. `resolveMergedConfig` throwing inside
+  `apply` used to leave the row unmounted and silent — the failure that cost one long-lived session its entire
+  tool set on 2026-11-17, after which the model switched to `pwsh` for nine days. Only a `ConfigError` is caught:
+  the rejection is recorded as `{kind:'error', layer:'config', site:'config:apply', reason:'config-invalid'}`,
+  the reason reaches the log, and a notice-only fiber stays mounted so the next agent turn carries a
+  `dsh-ops:config-failure` step-tail stating that the ops tool did not mount, that `pwsh` still works, and why.
+  The notice is read back from the session surface, so a restart does not deliver it twice. Local fork change in
+  `lib/settings/config-guard.js` and `lib/index.js`; tests in `test/local/config-guard.test.mjs`.
+- The spill-collector case in `test/local/stderr-spill.test.mjs` now looks for the host module in both the
+  unpacked and the packed location and skips with a stated reason when only `app.asar` carries it, instead of
+  reddening the suite on an installation layout it cannot import from.
+
 - Registry publication is now a four-state lease (`pending` / `settled` / `cancelled` / `failed`) owned by the
   Cordis context that asked for it, instead of a one-shot boolean. `publicationRegistration` settles only when the
   host actually accepted the registration, `publicationReady` rejects when the lease is cancelled or failed, and

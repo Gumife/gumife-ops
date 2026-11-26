@@ -3,7 +3,7 @@ export declare function publicationTarget(env?: Record<string, string | undefine
 export declare function sessionIdOf(agent: unknown): string | undefined;
 export type PublicationKind = 'skip' | 'publish' | 'withdraw' | 'probe-miss' | 'error';
 export type PublicationLayer = 'shell' | 'ptc' | 'native' | 'replace' | 'deny' | 'discovery' | 'execution' | 'kernel' | 'ui' | 'config' | 'prompt';
-export type PublicationReason = 'no-match' | 'dispatch-mismatch' | 'grant-absent' | 'admission-denied' | 'probe-miss' | 'worker-absent' | 'attach-failed' | 'cleanup-failed' | 'cancelled' | 'job-admission' | 'declined' | 'duplicate' | 'save-failed' | 'delivery-failed' | 'other';
+export type PublicationReason = 'no-match' | 'dispatch-mismatch' | 'grant-absent' | 'admission-denied' | 'probe-miss' | 'worker-absent' | 'attach-failed' | 'cleanup-failed' | 'cancelled' | 'job-admission' | 'declined' | 'duplicate' | 'save-failed' | 'delivery-failed' | 'config-invalid' | 'other';
 export interface PublicationRecord {
     kind: PublicationKind;
     layer: PublicationLayer;
