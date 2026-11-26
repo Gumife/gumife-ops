@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -8,10 +8,25 @@ import { exchange } from '../../lib/execution/transport.js';
 
 let passed = 0;
 let failed = 0;
+let skipped = 0;
+
+/** Raised when a case needs a host module this process cannot reach. */
+class Skipped extends Error {}
+
 const check = async (name, fn) => {
     try { await fn(); passed += 1; console.log('ok ' + name); }
-    catch (error) { failed += 1; console.log('FAIL ' + name + ' :: ' + error.message); }
+    catch (error) {
+        if (error instanceof Skipped) { skipped += 1; console.log('skip ' + name + ' :: ' + error.message); return; }
+        failed += 1; console.log('FAIL ' + name + ' :: ' + error.message);
+    }
 };
+
+// The packaged application ships this module inside app.asar, which a plain node process cannot
+// import, so the collector case runs only when an unpacked copy is reachable.
+const HOST_OUTPUT_CANDIDATES = [
+    'D:/Ruanjian/DeepSeek Harness/resources/app/dsh/node_modules/@deepseek-ai/dsh-subprocess-local/lib/output.js',
+    'D:/Ruanjian/DeepSeek Harness/resources/app.asar.unpacked/dsh/node_modules/@deepseek-ai/dsh-subprocess-local/lib/output.js',
+];
 
 const PATH = 'C:/Users/x/AppData/Local/Temp/dsh-subprocess-a1/dsh-subprocess-9-1-ff-stderr.log';
 
@@ -65,7 +80,9 @@ await check('transport omits the key when nothing spilled', async () => {
 });
 
 await check('a real overflowing collector produces a file longer than the window', async () => {
-    const { OutputCollector } = await import(pathToFileURL('D:/Ruanjian/DeepSeek Harness/resources/app/dsh/node_modules/@deepseek-ai/dsh-subprocess-local/lib/output.js').href);
+    const modulePath = HOST_OUTPUT_CANDIDATES.find((candidate) => existsSync(candidate));
+    if (modulePath === undefined) throw new Skipped('host module dsh-subprocess-local/lib/output.js is packed inside app.asar');
+    const { OutputCollector } = await import(pathToFileURL(modulePath).href);
     const dir = mkdtempSync(join(tmpdir(), 'dsh-ops-spill-test-'));
     try {
         const collector = new OutputCollector(1024, 'stderr', { maxBytes: 200000, dir, onFailure: () => {} });
@@ -83,5 +100,5 @@ await check('a real overflowing collector produces a file longer than the window
     }
 });
 
-console.log('\n' + passed + ' passed, ' + failed + ' failed');
+console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + skipped + ' skipped');
 if (failed > 0) process.exitCode = 1;

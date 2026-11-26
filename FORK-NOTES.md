@@ -1026,3 +1026,41 @@ npm run preset:check                  # exit 0 表示与宿主一致
 
 未验证：运行时没跑（活体插件要重启宿主，重启前问用户）。「宿主把登记扔掉」这个真实场景仍无法主动制造；重启后能观察的
 是 `kind:'timing'` 慢趟、publish/probe-miss 记账是否恢复正常，以及 `bash` 自愈路径仍通。
+
+## 四十四、配置被拒时整行不再悄悄消失（2026-11-26）
+
+现象：一个 11-15 建的长会话（`session-c441acde-9768-45b3-976e-9a81c333e48d`，升级 dsh-free-search）从 11-18 起九天
+里 `ops_bash` 调用数为 0，`pwsh` 每小时 8–54 次。用户反馈「有一个会话 ops 没了」。
+
+定因（不是模型变懒，是工具面真的没了）：11-17 21:09:42 宿主重启，跑的是 `37a74064`（11-17 20:44 发布）；
+19:20/19:26 两轮把 `toolCallTimeoutMs` 写进模式行，但 `resolveMergedConfig` 校验 `global:` 用的是自己的白名单，
+该键不在其中，抛 `ConfigError` 的位置在 `apply()` 里，于是整行 unload——所有 ops 工具一起消失。修复提交
+`15bc310e`（11-17 21:29 `fix(config): accept the worker budget on the row's global section`）在自己的提交信息里
+写明了这点。会话侧证据：seq4167 `TypeError: tools.ops_bash is not a function`（栈
+`dsh-ptc-runtime-node/lib/process.js:1293`）、模型自证 seq4177 `{"opsNames":["pwsh"],"hasPwsh":"function"}`、
+seq4345 `opsNames: []`、seq5223 同日统计「319 tools, 0 ops_ tools」。今日该会话发布台账是
+`2026-11-26T14:00:44Z` `ptc:register tools:18`，工具面满配，所以模型是在按旧经验走 pwsh。
+
+做法（只在「将来会不会被追问」的那个点上动手：整行消失必须说话）：
+
+- 新文件 `lib/settings/config-guard.js`：`CONFIG_FAILURE_ID = 'dsh-ops:config-failure'`、
+  `CONFIG_FAILURE_REVISION = '1'`；`configFailureReason`（首行、trim、400 字截断）、`configFailureText`（一句话：
+  没挂上 / 用 pwsh / 原因）、`recordConfigFailure`（写台账 `{kind:'error', layer:'config', site:'config:apply',
+  reason:'config-invalid'}`，台账自己抛错也不顶替错误）、`configNoticeLanded`（回读 `session.surface` 里
+  `source.kind === 'dsh-ops:step-tail'` 且 contributor 为本提示的事件）、`mountConfigFailureNotice`（挂一个只发提示的
+  fiber：`agent/created` 挂 provider + 对 `ctx.get('agents').list()` 现存 agent 逐个补挂，单个 agent 挂失败只跳过它）。
+- `lib/index.js`：`apply` 里 `resolveMergedConfig` 包 try/catch，**只**认 `ConfigError`——其余错误照旧上抛；命中则记账、
+  写日志、挂提示 fiber，然后 `return`（不重抛）。
+- `lib/publication/publication-ledger.js` 与 `.d.ts`：`PublicationReason` 加 `'config-invalid'`。
+
+取舍：不重抛，因为重抛就是原症状（整行 unload、无人说话）；不为非 `ConfigError` 放行，配置解析之外的崩溃保持原行为；
+提示不做「静默成功」优化——surface 读不出来时宁可重响一次，也不假设已送达。
+
+验证：`test/local/config-guard.test.mjs` 16 例（含真实 `resolveMergedConfig({global:{notAKey:true}})` 抛 `ConfigError`
+且文案含 `unknown global key`）；`npm run test:local` 121/121。顺带修了 `test/local/stderr-spill.test.mjs` 里写死的宿主
+模块路径（当前安装把它打进 `app.asar`，普通 node 进程导入不了）：改为候选路径探测 + 跳过并说明原因，不再让整套变红。
+
+未验证：运行时没生效（活体插件要重启宿主）；重启后要观察的是——故意写一个非法 global 键，会话里应出现一条
+`dsh-ops:config-failure` 提示，且同会话重启后不再重复出现。
+
+回滚：`git revert HEAD`；文件备份 `.bak-20261126-config-guard/`。
