@@ -29,6 +29,8 @@ export interface ProgramShape {
     /** File work routed through the shell or raw Node IO instead of the OPS APIs. */
     readonly bypassesFileTools: boolean;
     readonly chars: number;
+    /** Every dispatch is a terminal tool (present / todo_write / ask_user_question). */
+    readonly terminalOnly: boolean;
 }
 /**
  * Read the operations a program declared on its first line.
@@ -71,6 +73,19 @@ export interface ProgramNotice {
     readonly turn: number;
     readonly text: string;
 }
+/** The opening sentence that identifies each delivered notice. */
+export declare const NOTICE_HEADS: Readonly<Record<BatchingCategory, string>>;
+/**
+ * Categories whose notice already sits in the session surface.
+ *
+ * The latch is memory-only, so a restarted host would re-arm every category and repeat
+ * notices the conversation already carries. The notices are durable `user/message`
+ * events, so the session's own history answers the question; an unreadable session
+ * reports none (repeat, never silence).
+ * @param session - the session whose surface is read.
+ * @returns the categories already delivered in this session.
+ */
+export declare function deliveredCategoriesInSurface(session: unknown): Set<BatchingCategory>;
 /** Per-agent latch over the three categories. */
 export interface ProgramLatch {
     /** Advance the host turn. Repeating the same turn is a no-op; latches stay as they are. */

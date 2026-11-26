@@ -60,4 +60,4 @@ export interface BashGate {
 }
 export declare function mountSessionBash(ctx: Context, config: Pick<ResolvedConfig, 'publishBashTool'>, shells: {
     bash: ShellResolution;
-}, gate?: BashGate): void;
+}, gate?: BashGate): { reloadBash(agent: Agent): Promise<boolean>; } | undefined;

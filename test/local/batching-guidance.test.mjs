@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL, fileURLToPath } from 'node:url';
+import { writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 const MODULE = process.env.BG_MODULE ?? fileURLToPath(new URL('../../lib/ptc/batching-guidance.js', import.meta.url));
-const { createProgramLatch, analyzeProgram } = await import(pathToFileURL(MODULE).href);
+const { createProgramLatch, analyzeProgram, loadBatchingGuidance, loadFirstRequestGuidance, firstRequestExcerpt, FIRST_REQUEST_MARKER, BATCHING_GUIDANCE_REVISION, noticeText, NOTICE_HEADS, deliveredCategoriesInSurface, violationsOf } = await import(pathToFileURL(MODULE).href);
 
 // Fixtures are shaped against the analyzer regexes (BYPASS = node:fs, DISPATCH = tools.x(...),
 // BATCHED = Promise.all, THIN_CODE_CHARS = 800, PLAN_LINE = /^[\t ]*\/\/\s*plan\s*:\s*(.*)$/u)
@@ -195,6 +198,147 @@ check('a non-string program is ignored', () => {
   assert.equal(latch.observe(agent, undefined), undefined);
   assert.equal(latch.observe(agent, 42), undefined);
   assert.equal(latch.stats(agent).total, 0);
+});
+
+// 15. the first-request excerpt is a strict subset: a new session must not pay for examples
+check('the first-request excerpt is smaller than the full guidance', () => {
+  const full = loadBatchingGuidance(), excerpt = loadFirstRequestGuidance();
+  assert.ok(full.length > 0, 'the shipped guidance file must be readable');
+  assert.ok(excerpt.length > 0, 'the excerpt must not be empty');
+  assert.ok(excerpt.length < full.length, 'excerpt ' + excerpt.length + ' must be shorter than full ' + full.length);
+  assert.ok(full.length - excerpt.length > 4000, 'at least 4000 characters of reference must stay off the first request');
+});
+
+// 16. what a first program needs is inside the excerpt, what it does not is outside
+check('the excerpt keeps the rules and drops the reference sections', () => {
+  const excerpt = loadFirstRequestGuidance();
+  assert.ok(excerpt.includes('## Core rules'), 'the core rules belong to the first request');
+  assert.ok(excerpt.includes('// plan:'), 'the plan directive belongs to the first request');
+  assert.ok(excerpt.includes('## Step 0'), 'the plan-line section belongs to the first request');
+  assert.ok(!excerpt.includes('## Trajectory'), 'worked examples stay off the first request');
+  assert.ok(!excerpt.includes('## Anti-pattern'), 'the anti-pattern belongs to the reference');
+  assert.ok(!excerpt.includes('## Common mistakes'), 'common mistakes belong to the reference');
+  assert.ok(!excerpt.includes('## Step 1'), 'later steps belong to the reference');
+});
+
+// 17. the marker itself is never taught, and nothing dangles after the cut
+check('the excerpt carries no marker and ends on a complete line', () => {
+  const excerpt = loadFirstRequestGuidance();
+  assert.equal(excerpt.includes(FIRST_REQUEST_MARKER), false, 'the marker must not reach the model');
+  assert.equal(excerpt.includes('<!--'), false, 'no comment may survive the cut');
+  assert.equal(excerpt, excerpt.trim(), 'the excerpt must be trimmed');
+  assert.equal(/\n{3,}/u.test(excerpt), false, 'the cut must not leave a run of blank lines');
+});
+
+// 18. a file without the marker is taught whole, so an edited copy never loses its lesson
+check('a marker-less file is taught whole', () => {
+  const location = path.join(tmpdir(), 'bg-' + process.pid + '-' + Date.now() + '.md');
+  writeFileSync(location, '# Small guidance\n\n1. Call tools inside run_code.\n', 'utf8');
+  try {
+    const full = loadBatchingGuidance(location), excerpt = loadFirstRequestGuidance(location);
+    assert.equal(excerpt, full, 'without a marker the excerpt is the whole file');
+  }
+  finally { rmSync(location, { force: true }); }
+});
+
+// 19. derivation is pure: the same text always cuts at the same place
+check('the excerpt derivation is pure and idempotent', () => {
+  const full = loadBatchingGuidance();
+  const once = firstRequestExcerpt(full), twice = firstRequestExcerpt(once);
+  assert.equal(once, twice, 'cutting an excerpt again must change nothing');
+  assert.equal(firstRequestExcerpt('no marker here'), 'no marker here');
+  assert.equal(firstRequestExcerpt(''), '');
+});
+
+// 20. the revision moved with the format change
+check('the revision was bumped for the excerpt format', () => {
+  assert.equal(BATCHING_GUIDANCE_REVISION, '8');
+});
+
+// 21. an unreadable override yields no excerpt instead of throwing
+check('an unreadable guidance file yields an empty excerpt', () => {
+  assert.equal(loadFirstRequestGuidance(path.join(tmpdir(), 'bg-missing-' + process.pid + '.md')), '');
+});
+
+// 9. the latch outlives the agent handle, because it belongs to the session
+check('a re-attached handle for the same session keeps the latch closed', () => {
+  const latch = createProgramLatch(), session = { id: 'session-x' };
+  const first = { session };
+  assert.equal(speak(latch, first, BYPASS_ONLY)?.category, 'bypass');
+  const second = { session };
+  assert.equal(latch.observe(second, BYPASS_ONLY), undefined, 'the category must not speak twice');
+  assert.equal(latch.observe(second, PLAN_ONLY)?.category, 'plan', 'the other categories stay armed');
+});
+
+// 10. detaching an agent must not hand the categories a second voice
+check('detach does not forget the shape latch', () => {
+  const source = readFileSync(fileURLToPath(new URL('../../lib/publication/ptc.js', import.meta.url)), 'utf8');
+  assert.equal(source.includes('shapeLatch.forget(agent)'), false, 'a detach must not re-arm the categories');
+});
+
+
+// 11. a program whose only dispatch ends the turn has nothing to batch with
+const TERMINAL_ONLY = 'await tools.present({ files: [] });';
+const TERMINAL_PLANNED = '// plan: hand the report over' + String.fromCharCode(10) + 'await tools.present({ files: [] });';
+check('a terminal-only program earns no shape notice', () => {
+  const shape = analyzeProgram(TERMINAL_ONLY);
+  assert.equal(shape.terminalOnly, true);
+  assert.equal(violationsOf(shape).shape, false, 'present ends the turn: one round trip is the correct shape');
+});
+check('the terminal exemption does not mute the other categories', () => {
+  assert.equal(violationsOf(analyzeProgram(TERMINAL_ONLY)).plan, true, 'a missing plan line is still a plan miss');
+  assert.equal(violationsOf(analyzeProgram(TERMINAL_PLANNED)).plan, false);
+});
+check('a single non-terminal dispatch still earns the shape notice', () => {
+  assert.equal(analyzeProgram(SHAPE_ONLY).terminalOnly, false);
+  assert.equal(violationsOf(analyzeProgram(SHAPE_ONLY)).shape, true);
+});
+check('batching stays the stronger reason, whatever the tools are', () => {
+  const code = '// plan: ask; hand over' + String.fromCharCode(10) + 'const [a, b] = await Promise.all([tools.todo_write({ todos: [] }), tools.present({ files: [] })]);';
+  assert.equal(analyzeProgram(code).terminalOnly, true, 'both dispatches are terminal tools');
+  assert.equal(violationsOf(analyzeProgram(code)).shape, false, 'a batched program never earns a shape notice');
+});
+
+// 12. after a restart the latch reads its own history instead of re-arming
+const surfaceSession = (texts, options = {}) => {
+  const entries = texts.map((text) => ({ data: { source: { kind: 'dsh-ops:step-tail', contributor: options.contributor ?? 'batching-guidance' }, content: [{ type: 'text', text }] } }));
+  return { id: options.id ?? 'session-s', surface: { nodes: entries.map((_, index) => index + 1) }, eventAt: (seq) => entries[seq - 1] };
+};
+check('each head opens its own notice', () => {
+  for (const category of ['plan', 'bypass', 'shape']) {
+    assert.equal(noticeText(category, analyzeProgram(SHAPE_ONLY)).startsWith(NOTICE_HEADS[category]), true, category + ' head must open its own notice');
+  }
+});
+check('a surface scan finds every delivered category', () => {
+  const session = surfaceSession(['a ' + NOTICE_HEADS.plan, 'b ' + NOTICE_HEADS.bypass, 'c ' + NOTICE_HEADS.shape]);
+  assert.deepEqual([...deliveredCategoriesInSurface(session)].sort(), ['bypass', 'plan', 'shape']);
+});
+check('a scan ignores messages from other contributors', () => {
+  const other = surfaceSession([NOTICE_HEADS.plan], { contributor: 'someone-else' });
+  assert.equal(deliveredCategoriesInSurface(other).size, 0);
+});
+check('an unreadable session reports nothing, so a notice repeats instead of vanishing', () => {
+  const broken = { id: 's', surface: { nodes: [1] }, eventAt: () => { throw new Error('boom'); } };
+  assert.equal(deliveredCategoriesInSurface(broken).size, 0);
+  assert.equal(deliveredCategoriesInSurface(undefined).size, 0);
+});
+check('a restarted latch stays silent for categories the session already carries', () => {
+  const latch = createProgramLatch();
+  const agent = { session: surfaceSession(['[Plugin context] ' + NOTICE_HEADS.plan]) };
+  assert.equal(latch.isArmed(agent, 'plan'), false, 'the plan notice already sits in history');
+  assert.equal(latch.isArmed(agent, 'bypass'), true);
+  assert.equal(latch.isArmed(agent, 'shape'), true);
+  assert.equal(latch.observe(agent, PLAN_ONLY), undefined, 'no second plan notice');
+  assert.equal(latch.observe(agent, BYPASS_ONLY)?.category, 'bypass', 'the untouched categories still speak once');
+});
+check('the surface is read once, not on every program', () => {
+  const latch = createProgramLatch();
+  const session = surfaceSession([]);
+  const agent = { session };
+  assert.equal(speak(latch, agent, BYPASS_ONLY)?.category, 'bypass');
+  session.surface.nodes.push(2);
+  session.eventAt = () => ({ data: { source: { kind: 'dsh-ops:step-tail', contributor: 'batching-guidance' }, content: [{ type: 'text', text: NOTICE_HEADS.plan }] } });
+  assert.equal(latch.isArmed(agent, 'plan'), true, 'hydration is a one-time read');
 });
 
 const failed = cases.filter(([status]) => status === 'FAIL');

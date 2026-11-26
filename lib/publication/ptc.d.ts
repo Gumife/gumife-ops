@@ -11,6 +11,13 @@ export interface PtcGate {
     batching?: boolean;
     /** Emit one structured line per delivered notice; observation only, never context. */
     telemetry?: boolean;
+    /**
+     * Ask the shell slot for another publish pass (its own reconcile) and report whether
+     * bash resolves afterwards. Provided only when a shell slot in this profile owns
+     * bash; the loader offers the name and is answered with the resulting view, never
+     * with an assumption that the pass worked.
+     */
+    recoverBash?(agent: Agent, signal?: AbortSignal): Promise<boolean>;
     allows(agent: Agent): boolean;
     watch?(notify: () => void): () => void;
 }
