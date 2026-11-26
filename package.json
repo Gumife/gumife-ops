@@ -193,6 +193,9 @@
     "check:ptc-runtime": "node bin/native-runtime.mjs check --staged",
     "test:ptc": "node test/run.mjs ptc",
     "validate:manifest": "node scripts/validate-manifest.mjs",
+    "test:local": "node scripts/test-local.mjs",
+    "preset:sync": "node scripts/sync-preset-ops-ptc.mjs",
+    "preset:check": "node scripts/check-preset-drift.mjs",
     "check:size": "node scripts/check-file-size.mjs",
     "test": "node test/run.mjs",
     "verify:release": "npm run verify && node bin/check-release.mjs",
@@ -207,7 +210,7 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "~4.1.0",
-    "@deepseek-ai/dsh": ">=0.2.2-rc.1 <0.2.3-0"
+    "@deepseek-ai/dsh": ">=0.2.2-rc.1 <0.3.0-0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/cordis": {
@@ -268,7 +271,7 @@
   },
   "engines": {
     "node": "^22.19 || >=24",
-    "dsh": ">=0.2.2-rc.1 <0.2.3-0"
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
   },
   "optionalDependencies": {}
 }

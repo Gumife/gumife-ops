@@ -1,0 +1,7 @@
+{
+  "mode": "derived",
+  "source": "@deepseek-ai/dsh-web-app/presets/ptc.patch.yml",
+  "sourceSha256": "3852b5584d6a097c3d2cfbef0f192e4c403c1465973e36c7002c7fd716279686",
+  "upstreamVersion": "0.2.2-rc.3",
+  "generatedBy": "scripts/sync-preset-ops-ptc.mjs"
+}
