@@ -124,7 +124,7 @@ test('the shell layer records through the shared sink and tags itself', () => {
     assert.ok(!source.includes("from './shells/publication-ledger.js'"), 'the old private path is not imported any more');
     assert.ok(source.includes("layer: 'shell', site: 'shell:reconcile'"), 'a shell record says which layer and site it came from');
     for (const kind of ['skip', 'publish', 'withdraw', 'probe-miss'])
-        assert.ok(source.includes("record('" + kind + "', agent"), 'the ' + kind + ' verdict is recorded');
+        assert.ok(source.includes("record('" + kind + "', "), 'the ' + kind + ' verdict is recorded');
     assert.ok(source.includes("action: 'kept'"), 'a skipped pass says which kind of skip it was');
     assert.ok(source.includes("action: 'republish'"), 'a probe miss reads differently from a deliberate withdrawal');
     assert.ok(source.includes("'mask'"), 'masking an inherited tool is not mistaken for a clear');
@@ -142,8 +142,10 @@ test('the probe verdict is read before the skip decision, never after', () => {
 test('a lost registration is recorded on the pass that answers it', () => {
     const source = read('session-shells.js');
     const missAt = source.indexOf("record('probe-miss'");
-    const publishAt = source.indexOf("record('publish'");
-    assert.ok(missAt > 0 && publishAt > missAt, 'the miss is recorded before the republish that answers it');
+    // The publish verdict now lives in the admit helper, so ordering is asserted against the resolve
+    // call that answers the miss, not against the helper's definition site.
+    const republishAt = source.indexOf("publish(entry, definition, generation, wasPublished ? 'restore' : 'register')");
+    assert.ok(missAt > 0 && republishAt > missAt, 'the miss is recorded before the republish that answers it');
     assert.ok(source.includes("wasPublished ? 'restore' : 'register'"), 'the sink says whether this was a first publish or a repair');
 });
 

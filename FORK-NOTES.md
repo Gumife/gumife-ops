@@ -953,3 +953,76 @@ npm run preset:check                  # exit 0 表示与宿主一致
 已补回归测试 `test/local/bash-selfheal.test.mjs`「the reconcile wrapper hands its flag to the pass body」（壳必须传参、pass 必须声明、
 名字不许出现在更早的作用域），18/18；全套 92/92。教训：抽函数时参数遗漏是 `node --check` 与文本断言都看不见的缺陷类型，
 凡是拆壳，测试要把「壳→体」的传参本身钉住。
+## 四十二、上游 rc5 第 1 步：P2 四项 + 准入两码
+
+起因：上游 rc5 批次（提交 9ff21681，v0.5.6 之后）里有一组「不改变行为、纯属正确性」的补丁，先搬它们，风险最低、
+与本地台账无冲突。判决依据见 `E:/deepseek-workspace/dsh-ops-upstream-rc5-20261126/ASSESSMENT.md`。
+
+做成什么（四处源码 + 一处测试）：
+
+- `lib/publication/result-admission.js` 整文件重写：监听从 root 移到每次 acquire 自己的 ctx，且都带 `{ global: true }`。
+  缘由是上游注释里的硬事实：`dsh-tui` 的 root-capability 守卫拒绝插件 activation 调 `root.events.on`，而挂 native 工具
+  那一行就是 activation，挂 root 会让整个 agent 挂载失败。owner 现在持有 `{ refs, active, revision(), bump() }`，
+  `dispose()` 先释放自己那对监听再减 refs，归零时清 active 并从 owners 摘除。
+- `lib/projections/native/read-dedup.js`：5 处 `ctx.on`（tools/result、llm/stream、session/event、agent/disposed、
+  session/disposed）全部补 `{ global: true }`，否则跨作用域边界后去重悄悄失效。
+- `lib/projections/native/ranges.js` 的 `compactRanges`：渲染行若被 `encodeSourceLine` 改写，就在覆盖提示之前加一条
+  `[Notice: N rendered line(s) use reversible escapes; ops_edit_file matches oldText as raw bytes first, then as this
+  displayed form decoded.]`（上游 #939）。没有转义就不加。
+- `lib/publication/registrar.js`：`denied()` 新增 `PUBLICATION_GRANT_REVOKED` 分支；`acquire` 内加 `everEntitled` WeakSet，
+  `lease.grant` 里按 `captured.entitled` 登记；exec 的拒绝路径先跑同 agent 的 `grant.deferred()` 顾问链（答 undefined 或抛错
+  都继续问下一个，不遮蔽后面的授权），再按 `everEntitled.has(agent)` 在 REVOKED / UNAVAILABLE 之间二选一（#968/#997）。
+
+取舍：只搬这四处，是因为它们都在「失败时给模型一句对的话」这条线上，且不碰本地的租约/闩锁结构；上游同批的
+`ptc.ts`/`reentry.ts`/`replacements.ts` 属于 P0 租约主线，牵动 `registrationVisible` 与台账接线，留到第 2 步。
+
+验证：新增 `test/local/upstream-rc5-port.test.mjs` 7 例（root.on 零出现、每 acquire 自己的两监听与 dispose 只释放自己那对、
+无 parent 时 authorize 返回 undefined、read-dedup 5 对 5、转义提示内容与位置、REVOKED 文案与 everEntitled 三处、deferred 链的 catch），
+7/7；`npm run test:local` 99/99（原 92）；四个改动文件 `node --check` 全 OK。
+
+未验证：运行时未跑（要重启宿主）。`{ global: true }` 在真实宿主上的效果、以及 deferred 顾问链在池类发布上的实际回答，
+目前只有源码不变量与桩测试背书。
+
+## 四十三、上游 rc5 第 2 步：注册改成四态租约（P0 主线，2026-11-26）
+
+起因：11-25 那次 `tools.ops_bash is not a function`（一轮 14 次、只有重启才恢复）暴露的真问题是「注册有没有被宿主
+接纳」这件事本地只用一个布尔记。上游 rc5 正是把它做实：`publicationRegistration` 换成四态租约 + owner 存活判定。
+判决依据见 `E:/deepseek-workspace/dsh-ops-upstream-rc5-20261126/ASSESSMENT.md` 的 P0 档。
+
+做成什么（三个文件）：
+
+- `lib/publication/reentry.js` 整文件重写：`Work` 带 `state`（`pending`/`settled`/`cancelled`/`failed`）、`wanted`、
+  `active()`、`undo`、`ready/resolve/reject`；`publicationOwnerLive(ctx) = ctx.fiber.uid !== null && ctx.fiber.state !== 5`
+  （5 = `FiberState.UNLOADING`，重启保留 uid 但拒绝新 effect）；`rejectAdmission` 只在 `pending` 时改写，`cancel` =
+  置 `wanted=false` 再按 `cancelled` 拒绝；`flush` 在 apply 前后各查一次 `work.active()`，`INACTIVE_EFFECT` 且无 undo 时
+  取消而不是记失败；`teardown` 逐个取消待办但**不丢**注册表还欠的精确撤销（`if (!work.undo && !work.running)`）；
+  `root.effect` 被 dsh-tui 的 root-capability 守卫拒绝时退回 `queue.retain(ctx)`。新增导出 `publicationLeaseState`（缺 handle
+  一律 `'failed'`）、`publicationLeaseError`。本地台账接线保留：取消记 `error/replace/reentry:queue`，root 销毁记
+  `action:'root-disposed'` 并带 `tools: disposed` 计数。
+- `lib/session-shells.js`：`publish` 拆成 `publish` + `admit` + `reportRejected`。`admit` 按租约状态三分支——`settled` 当场
+  结算，`pending` 置 `entry.pending` 并等 `publicationReady`，其余按 `publicationLeaseError` 拒绝并清登记；拒绝时只有
+  「租约确实 failed」才进重试恢复（`nameConflict` / 同一定义不重试，#842）；`reconcilePass` 增加 `entry.pending` 与
+  `entry.failed === generation` 短路、`turn/start` 清失败闩锁（#873）；`child.inject` 回调里先 `clear(entry)`——Cordis
+  即使 preset 与 policy 未变也会撤掉上一层注入。
+- `lib/publication/replacements.js` 整文件重写：`isCurrent`（未停 + 未失效 + 仍是当前 entry + owner 存活）贯穿所有写入；
+  `refresh(agent, action)` 只在 owner 存活时执行、catch 里再查存活才 warn、末尾 `fiber.uid === null` 就 `retire`；apply 里
+  shadow 复用条件加 `publicationLeaseState(old.dispose) === 'pending'`（还在排队的注册不能再注册一次，否则同名两次）；
+  注册后 `lease` 是 `cancelled`/`failed` 就 `dispose()` 直接返回，**绝不缓存未接纳的租约**。另加 #962 fail-open：
+  `unrecoverableCounterpartRuntime(value)` 识别 `EXECUTOR_UNAVAILABLE: <stage>:` 里的四个不可恢复 stage 与
+  `bash-runtime-incompatible`，`tools/post-execute` 命中即按 agent 置 `broken`，该 agent 下一步拿回官方工具。
+
+取舍（两处刻意不动）：
+
+- 不搬上游 `replacements.ts` 里依赖 PTC 呈现层的部分（`PtcServability`、`hiddenByPtc`/`notePtc`、`system-prompt/assemble`
+  删段与 `dsh-ops:replaced-official:<mode>` 提示）。它们与 `ptc.ts` 的 disclosure/servability 是一体的，单独搬会让替换面
+  出现两套口径；本地 replacements 因此没有 `ptc` 字段，行为与改动前一致。
+- 保留 `lib/shells/registration-probe.js` 的 `registrationVisible` 探测不动。租约在准入当场就知道结果，已经覆盖「被撤」，
+  但该探测还兜「宿主视图里名字消失」这类没有租约事件的路径；等运行时确认后再决定退役，不在同一步里既换机制又删旧防线。
+
+验证：新增 `test/local/lease-publication.test.mjs` 6 例（owner 存活三态、未知 handle 读 failed、四态与 cancel 理由/不丢 undo、
+壳层按租约结算而非信自己记的布尔、替换面不缓存死租约、fail-open 的 stage 分类）；`node --test` 6/6；`npm run test:local`
+105/105（原 99）；`bash test/local/run-all.sh` overall PASS；三个改动文件 `node --check` OK。同时修好
+`publication-ledger.test.mjs` 里两条因 `publish` 记账搬进 `admit` 而失效的断言（改为按跨行/按解析调用点断言，不改语义）。
+
+未验证：运行时没跑（活体插件要重启宿主，重启前问用户）。「宿主把登记扔掉」这个真实场景仍无法主动制造；重启后能观察的
+是 `kind:'timing'` 慢趟、publish/probe-miss 记账是否恢复正常，以及 `bash` 自愈路径仍通。
