@@ -17,6 +17,37 @@ guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `pt
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
 
+- Registry publication is now a four-state lease (`pending` / `settled` / `cancelled` / `failed`) owned by the
+  Cordis context that asked for it, instead of a one-shot boolean. `publicationRegistration` settles only when the
+  host actually accepted the registration, `publicationReady` rejects when the lease is cancelled or failed, and
+  every controller asks `publicationLeaseState` / `publicationOwnerLive` before trusting what it remembers. A
+  cancelled or failed lease is disposed instead of cached; a registration still owed (`pending`) is never
+  registered a second time; a scoped action runs only while its owner can still apply effects. A replacement
+  whose counterpart settles with an unrecoverable Bash runtime stage (`EXECUTOR_UNAVAILABLE:
+  bash-runtime-missing` / `bash-ipc-mismatch` / `bash-lifecycle-lock-busy` / `bash-cache-unusable`, or the
+  `bash-runtime-incompatible` message) lifts the official tool again for that agent (#962). Local fork change in
+  `lib/publication/reentry.js`, `lib/publication/replacements.js` and `lib/session-shells.js`; the delivery
+  ledger wiring, the admission ledger and the PTC presentation/servability split are unchanged.
+- 本地改动：注册从「一次性布尔 + 单一 ready」改成四态租约（`pending`/`settled`/`cancelled`/`failed`），由发起注
+  册的 Cordis 上下文持有。`publicationRegistration` 只在宿主真正接纳后进入 settled；`publicationReady` 在取消或
+  失败时拒绝，而不是静默 resolve；三个控制面（PTC 面、bash 槽、替换面）都先问 `publicationLeaseState` /
+  `publicationOwnerLive` 再相信自己记的状态。取消或失败的租约当场 dispose、绝不缓存；仍在排队的注册不会被
+  重复注册；作用域动作只在 owner 还能落效果时执行。替换侧另加 #962 的 fail-open：被替换工具以不可恢复的
+  Bash 运行阶段失败（上列四个 stage 或 `bash-runtime-incompatible`）时，该 agent 立刻拿回官方工具，闸门按
+  agent 记、不按工具记。落点 `lib/publication/reentry.js`、`lib/publication/replacements.js`、
+  `lib/session-shells.js`；台账接线、准入台账、PTC 的呈现/可用性拆分均未改动。
+- Publication admission now subscribes from the caller's own context with `{ global: true }` instead of hanging
+  listeners off the root: a `dsh-tui` root-capability guard rejects `root.events.on` from a plugin activation, and
+  the activation that mounts the native tools is exactly that call, so a root subscription could fail the whole
+  agent mount. Each acquire owns its two listeners and `dispose()` releases only its own; the shared revision
+  counter still bumps for every scope.
+- Native range reads disclose reversible escapes: when a rendered line had to be escaped (`\t`, CR/LF, control
+  characters), the result carries `[Notice: N rendered line(s) use reversible escapes; ops_edit_file matches
+  oldText as raw bytes first, then as this displayed form decoded.]` before the coverage notice, so a byte
+  mismatch has a stated reason instead of looking like an edit failure.
+- A publication refusal distinguishes a revoked grant from one that was never available
+  (`PUBLICATION_GRANT_REVOKED` vs `PUBLICATION_GRANT_UNAVAILABLE`), and a pool publication can answer a
+  no-match call itself through `grant.deferred()` instead of leaving the caller with a retry-never denial.
 - The ordinary `no-match` admission refusal (a lease with no grants yet at mount time; the official tool stays
   in place) is now a `kind: "skip"` record with `action: "keep-official"` instead of `kind: "error"`: it is a verdict,
   and filing it as a failure buried the real ones.
@@ -26,6 +57,15 @@ upstream releases verbatim.
   finite non-negative duration is refused. The fork's view memo (`definitionsOf`, dropped on
   `internal/dispatch`) already caps the per-dispatch rebuild cost, so what is measured here is one pass, not how
   often the host's whole tool table is rebuilt.
+- 发布准入改为从调用者自己的上下文以 `{ global: true }` 订阅，不再把监听挂到 root：`dsh-tui` 的 root-capability
+  守卫会拒绝插件 activation 调用 `root.events.on`，而挂 native 工具那一行正是 activation，挂 root 会让整个 agent
+  挂载失败。每次 acquire 自己持有两个监听，`dispose()` 只释放自己那一对；共享的 revision 计数仍对每个作用域递增。
+- 原生文件读取现在披露可逆转义：若某行必须转义（`\t`、CR/LF、控制字符），结果会在覆盖提示之前带上
+  `[Notice: N rendered line(s) use reversible escapes; ops_edit_file matches oldText as raw bytes first, then as
+  this displayed form decoded.]`，字节对不上时有明确原因，而不是看起来像编辑失败。
+- 发布拒绝现在区分「授权被撤」与「从来没有可用授权」（`PUBLICATION_GRANT_REVOKED` 对
+  `PUBLICATION_GRANT_UNAVAILABLE`）；池类发布还能通过 `grant.deferred()` 自己回答 no-match 调用，
+  不再只丢给调用者一个 retry-never 的拒绝。
 - 准入拒绝里最常见的 `no-match`（授权表在挂载那一刻还空、官方工具照旧用）从 `kind: "error"` 降为 `kind: "skip"` 并带
   `action: "keep-official"`：它是正常结论不是故障，留在 error 里会把真故障埋掉。
 - 单趟发布耗时超过 50ms 就写一条 `kind: "timing"` 记录并带上 `durationMs`（`layer: "replace"` /
