@@ -65,3 +65,22 @@ Its text is empty while consumer ownership is revoked or `job_output` is absent.
 Owner/agent disposal removes it. `promptPolicy: false` installs no observer or
 section. This does not use batch tails, invent user messages, or promise a model
 will stop using sleeps. Reloading the consumer starts a new observation lifetime.
+
+## Standing guidance and the quote check (local fork)
+
+Beyond one-shot tails, this checkout keeps two things resident through `registerSystemSection`, so they are
+re-rendered on every request, never enter the history, and cannot be dropped by compaction:
+
+- `lib/ptc/standing-guidance.js` registers the step-sizing tiers (`<5 min` do it, `~5-20 min` one line then
+  do it, `>20 min` ask first) and the reminder semantics (bypass / plan / shape each speak once per agent
+  session, compliance does not re-arm them, a withdrawn notice was never delivered so its category stays
+  armed) at priority 3300 under id `dsh-ops:batching-guidance:standing`. The taught step-tail therefore no
+  longer carries either section.
+- `lib/ptc/quote-check.js` registers the quoting rule at priority 3310 under id `dsh-ops:quote-rule` and mounts a
+  `tools/post-execute` hook: when `todo_write` is accepted, every `「…」`, `『…』`, `“…”` or `"..."` span is
+  compared, after whitespace and curly/straight quote normalisation, against the whole session surface (user
+  messages, assistant text and tool results). A span that never occurred returns `{kind: 'block'}` with
+  `info.code: 'QUOTE_NOT_FOUND'` and `nothing was saved`; an unreadable surface, a non-`todo_write` tool, a
+  rejected execution or a thrown comparison lets the original decision through unchanged.
+
+Both sections dispose with the owner, and both are silent when the guidance switch is off.

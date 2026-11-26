@@ -24,7 +24,7 @@
 
 - Bash 与宿主 Shell 隐藏独立配置；Windows 可用 ops_bash 替代 pwsh，也可保留官方 Shell。
 - Native/PTC 消费者预设发布共享的有界工具面；Bash 由单行开关控制，关闭替换时原版工具保持可用。
-- 批量调用上下文提示（`batchingGuidance`，默认在标准、PTC、创造三个模式开启）：会话首轮注入一次英文教学（`prompts/batching-guidance.md`，进入历史、不改系统提示词），之后按根 `run_code` 程序形状（`bypass`/`plan`/`shape`，每类每个会话只提醒一次，合规不解锁；提醒只有在宿主真正接纳后才算投递，投递失败时该类保持上锁、由下一条违规程序重试）以 `additionalContexts` 纠偏、不阻断不改写程序。
+- 批量调用上下文提示（`batchingGuidance`，默认在标准、PTC、Cordis 三个模式开启）：会话首轮注入一次英文教学（`prompts/batching-guidance.md`，进入历史、不改系统提示词）。**本分支把「是否已教过」判据从进程内闩锁改成读会话 surface**——教学是 durable `user/message`，压缩把它折叠掉、或宿主重启清零进程状态，都不会让它重投；被 billion-context 折叠掉时补投一次。之后按根 `run_code` 程序形状（`bypass`/`plan`/`shape`，每类每个会话只提醒一次，合规不解锁；闩锁按 session 作键，一轮结束的 detach/re-attach 不再重置）以 `additionalContexts` 纠偏、不阻断不改写程序。所有闩锁决策写到 `<DSH_HOME>/dsh-ops/latch/latch.jsonl`（`DSH_OPS_LATCH_LOG` 可改址或设 0 关闭）。时间档与提醒语义不在教学里，走常驻 system prompt section（每请求重渲染、不进历史、压缩不掉）。
 - 启用 DSH 预留的 `tools_addition` 动态工具加载，并提供渐进式纰漏的工具，作为高级功能（如pdf、word读取、超多文件批量修改）的加载平台，大大减少常见特定场景的token消耗量，且不会导致系统提示词膨胀
 - 为 Native 模式提供返回紧凑、带行号和更好错误回馈的工具以遏制报错循环，减少调用轮次
 - 为 PTC 模式提供一些返回结构化 JSON 值的工具以降低 ai 在 ptc 模式下编写 TypeScript 代码的token总量和心智负担
@@ -39,9 +39,41 @@
 
 交流群：企鹅 1127808570
 
+## 做什么 · 解决什么 · 效果
+
+**做什么**：给 DSH 补一层有界、紧凑、可审计的文件与执行工具面。Native 模式发布 16 个文件/文档工具，
+返回带行号的紧凑文本；PTC 模式把同一份 Rust worker 以类型化 API 暴露给 `run_code`（含 `ops_batch`
+与按需加载器）；`ops_bash` 提供 Bash 执行器与后台作业。附带两套提示面：会话首轮的批量调用教学
+（进历史）与常驻 system prompt section（每请求重渲染、不进历史）。
+
+**解决什么**：
+
+| 痛点 | 处理方式 |
+| --- | --- |
+| 工具 schema 常驻吃上下文 | 动态工具目录 + `ops_load_sdk`：默认只常驻 `ops_inspect_local_file` 与 `ops_load_sdk`，其余按名加载 |
+| 一次调用一回合 | 批量教学要求一个 `run_code` 里并发多调用；`ops_batch` 一次做完多文件操作 |
+| 报错循环 | 结构化 Outcome（错误码 + 下一步），返回紧凑带行号，减少重读重试 |
+| 盲等 | 前台 30 秒转后台作业；独立 `sleep` 与 `run_code` 定时器 ≥ 5 秒当场拒绝并给替代做法 |
+| 提示被压缩吃掉或被重复注入 | 常驻 section 压缩不掉；教学按会话 surface 判重，被折叠时补投一次 |
+
+**效果（本机实测，可复算，不是估算）**：
+
+| 指标 | 数值 | 怎么量的 |
+| --- | --- | --- |
+| 工具面 schema 成本 | 常驻两个 3,307 字符 ≈ 830 token；全量 20 个 54,679 字符 ≈ 13.7k token | 插件自己的 `capabilitySchemaChars()`，实测与模型看到的是同一串文本，`test/local/loadsdk-cost.test.mjs` 有断言 |
+| 首轮教学体积 | 2,624 字符 ≈ 656 token | `loadFirstRequestGuidance().length` |
+| 重复教学 | 修前某会话同一课投 45 次（7,782 字符版，约 35 万字符）；修后每会话 1 次 | 日志里 45 条全文相同的 step-tail；修后跨四次重启实测 0 次重投 |
+| 形状提示 | 修前 `plan` 类一个会话响 7 次；修后 1 次 | 日志 seq 1404/1511/1799/1880/2129/2152/2735 → 修后仅 1 条 |
+| 前台等待 | 35 秒命令 30.0 秒返回并转后台（原跑满 35.4 秒） | 返回 `kind: promoted, timeoutMs: 30000`，命令未被杀 |
+| 独立 `sleep` | `sleep 40` 立即拒绝，不再空等 40 秒 | 拒绝文案给出 `job_output({jobId, wait: true})` |
+
+**没有证明的**：端到端的等任务 token 对比本分支没做。上游 `docs/ptc-cost.md` 同样声明 PTC 增强的净收益
+未经验证——PTC 里嵌套调用本就本地处理，批量省的是审计与恢复成本，不是必然的 token。上表数字是静态
+计量与日志计数，不是跑分。
+
 ## 安装、更新、卸载
 
-> **本地分支差异（Gumife/dsh-ops-local）**：Niubash 1.5.0 载荷保留随包（`runtime/win32-x64/niubash/`，108 MB），但**默认不启用**——Bash 执行器走配置里逐段显式钉住的系统 Git Bash（`minimal`/`standard`/`ptc`/`cordis` 各自的 `bashPath`），设置页也只提供 Git Bash 单选。留着载荷的两条理由：不依赖本机 Git 安装；Git for Windows 升级换掉 `msys-2.0.dll` 后仍有可用路径（`niu.exe` 经 `restrictedCompatibility()` 校验为 `compatible: true`，受限模式下 Git Bash 那条亦已实测可用，见 FORK-NOTES 第二十三、二十四节）。所有 npm、市场和 CLI 更新入口的二进制位置与清理边界见[升级与卸载](docs/升级与卸载.md#二进制位置与更新清理)。`@latest` 仍指已发布版本，不代表此 PR 已发布。
+> **本地分支（`Gumife/dsh-ops-local`）**：包名 `dsh-ops-local`、版本 `0.5.4-local.5`、以 `link:` 挂进 profile，属活体插件（改源码后重启宿主）。相对上游的行为差异、当前工具面开关、验证与回滚方式集中写在[本文「本地分支现状」一节](#本地分支现状gumifedsh-ops-local)——`@latest` 与本文其余段落仍指上游已发布版本。
 
 ### 官方插件市场
 
@@ -104,6 +136,73 @@ npx --yes dsh-ops@latest uninstall --profile desktop
 组件 bundle 只插入一个 `dsh-ops` 行：其中按预设配置常驻、动态加载、Bash、文件替换与宿主 PowerShell 隐藏，并可通过 `presets` 显式接入自定义消费者。内置与外部预设共用装配流程。旧 `mode-*`、`discovery`、`compat`、`panel`、`tui` 及更早的 `shell`、`file`、`ptc`、`hide-official` 行覆盖须迁入单行；兼容开关已移除，改用各项隐藏开关。见[配置参考](docs/配置参考.md)。
 
 原 `dsh-ops/background` 组件（FastCtx 后台任务）已移除。仍保留该行的 profile 照常加载：该行不发布任何工具，只记录一条警告，可直接删除。
+
+## 本地分支现状（Gumife/dsh-ops-local）
+
+这一份不是 npm 上的 `dsh-ops`，而是它在本机的分叉：包名 `dsh-ops-local`，版本 `0.5.4-local.5`，
+以 `link:E:/deepseek-workspace/dsh-ops-local` 挂进 `desktop` profile。它是活体插件——源码即运行代码，
+改完必须重启宿主。下面三节是「现在到底跑着什么」的实测记录，不是上游承诺。
+
+### 一、当前工具面与开关
+
+单一 `dsh-ops-local` 行，实测生效配置（`~/.dsh/profiles/desktop/cordis.patch.yml`）：
+
+| 项 | 当前值 |
+| --- | --- |
+| `global.bash` / `hidePwsh` | `true` / `false`（保留宿主 PowerShell） |
+| `global.hideOfficialTools` / `dynamicTools` | `true` / `true` |
+| 预设 `minimal`/`standard`/`ptc`/`cordis` | 全部 `enabled: true`，`residentTools: true` |
+| `unrestricted` 预设 | `profile: native` + `replaceOfficial: true` |
+| `discovery` / `resultCache` | `enabled: true` / `enabled: true`（`maxAgeMs: 3600000`） |
+| `panel` / `tui` / `download-guard` / `disk.retention` | 全部关闭 |
+| `bashPath` | 四个预设都钉在 `C:\Program Files\Git\bin\bash.exe` |
+
+发布面：16 个 Native 文件/文档工具（`inspect_local_file`、`grep`、`glob`、`replace`、`write_file`、
+`edit_file`、`diff`、`stat`、`copy`、`move`、`remove`、`read_files`、`read_table`、`read_docx`、
+`read_pdf`、`result`），加 `ops_bash`、`ops_batch`、`ops_load_sdk`、`ops_discover_tools`，共 20 个。
+
+Niubash 1.5.0 载荷保留随包（`runtime/win32-x64/niubash/`，108 MB），但**默认不启用**：Bash 执行器走上面
+钉住的系统 Git Bash，设置页只提供 Git Bash 单选。留着载荷的两条理由：不依赖本机 Git 安装；Git for Windows
+升级换掉 `msys-2.0.dll` 后仍有可用路径（受限模式下两条都已实测可用，见 FORK-NOTES 第二十三、二十四节）。
+
+### 二、相对上游的行为差异
+
+早前已提交的部分（上游 issue 在本地 JS 层闭合：#973 #909 #1045 #871、#954、#976，以及 #794 的按步准入
+台账、`lib/local/` 与客户端接缝分层、契约审计与失败回执），逐项记录在 `FORK-NOTES.md` 第三十二至三十五节。
+本轮（2026-11-24）新增十三项，全部有对应测试：
+
+| # | 行为 | 落点 | 测试 |
+| --- | --- | --- | --- |
+| 1 | 首轮教学每会话只投一次，判据是会话 surface 里是否已有教学文本，不是进程内闩锁 | `lib/ptc/lesson-latch.js`、`lib/publication/ptc.js` | `taught-latch-scope.test.mjs` |
+| 2 | 教学所在区间被 billion-context 折叠掉后补投一次；读 `$BILI_SESSIONS_DIR/index.db` 的 `blocks` 表，只读、60 秒缓存、任何异常按「未折叠」 | `lib/ptc/compression-fold.js` | 同上 |
+| 3 | 闩锁决策写 JSONL：`teach`/`latch`/`reteach`/`fold`/`skip`，含 seq、区间、查询耗时 | `lib/ptc/latch-log.js` → `<DSH_HOME>/dsh-ops/latch/latch.jsonl` | 同上 |
+| 4 | 时间档（<5 / 5–20 / >20 分钟）与提醒语义改走常驻 system prompt section，教学里已删这两块 | `lib/ptc/standing-guidance.js`、`prompts/batching-guidance.md` | `sleep-guard.test.mjs` |
+| 5 | 独立 `sleep` ≥ 5 秒直接拒绝，文案给 `job_output({jobId,wait:true})`、`run_in_background` 替代 | `lib/shells/job-wait-guidance.js` | `sleep-guard.test.mjs` |
+| 6 | `run_code` 里 ≥ 5 秒的 `setTimeout`/`setInterval`/`Atomics.wait` 同样拒绝；注释与字符串先遮罩，读不出长度的一律放行 | `lib/shells/program-pause-guard.js` | `program-pause.test.mjs` |
+| 7 | `ops_bash` 前台默认等待 30 秒（原 120 秒），到点转后台作业、命令不被杀 | `lib/shells/constants.js`、`lib/shells/host-tool.js` | 手动：`sleep 45` → 30 秒返回 `promoted` |
+| 8 | 形状提示闩锁按 session 作键，detach/re-attach 不再重置（此前同类提示一个会话能响 7 次）；首次判定前先从会话 surface 回读已投过的类别，进程重启后不重响；只走终局工具（`present`/`todo_write`/`ask_user_question`）的程序不再算 shape 违规 | `lib/ptc/batching-guidance.js`、`lib/publication/ptc.js` | `batching-guidance.test.mjs` |
+| 9 | 工具表现算按 epoch 缓存：同 epoch 同 scope 只重建一次视图，`internal/dispatch` 一到就作废（上游 #1050 的逐次整表重建） | `lib/publication/registrar.js` | `publication-view-memo.test.mjs` |
+| 10 | 教学与形状提示只在「本步确实发布 `run_code`」时投递，探针失败即不投；已闩锁会话每 turn 至多探一次折叠（上游 #1045/#1046） | `lib/publication/ptc.js` | `taught-latch-scope.test.mjs` |
+| 11 | `engines.dsh` 与 DSH peer 放宽到 `>=0.2.2-rc.1 <0.3.0-0`（原 `<0.2.3-0` 在宿主 0.2.3-alpha 上被整条排除，上游 #1056） | `package.json` | `engines-range.test.mjs` |
+| 12 | 引文核对：常驻 section 要求引用只写原话，`todo_write` 的引号内容在会话 surface 里查不到就 block（查不到即放行，不误杀） | `lib/ptc/quote-check.js` | `quote-check.test.mjs` |
+| 13 | `presets/ops-ptc.patch.yml` 由宿主现场派生，`ops-ptc.compatibility.json` 记源 sha256 与上游版本；`npm run preset:check` 报漂移（宿主不存在时跳过）。**注意：本分支已退役该预设**（`RETIRED_MODES`/`RETIRED_COMPONENTS` 均含 ops-ptc，`REGISTER_RETIRED_PRESETS = false`，`cordis.patch.yml` 无该节），文件默认不加载，派生与检查只在 opt-in 时才相关 | `lib/presets/preset-sync.js`、`scripts/sync-preset-ops-ptc.mjs`、`scripts/check-preset-drift.mjs` | `preset-drift.test.mjs`、`local-profile.test.mjs` |
+
+### 三、验证与回滚
+
+```console
+npm run test:local                       # 同上，脚本自己找文件（无 shell glob，Windows 更稳）
+node --test test/local/*.test.mjs        # 25 个测试文件，当前全绿
+bash test/local/run-all.sh               # 仓库自带的整合跑法，末行 "=== overall PASS"
+npm run preset:check                     # 预设相对宿主是否漂移（同步时 exit 0）
+node --check lib/ptc/lesson-latch.js     # 改动过的文件逐个过一遍
+```
+
+闩锁日志的读法：`folded: true` 后紧跟 `kind: reteach` = 教学被折叠、补投一次（第二次记 `skip`）；只有
+`fold` 没有 `reteach` = 折叠区间不含教学；完全没有 `fold` = provider 没被调用（先查 `DSH_OPS_LATCH_LOG`
+是否被设成 `0`）。
+
+改动前的备份按 `.bak-<日期>-<用途>` 同目录留存（`batching-guidance.js.bak-20261123-first-request`、
+`ptc.js.bak-20261124-taught-session-scope`、`README.md.bak-20261124-local-ops-state` 等），回滚即把备份拷回原名。
 
 ## 可选 OPS 只读侧栏
 

@@ -77,7 +77,7 @@ Long scripts, heredocs and multi-layer quotes and backslashes make the model esc
 
 ### Background Bash requires host jobs
 
-`run_in_background` is available only while the host jobs service is mounted. It returns a host job ID; use `job_output` / `job_kill`. Without that service, remove the background argument and run a bounded foreground command. The default timeout is 120 seconds, capped at 600 seconds. With jobs, foreground expiry promotes the same job; otherwise it stops the command.
+`run_in_background` is available only while the host jobs service is mounted. It returns a host job ID; use `job_output` / `job_kill`. Without that service, remove the background argument and run a bounded foreground command. The default foreground wait is 30 seconds, capped at 600 seconds. With jobs, foreground expiry promotes the same job; otherwise it stops the command.
 
 ### An argument is rejected as unknown
 
@@ -362,6 +362,63 @@ effect without a restart.
 
 ---
 
+## Guidance notices, the quote check and refusals
+
+### A `batching-guidance` notice repeats, or never appears
+
+Every latch decision is appended to `<DSH_HOME>/dsh-ops/latch/latch.jsonl` (`DSH_OPS_LATCH_LOG` takes an
+absolute path, `0` disables it). Reading it:
+
+- `folded: true` followed by `kind: reteach` — billion-context folded the lesson's range and it was re-taught
+  once; a second attempt in the same range logs `skip`.
+- `fold` without `reteach` — the folded ranges do not contain the lesson, so nothing is re-taught.
+- No `fold` for a session at all — the step-tail provider never ran: check `batchingGuidance` on the mode
+  section, and whether `DSH_OPS_LATCH_LOG` is `0`.
+
+A few records per session is normal (`teach`/`latch` once, plus a probe per turn); a record per step means the
+agent was re-attached with fresh state, which the session-keyed latches are meant to prevent.
+
+A restarted process does not repeat them either: before its first verdict the shape latch reads the session
+surface back (`deliveredCategoriesInSurface`), so categories the history already carries stay silent. A
+program whose only dispatches are `present`, `todo_write` or `ask_user_question` is exempt from the shape
+notice, because those tools end the turn and one round trip is the correct shape there.
+
+### `tools.ops_bash is not a function`
+
+The program surface lost the name even though the tool had been published earlier. Ask the slot that owns it
+for another pass from inside the same program: `await tools.ops_load_sdk({ tools: ["ops_bash"] })`. The shell
+tool is published under that name, and the loader maps the colloquial `bash` onto it, so either spelling works.
+It runs that slot's own reconcile and answers with what the view resolves afterwards; a `POLICY_DENIED` means the slot is
+absent in this profile (check `publishBashTool`) or the session's sandbox admission denied the republish.
+
+The same check also runs on its own: every reconcile now asks the Agent's tool view whether its recorded
+registration still resolves, so a dropped name comes back on the next pass without a restart. A profile with
+no shell slot has no bash to restore, and the loader does not offer the name there.
+
+Each of those verdicts is also written down, because the session log records dispatches and never a
+withdrawal: every site that registers, restricts, withdraws or degrades writes one line to
+`~/.dsh/dsh-ops/publication/publication.jsonl` (`DSH_OPS_PUBLICATION_LOG` redirects it, `0` disables it; the older
+`DSH_OPS_SHELL_LOG` still works), tagged with `layer` and `site`. `kind: "probe-miss"` is the pass that found its
+own bookkeeping stale; `kind: "publish"` with `action: "restore"` is the pass that answered it; `kind: "error"`
+carries the enumerated `reason` for a refusal or a swallow that used to leave no trace
+(`grant-absent` / `cleanup-failed` / `declined` / `save-failed` / and the rest). The sink keeps one line per
+record and rotates at 2 MB.
+
+### `todo_write` is blocked by the quote rule
+
+The resident quote rule compares every `「…」` / `『…』` / curly-quoted / straight-quoted span in a todo item
+against the words this session actually contains. A span that never occurred blocks the call with
+`QUOTE_NOT_FOUND` and `nothing was saved`. Quote only text that exists in the session, or drop the quotation
+marks and describe the request; an invented requirement is worse than a plain paraphrase. Unreadable history
+and every other tool pass through untouched.
+
+### A `sleep` or a program timer is refused
+
+An independent `sleep` / `Start-Sleep` / `timeout /t` of 5 s or more, and a `setTimeout` / `setInterval` /
+`Atomics.wait` of 5 s or more inside `run_code`, are denied before execution. Start the work with
+`run_in_background`, or wait for an existing job with `job_output({ jobId, wait: true, timeoutMs })`. The
+`ops_bash` foreground wait is 30 s by default: expiry promotes the same command to a background job instead of
+killing it, so a 45 s command still finishes.
 ## See also
 
 - [Upgrade and uninstall safely](upgrading.md) — Windows file locks, registry policy checks and 0.3.x migration

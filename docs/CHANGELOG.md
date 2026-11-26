@@ -10,11 +10,155 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Local fork (dsh-ops-local)
 
 This checkout tracks upstream `dsh-ops` and deliberately omits the `ops-ptc` preset: the runtime
-registration in `lib/index.js`, the `presets/` fragment, the `mode-ops-ptc` component, the
-`global.forceDefaultOpsPtc` switch and its settings/UI surface are all removed, so the default preset is
-never overridden. The batch-call guidance (`batchingGuidance`) is kept and defaults to on for the
-`standard`, `ptc` and `cordis` sections (off for `minimal`), delivered from
-`prompts/batching-guidance.md`. Entries below this heading describe upstream releases verbatim.
+registration in `lib/index.js`, the `mode-ops-ptc` component, the `global.forceDefaultOpsPtc` switch and
+its settings/UI surface are all removed, so the default preset is never overridden. The derived
+`presets/ops-ptc.patch.yml` and its drift check stay in the tree for the opt-in case only. The batch-call
+guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `ptc` and `cordis` sections
+(off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
+upstream releases verbatim.
+
+- The ordinary `no-match` admission refusal (a lease with no grants yet at mount time; the official tool stays
+  in place) is now a `kind: "skip"` record with `action: "keep-official"` instead of `kind: "error"`: it is a verdict,
+  and filing it as a failure buried the real ones.
+- A publication pass that took longer than 50 ms now writes one `kind: "timing"` line with its `durationMs`
+  (`layer: "replace"` / `site: "registrar:refresh"`, `layer: "shell"` / `site: "shell:reconcile"`), so a later
+  slowdown has a number behind it instead of a guess. Faster passes write nothing, and a `timing` line without a
+  finite non-negative duration is refused. The fork's view memo (`definitionsOf`, dropped on
+  `internal/dispatch`) already caps the per-dispatch rebuild cost, so what is measured here is one pass, not how
+  often the host's whole tool table is rebuilt.
+- 准入拒绝里最常见的 `no-match`（授权表在挂载那一刻还空、官方工具照旧用）从 `kind: "error"` 降为 `kind: "skip"` 并带
+  `action: "keep-official"`：它是正常结论不是故障，留在 error 里会把真故障埋掉。
+- 单趟发布耗时超过 50ms 就写一条 `kind: "timing"` 记录并带上 `durationMs`（`layer: "replace"` /
+  `site: "registrar:refresh"`、`layer: "shell"` / `site: "shell:reconcile"`），以后变慢时有数字可查。更快的趟不写；
+  `timing` 缺有限非负时长会被拒写。本 fork 的视图记忆化（`definitionsOf`，随 `internal/dispatch` 清空）已经限住了
+  每次派发的重算开销，所以这里测的是单趟本身，而不是宿主整张工具表被重算了几次。
+- The teaching examples in `prompts/batching-guidance.md` no longer return an optional chain result directly
+  (`?? []`, `?? 0`, `?? false`): an `undefined` field makes the host reject the whole program with
+  `invalid-output`, so a normal "load failed" answer used to become a fatal one. The `ops_bash` description now
+  also states the Windows facts the host cannot see (local MSYS Bash; pty-less sandboxed children fail with
+  EPERM on named pipes).
+- 教案 `prompts/batching-guidance.md` 的示例不再直接把可选链结果塞进返回值（补 `?? []`、`?? 0`、`?? false`）：
+  字段是 `undefined` 会让宿主以 `invalid-output` 拒掉整个程序，于是「加载失败」这种正常回答被升级成致命错误。
+  `ops_bash` 描述补上宿主看不到的 Windows 事实（本地 MSYS Bash；无 pty 的沙箱子进程开命名管道会 EPERM）。
+
+- A lost registration is no longer silent: every publication verdict (`skip` / `probe-miss` / `publish` /
+  `withdraw`) and every refusal or failure (`error`, with an enumerated reason) goes to one shared sink,
+  `~/.dsh/dsh-ops/publication/publication.jsonl` — one line per record, tagged with `layer` and `site`, 2 MB
+  rotation. `DSH_OPS_PUBLICATION_LOG` turns it off (`0`) or redirects it; the older `DSH_OPS_SHELL_LOG` is still
+  honoured. The session log records dispatches and never a withdrawal, so this sink is the only place a dropped
+  registration or a refused admission can be read back (`lib/publication/publication-ledger.js`).
+- The same sink is written from every site that registers, restricts, withdraws or degrades: the shell slot, the
+  PTC surface (`lib/publication/ptc.js`), the replacement registrar (including its three silent admission
+  refusals, deduplicated per reason and session), re-entry queue cancellations, native provider publication
+  (`lib/publication/native.js`, `lib/projections/native/runtime.js`), tool denial (`lib/official-tool-hiding.js`,
+  `lib/legacy/host.js`), discovery worker attach/cancel, host job admission fallback, deferred result cleanup,
+  panel and TUI registration (`layer: ui`), config save/migration, and step-tail provider mounting. A record
+  missing `layer`, or carrying a free-text `reason`, is refused, so the file stays comparable across sites.
+- 本地改动：丢了登记不再无声无息——发布相关的每一趟判断（`skip` / `probe-miss` / `publish` / `withdraw`），以及每一处
+  拒绝或失败（`error`，带枚举原因），都写进同一个落点 `~/.dsh/dsh-ops/publication/publication.jsonl`：一条一行，
+  带 `layer` 与 `site` 标明来自哪一层哪个点，2MB 轮转一次。`DSH_OPS_PUBLICATION_LOG` 可关（`0`）可改路径，
+  旧名 `DSH_OPS_SHELL_LOG` 继续认。会话日志只记派发与结果、从不记「登记被撤」，所以这是唯一能事后读出
+  「那一趟为什么没补发」「准入为什么拒了」的地方（`lib/publication/publication-ledger.js`）。
+- 本地改动：同一个落点覆盖了所有会登记、限制、撤回或降级的点——壳层槽、PTC 面（`lib/publication/ptc.js`）、
+  换源注册器（含它那三条原本静默的准入拒绝，按 reason+会话每进程只写一次）、重入队列取消、原生 provider 发布
+  （`lib/publication/native.js`、`lib/projections/native/runtime.js`）、工具隐藏（`lib/official-tool-hiding.js`、
+  `lib/legacy/host.js`）、发现 worker 挂载与取消、宿主 job 准入降级、延迟结果清理、面板与 TUI 注册（`layer: ui`）、
+  配置保存与迁移、step-tail provider 挂载。缺 `layer` 或写出自由文本 `reason` 的记录一律拒写，保证各点可比。
+- A bash registration the host dropped is republished instead of staying gone: `reconcile` now asks the
+  Agent's own tool view whether the name it thinks it published still resolves, and republishes when it does
+  not (`lib/shells/registration-probe.js`; a probe that cannot answer counts as visible, so a limitation
+  cannot turn into a pass that republishes every time). `tools.ops_load_sdk({ tools: ["bash"] })` is also
+  accepted where a shell slot owns bash: it triggers that slot's own reconcile and answers with whether bash
+  resolves afterwards, never with intent. The shell tool is published as `ops_bash`; the loader maps the
+  colloquial `bash` onto it, so both spellings reach the same recovery. That is the path for a session that
+  lost `ops_bash` mid-turn without a restart.
+- 本地改动：宿主扔掉 `ops_bash` 的登记后不再永久缺失——`reconcile` 现在向 Agent 自己的工具视图核对「我登记的那个
+  名字还在不在」，不在就重新发布（`lib/shells/registration-probe.js`；探测拿不到答案一律按「在」，免得局限变成
+  每轮重发）。有 shell 槽的 profile 里 `tools.ops_load_sdk({ tools: ["bash"] })` 也可请求：它触发那个槽自己的
+  reconcile，并按实际是否可见回答，不假装加载成功。shell 工具的发布名是 `ops_bash`，加载器把口语的 `bash` 映射到它，
+  两种写法走同一条恢复路。会话中途丢了 `ops_bash` 又不想重启时，这就是恢复路径。
+- Shape notices survive a restart: the latch hydrates from the session surface before its first
+  verdict (`deliveredCategoriesInSurface`), so restarting the host no longer re-arms `plan`/`bypass`/
+  `shape`. A program whose only dispatches are terminal tools (`present`, `todo_write`,
+  `ask_user_question`) is exempt from the shape notice, because the turn ends there and one round trip
+  is the correct shape. 形状提示跨重启不重响：闩锁首次判定前从会话 surface 回读已投类别；只走 `present` /
+  `todo_write` / `ask_user_question` 的程序不再被算作 shape 违规（`lib/ptc/batching-guidance.js`）。
+- `ops_bash` now waits 30 s in the foreground (was 120 s): `DEFAULT_BASH_TIMEOUT_MS` lives in
+  `lib/shells/constants.js` and both hard-coded `120_000` sites in `lib/shells/host-tool.js` read it. Expiry
+  promotes the same command to a host job instead of killing it, so a 45 s command still finishes. The tool
+  description is built at mount time, so the new number only appears after a host restart.
+- 本地改动：`ops_bash` 前台默认等待 30 秒（原 120 秒）。`DEFAULT_BASH_TIMEOUT_MS` 收在
+  `lib/shells/constants.js`，`lib/shells/host-tool.js` 里两处硬编码 `120_000` 改为读它。到点把同一命令交给宿主
+  作业而不是杀掉，所以 45 秒的命令照样跑完。工具描述在挂载时构造，新数字要重启宿主才在描述里出现。
+
+- Foreground pauses are refused before execution: an independent `sleep`/`Start-Sleep`/`timeout /t` of 5 s or
+  more (`lib/shells/job-wait-guidance.js`), and a `setTimeout`/`setInterval`/`Atomics.wait` of 5 s or more inside
+  a program (`lib/shells/program-pause-guard.js`, with comments and string literals masked first and unreadable
+  lengths allowed). Both denials name `run_in_background` and `job_output({ wait: true })`. Upstream's 20 s
+  post-completion hint is unreachable for a bare sleep now; it still covers commands whose shape cannot be read.
+- 本地改动：前台暂停在执行前就被拒——独立的 `sleep`/`Start-Sleep`/`timeout /t` 达 5 秒
+  （`lib/shells/job-wait-guidance.js`），程序里的 `setTimeout`/`setInterval`/`Atomics.wait` 达 5 秒
+  （`lib/shells/program-pause-guard.js`，先遮罩注释与字符串，读不出长度的一律放行）。拒绝文案给出
+  `run_in_background` 与 `job_output({ wait: true })`。上游那条 20 秒事后提示对裸 sleep 已不可达，只留给
+  形状读不出的命令。
+
+- The one-time lesson latch is judged by the session surface, not by process memory: `lib/ptc/lesson-latch.js`
+  looks for the lesson head among `dsh-ops:step-tail` events, so a restart no longer re-teaches and a range
+  folded by billion-context re-teaches once (`lib/ptc/compression-fold.js` reads `blocks` from
+  `$BILI_SESSIONS_DIR/index.db`, read-only, 60 s cache, any error means "not folded"). Every decision is
+  appended to `<DSH_HOME>/dsh-ops/latch/latch.jsonl` via `lib/ptc/latch-log.js` (`DSH_OPS_LATCH_LOG`).
+  Rationale: one session had taught the same 2.7k-character lesson 45 times, about 30k tokens.
+- 本地改动：一次性教学的判据改成会话 surface，不再靠进程内闩锁——`lib/ptc/lesson-latch.js` 在
+  `dsh-ops:step-tail` 事件里找教学首行，重启不重投，被 billion-context 折叠掉的区间补投一次
+  （`lib/ptc/compression-fold.js` 只读 `$BILI_SESSIONS_DIR/index.db` 的 `blocks`，60 秒缓存，异常按未折叠）。
+  每条决策写 `<DSH_HOME>/dsh-ops/latch/latch.jsonl`（`lib/ptc/latch-log.js`，`DSH_OPS_LATCH_LOG` 可改址）。
+  理由：曾有一个会话把同一份 2700 字教学投了 45 次，约 3 万 token。
+
+- Shape notices are now keyed by the session, so the per-turn `detach()`/`attach()` cycle no longer resets the
+  latch: `lib/ptc/batching-guidance.js` keeps `keyOf(agent) = agent.session` in its `WeakMap`, and
+  `lib/publication/ptc.js` no longer calls `shapeLatch.forget(agent)`. Observed before the fix: the `plan`
+  notice spoke 7 times in one session; after it, once, and a byte-identical re-run stayed silent.
+- 本地改动：形状提示改为按 session 作键，一轮结束的 `detach()`/`attach()` 不再重置闩锁：
+  `lib/ptc/batching-guidance.js` 用 `keyOf(agent) = agent.session` 做 `WeakMap` 键，
+  `lib/publication/ptc.js` 不再调 `shapeLatch.forget(agent)`。修前同一会话 `plan` 响了 7 次，修后 1 次，
+  逐字节相同的程序复跑静默。
+
+- The step tiers (`<5 min` / `~5-20 min` / `>20 min`) and the reminder semantics moved out of the taught
+  message into a resident section (`lib/ptc/standing-guidance.js`, priority 3300) rendered from the system
+  prompt on every request: they never enter history, so compaction cannot drop them. `prompts/batching-guidance.md`
+  keeps only the procedure and the trajectories.
+- 本地改动：步长分档（`<5 分钟` / `~5-20 分钟` / `>20 分钟`）与提醒语义从教学内容挪进常驻 section
+  （`lib/ptc/standing-guidance.js`，优先级 3300），每请求从系统提示词重渲染：不进历史，压缩丢不掉。
+  `prompts/batching-guidance.md` 只留做法与轨迹。
+
+- A quote rule is resident (priority 3310) and `todo_write` is checked after acceptance: every quoted span must
+  occur in the session surface (whitespace and curly/straight quotes normalised). A fabricated span returns
+  `{ kind: 'block' }` with `QUOTE_NOT_FOUND` and `nothing was saved`; an unreadable surface passes through, so a
+  broken lookup never blocks work. `lib/ptc/quote-check.js`, mounted from `lib/publication/ptc.js`.
+- 本地改动：常驻引文规则（优先级 3310）+ 验收后检查 `todo_write`：引号里的片段必须在会话 surface 里出现过
+  （去掉空白、统一弯直引号后比对）。编出来的片段返回 `{ kind: 'block' }`，`QUOTE_NOT_FOUND`，结果写明
+  `nothing was saved`；surface 读不到时原样放行，查不了不会拦活。`lib/ptc/quote-check.js`，在
+  `lib/publication/ptc.js` 挂载。
+
+- `presets/ops-ptc.patch.yml` is derived from the installed host preset instead of anchored text edits
+  (`lib/presets/preset-sync.js`), with `presets/ops-ptc.compatibility.json` recording the source sha256 and host
+  version: `npm run preset:sync` re-derives, `npm run preset:check` exits 0 on match or a missing host, 1 on
+  drift, 2 when nothing was recorded. The preset itself stays retired (`RETIRED_MODES`, `REGISTER_RETIRED_PRESETS`).
+  `engines.dsh` and the DSH peer range widened to `>=0.2.2-rc.1 <0.3.0-0` (upstream #1056: the old `<0.2.3-0`
+  excluded every 0.2.3 prerelease).
+- 本地改动：`presets/ops-ptc.patch.yml` 改为从已安装宿主预设派生（`lib/presets/preset-sync.js`），
+  `presets/ops-ptc.compatibility.json` 记源 sha256 与宿主版本：`npm run preset:sync` 重新派生，
+  `npm run preset:check` 一致或无宿主 exit 0、漂移 exit 1、未记录 exit 2。预设本身仍退役
+  （`RETIRED_MODES`、`REGISTER_RETIRED_PRESETS`）。`engines.dsh` 与 DSH peer 放宽到
+  `>=0.2.2-rc.1 <0.3.0-0`（上游 #1056：旧范围 `<0.2.3-0` 把每个 0.2.3 预发布都排除）。
+
+- Tool views are memoised per epoch (`lib/publication/registrar.js`: `definitionsOf`, invalidated on
+  `internal/dispatch`) instead of rebuilding the whole table on every `tools/change` (upstream #1050 measured
+  9.7 s per `view()` on 0.5.5), and teaching is gated on the step really publishing `run_code`
+  (`lib/publication/ptc.js`, upstream #1045/#1046), with at most one fold probe per turn.
+- 本地改动：工具视图按 epoch 缓存（`lib/publication/registrar.js` 的 `definitionsOf`，靠 `internal/dispatch`
+  作废），不再每次 `tools/change` 重建整表（上游 #1050 在 0.5.5 实测单次 `view()` 9.7 秒）；教学只在
+  「本步确实发布 `run_code`」时投递（`lib/publication/ptc.js`，上游 #1045/#1046），每 turn 至多探一次折叠。
 
 - `batchingGuidance` shape notices are now latched per agent session instead of per turn: each of
   `bypass`, `plan` and `shape` delivers at most one notice, a compliant program no longer re-arms its

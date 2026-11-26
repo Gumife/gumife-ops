@@ -25,7 +25,7 @@ this row before removing obsolete overrides; OPS does not rewrite profiles autom
 Standard and Cordis publish resident Native tools; Minimal has no file baseline; PTC publishes
 typed APIs with a separate SDK loader and adds the batch-call guidance from the editable
 `prompts/batching-guidance.md` once at session start, then shape notices for root `run_code` programs
-(`bypass`/`plan`/`shape`, each latched per turn) appended as `additionalContexts` (on by default in the
+(`bypass`/`plan`/`shape`, each latched per agent session) appended as `additionalContexts` (on by default in the
 packaged `ptc`, `standard` and `cordis` sections; see [configuration](configuration-reference.md)).
 Residency, dynamic loading, Bash, file replacement and
 Windows host-shell hiding are independently controlled. Global gates preserve saved per-preset
@@ -274,7 +274,7 @@ Use `ops_bash`'s `command` for short commands and pipelines. For scripts longer 
 
 `script_path` accepts only the script path, so the script body is not repeated in the `ops_bash` arguments. `command` and `script_path` are mutually exclusive and exactly one is required. This interface cannot repair JSON that the model or host failed to parse; an unparseable tool call still requires a host/model retry.
 
-`ops_bash` requires a non-empty `description` and keeps the host Bash fields and result kinds: `foreground`, `background`, or `promoted`. Its default timeout is 120 seconds and the cap is 600 seconds. When the host jobs service is available, `run_in_background: true` returns a job ID immediately; a foreground timeout promotes the same running job. Use the host `job_output` and `job_kill` tools to collect or stop it. Without host jobs, the background parameter is absent and a foreground timeout stops the command. Unknown arguments are rejected before execution.
+`ops_bash` requires a non-empty `description` and keeps the host Bash fields and result kinds: `foreground`, `background`, or `promoted`. It waits 30 seconds in the foreground by default (the command keeps running as a background job) and the cap is 600 seconds. An independent pause of 5 s or more is refused before execution - `sleep`, `Start-Sleep`, `timeout /t` and, inside a program, `setTimeout`/`setInterval`/`Atomics.wait`; start the work with `run_in_background`, or wait on an existing job with `job_output({ wait: true })`. When the host jobs service is available, `run_in_background: true` returns a job ID immediately; a foreground timeout promotes the same running job. Use the host `job_output` and `job_kill` tools to collect or stop it. Without host jobs, the background parameter is absent and a foreground timeout stops the command. Unknown arguments are rejected before execution.
 
 The host job list and waiting view use `description` as the task label. Both `background` and `promoted` results include that same `label` beside `jobId`, and the rendered result quotes it. When migrating from the old `ops_run_background` / `ops_job_output` / `ops_job_kill` tools, start work with `ops_bash`'s `run_in_background` (or let a foreground call promote), then use the host `job_output` / `job_kill` with the returned ID. Keep `description` concise so the job is recognizable while waiting.
 
