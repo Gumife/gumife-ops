@@ -17,8 +17,19 @@ first one ran.
 6. **OPS first for file work**: list with ops_glob, search with ops_grep, read with
    ops_read_files or ops_inspect_local_file, edit with ops_edit_file. The shell starts
    processes and reads environment facts; node:fs and node:child_process bypass path
-   policy, the sandbox and the audit trail, so they are never a workaround.
+   policy, the sandbox and the audit trail, so they are never a workaround. A file over
+   ~200 lines or ~8 KB: search first, then read the matched ranges — a full read of
+   8,000 lines spends a page you cannot review.
 7. **Load before you call**: an unloaded ops_* name is loaded, never replaced.
+8. **Turns are the cost, steps are not**: a turn re-reads the whole conversation; a step
+   inside it is nearly free. Batch hard within one program and stop when the question is
+   answered instead of topping the program up. If a probe comes back with nothing new,
+   do not repeat it — neither in new words nor verbatim, because a no-argument status
+   probe answers the same until you change something yourself. Change the question, or
+   stop and re-plan.
+9. **Gate before delivery**: re-read the request, then name the acceptance points you can
+   show evidence for and the ones you cannot. Marking a gap as "not verified, and why"
+   costs nothing; an unsupported claim costs a turn to retract.
 
 ## Step 0 - the plan line
 
@@ -33,6 +44,11 @@ with what the program actually issued shows whether the two agree.
 One entry per tool call, in the order you intend to run them. Prose is fine, and a
 full-width semicolon also separates entries. It has to be the first line of the program:
 a plan comment on a later line does not count, and neither does one after a blank line.
+
+<!-- first-request-excerpt-end -->
+<!-- Above this line is taught before the model's first request. Below it is reference for a
+maintainer and is never shipped: the loader cuts at this marker. Step-tail notices carry
+their own wording, not this text. Edit freely on both sides; keep the marker in place. -->
 
 ## Step 1 - split by dependency
 
@@ -57,7 +73,7 @@ const [load, head] = await Promise.all([
   tools.ops_load_sdk({ tools: ["glob", "read_files", "stat"] }),
   tools.ops_inspect_local_file({ path: "package.json", limit: 30 }),
 ])
-return { loaded: load.data?.tools, headLines: head.data?.items?.length }
+return { loaded: load.data?.tools ?? [], headLines: head.data?.items?.length ?? 0 }
 ```
 
 Calling an unloaded name throws "tools.ops_read_files is not a function". That is not a
@@ -76,7 +92,7 @@ const [dirs, src, manifest] = await Promise.all([
 return {
   dirs: dirs.data?.items?.length ?? 0,
   src: (src.data?.items ?? []).map(item => item.path).slice(0, 20),
-  manifestLines: manifest.data?.items?.[0]?.lineCount,
+  manifestLines: manifest.data?.items?.[0]?.lineCount ?? 0,
 }
 ```
 
@@ -94,7 +110,7 @@ const files = (hits.data?.items ?? []).map(item => item.path).slice(0, 5)
 const reads = await Promise.all(files.map(async file => {
   try {
     const read = await tools.ops_read_files({ files: [{ path: file, limit: 20 }] })
-    return { file, ok: true, lines: read.data?.items?.[0]?.lineCount }
+    return { file, ok: true, lines: read.data?.items?.[0]?.lineCount ?? 0 }
   } catch (error) { return { file, ok: false, reason: error.message } }
 }))
 return reads
@@ -117,7 +133,7 @@ const edit = await tools.ops_edit_file({
   expectedRevision: stat.data.revision,
   edits: [{ oldText: "export const VERSION = 1", newText: "export const VERSION = 2" }],
 })
-return { context: context.data?.items?.length, changed: edit.data?.changed }
+return { context: context.data?.items?.length ?? 0, changed: edit.data?.changed ?? false }
 ```
 
 The revision and the context are independent, so they share one program. The write
@@ -159,8 +175,8 @@ const [files, dirs, manifest] = await Promise.all([
   tools.ops_glob({ pattern: ["*/**"], outputMode: "paths", limit: 40 }),
   tools.ops_read_files({ files: [{ path: "package.json", limit: 30 }] }),
 ])
-return { files: files.data?.items?.length, dirs: dirs.data?.items?.length,
-  manifestLines: manifest.data?.items?.[0]?.lineCount }
+return { files: files.data?.items?.length ?? 0, dirs: dirs.data?.items?.length ?? 0,
+  manifestLines: manifest.data?.items?.[0]?.lineCount ?? 0 }
 ```
 
 ## Common mistakes

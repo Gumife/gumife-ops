@@ -5,6 +5,10 @@ export interface WorkerExchange {
     interrupted: boolean;
     readers: boolean;
     lossy: boolean;
+    /** The stderr collector clipped this stream; the answer itself may still be intact. */
+    stderrLossy?: boolean;
+    /** The overflowed stderr was spilled whole to this file; present only when the whole stream reached disk. */
+    stderrSpillPath?: string;
     stderr: string;
     value?: Record<string, unknown>;
     invalid?: 'json' | 'shape';
