@@ -30,8 +30,8 @@ export interface PendingItem extends PendingRecord {
     measuredBytes: number;
     /** Measured file count. */
     files: number;
-    /** What a sweep at this budget would do. */
-    decision: 'reclaimable' | 'kept' | 'unverified';
+    /** What a sweep at this budget would do; "gone" means the directory the record names is absent. */
+    decision: 'reclaimable' | 'kept' | 'unverified' | 'gone';
     /** Why the item is kept or unverified; absent for a reclaimable item. */
     detail?: string;
 }
@@ -45,6 +45,8 @@ export interface PendingSweepResult {
     removed: string[];
     kept: string[];
     unverified: string[];
+    /** Records dropped because the directory they named is gone. */
+    discarded: string[];
     bytes: number;
 }
 /** Inputs shared by the plan and the sweep. */

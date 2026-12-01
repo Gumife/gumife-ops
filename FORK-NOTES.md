@@ -2284,3 +2284,53 @@ L9 退回逐条重扫并把 rename 记成删除 → 3 红。恢复后 19 绿，�
 - L8 有行为变化：按 preset 改了保留策略的行会在加载时报一次 warn，说明自己没生效。
 - L9 有行为变化：`cache reclaim --json` 的 `deletedBytes` 现在会把所有被删条目计入，且不再把 rename 算成删除。
 - **要重启宿主才生效。**
+
+## 六十五、待清理账本里的僵尸记录与一条打印出函数源码的告警（L11、L22，2026-12-01）
+
+### L11：记录先写、判空在后，空目录被删了记录还留着
+
+`lib/cli/provision-shells.js` 的 `keepForDiagnosis` 先 `recordPendingScratch(...)`（登记进待清理账本），
+再判 `record.bytes === 0`：零字节时它 `fs.rmSync(scratch, ...)` 把目录删掉，**却不撤那条登记**。
+于是账本里留下一条指向已不存在目录的记录。
+
+另一半在 `lib/cli/pending-scratch.js` 的 `planPendingSweep`：`lstat` 失败（目录没了）的分支写
+`item.detail = 'the registered directory is gone'` 然后 `decision` 保持默认的 `unverified` —— 每次清扫都把它当
+「无法验证，保留」，永远不动。两条合起来就是：一个零字节下载失败会在账本里留一条永不消失的记录。
+
+改法：
+
+- `keepForDiagnosis` 的零字节分支在删掉目录之后 `discardPendingRecord(pending, pin.name, pin.sha256)`。
+- `planPendingSweep` 给这种条目一个新判决 `decision: 'gone'`（`PendingItem.decision` 的联合类型加 `'gone'`），
+  detail 改成「目录已不在；清扫会丢弃这条记录」，并且它不会进入 `eligible`（那里只取 `kept`）。
+- `sweepPendingScratch` 在 `unverified` 分支**之前**处理 `gone`：`discardPendingRecord` + 进新的 `result.discarded`，
+  日志写 `dropped a provision scratch record whose directory is gone`。
+
+### L22：`${errorMessage}` 少了调用，打印的是函数源码
+
+删旧版本失败时的告警原文：
+
+```js
+console.error(`  warning:    could not remove the previous version ${stale}: ${errorMessage}`);
+```
+
+模板里插的是函数对象本身，控制台会打印 `function errorMessage(error) { ... }` 的源码（或者 `[Function: errorMessage]`），
+操作者拿不到任何可执行的信息。同文件另外四处（`:555/:558/:566/:595` 之外的三处、以及 390/397/626/649/698）都写对了，
+只有这一处漏了调用。改成 `${errorMessage(error)}`。
+
+### 验证
+
+`test/local/pending-scratch-gone.test.mjs` 12 条：用真实的临时 home 与临时根跑完整链路（不是桩）——
+`recordPendingScratch` 建记录 → 删掉目录 → `planPendingSweep` 必须是 `gone` → `sweepPendingScratch` 必须把它放进
+`discarded`、不进 `unverified`、账本读完剩 0 条 → 再扫一次什么都不剩；另有三条保证「活着但超预算」的记录仍被正常回收
+（`removed` 有它、`bytes` 计 5、`discarded` 里没有它），防止 `gone` 分支吃掉正常路径。L22 两条源码形状。
+
+证伪：把 `decision` 退回 `unverified` 并让 `gone` 分支永不进入 → 5 条红；把 `${errorMessage(error)}` 退回 `${errorMessage}` → 3 条红
+（第 3 条是 `no bare ${errorMessage} interpolation is left` 与 `the stale-version warning calls it` 两条正反同时命中）。
+恢复后 12 绿，全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+### 影响面
+
+- `PendingItem.decision` 多一个取值 `'gone'`；`PendingSweepResult` 多一个 `discarded: string[]`（`.d.ts` 已同步）。
+- 行为变化：账本里指向已消失目录的记录会在下一次清扫时被丢掉，而不是永久以 `unverified` 存在；
+  零字节失败的安装不再留记录。
+- **要重启宿主才生效**（`provision-shells` 是 CLI 路径，跑命令时才用到，不急）。

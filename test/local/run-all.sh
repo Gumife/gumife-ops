@@ -48,6 +48,7 @@ run shells-version-order node "$DIR/shells-version-order.test.mjs"
 run shell-outcome-truth node "$DIR/shell-outcome-truth.test.mjs"
 run publication-shared-source node "$DIR/publication-shared-source.test.mjs"
 run shell-budget-consistency node "$DIR/shell-budget-consistency.test.mjs"
+run pending-scratch-gone node "$DIR/pending-scratch-gone.test.mjs"
 run worker-cases-replay   bash "$DIR/worker-cases/run-cases.sh"
 run worker-case-asserts   node "$DIR/worker-cases/check-cases.mjs"
 if [ "$fail" -eq 0 ]; then echo "=== overall PASS"; else echo "=== overall FAIL"; fi
