@@ -2540,3 +2540,45 @@ JSON 序列化不受影响（自有键照常输出），`panel.html` 读的是 J
 
 - 行为变化：只影响「名字恰好是 `__proto__` / 原型方法名」的直方图条目；正常名字逐字节不变。
 - panel 是宿主内折页功能，**要重启宿主才生效**。
+
+## 七十一、宿主不报面板 id 时，TUI 面板不再半途死掉（L15，2026-12-01）
+
+`lib/components/tui/index.js:27` 原文：
+
+```js
+// list() returns this activation's host-prefixed IDs, unlike register()'s disposer.
+const panelId = panels.list().find(panel => panel.id.endsWith(':overview'))?.id;
+```
+
+`register()` 已经成功（返回了 disposer），紧接着这行却把 `list()` 当必然存在、必然返回数组、元素必然有 `id`。
+三种宿主都能让它抛：没有 `list`（API v1 的早期实现）、`list()` 自己抛、返回的不是数组。
+抛在 `ctx.effect(...)` **之前**，于是已经建好的 `store`、`attention`、注册 disposer 全都挂不上卸载路径——
+面板看着注册了，实际是一份不会回收的悬挂注册。而它唯一的用途只是让未读角标能定位到自己。
+
+改法：抽出导出函数 `overviewPanelId(panels)`，`try` 内 `panels?.list?.()`、`Array.isArray`、`typeof panel?.id === 'string'`；
+调用点拿到 `undefined` 时只 warn 一句「未读角标不更新，OPS 工具不受影响」（原文案风格：明确说清哪部分仍可用）。
+
+```js
+const panelId = overviewPanelId(panels);
+if (panelId === undefined)
+    ctx.logger?.warn?.('dsh-ops: tuiPanels.list() did not name this activation\'s OPS panel; the unread badge stays off. OPS tools are unchanged.');
+```
+
+### 验证
+
+`test/local/tui-panel-lookup.test.mjs` 24 条，用假 ctx 真调 `apply()`（组件模块可直接 import）：
+
+- 四种坏宿主（无 `list`、`list` 抛、返回非数组、返回空数组）：`apply()` 不抛、`ctx.effect` **仍被注册**、warn 里出现 `unread badge stays off`；
+- 正常宿主（`[{id:'other'},{id:'host:overview'}]`）：不 warn、effect 仍注册；
+- `register()` 被拒：不注册 effect、保留原 `registration was declined` 警告（行为未变）；
+- `overviewPanelId` 纯函数 8 条：无服务、无 list、抛、字符串、空数组、条目缺 id、不是我们的面板、前缀原样保留。
+
+测试需要 `process.env.DSH_OPS_LEGACY_ROWS = '1'`：否则 `retired(ctx,'tui')` 在测试进程里（merged bundle 已存在）直接 return，`apply()` 什么都不做。
+这是模块自己文档化的验证开关，不是绕过。
+
+证伪：把 `panels.list().find(...)` 放回去 → 10 条红（含「仍被注册」与「告知角标关闭」）。恢复后 24 绿，全套 `=== overall PASS`。
+
+### 影响面
+
+- 行为变化：宿主能报 id 时逐字节不变（不 warn、badge 路径不变）；报不了时从「面板半死」变成「面板正常、角标不更新、日志说明」。
+- **要重启宿主才生效**。
