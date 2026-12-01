@@ -187,6 +187,28 @@ check('a run cancelled with its turn is recorded but never steered', async () =>
     assert.equal(runs.length, 1);
     assert.equal(steers.length, 0);
     assert.equal(state.get('s1').last.ok, false);
+    assert.equal(state.get('s1').last.cancelled, true, 'the record says why it is not a delivery failure');
+    assert.equal(state.get('s1').rounds, 0, 'an interruption does not spend the re-steer budget');
+});
+check('two interrupted turns still leave the budget for a real failure', async () => {
+    // The cancellation has to arrive *while* the run is in flight: a signal that is
+    // already aborted is dropped before the run starts, which never spends a round.
+    const state = new Map();
+    const remember = (key, value) => state.set(key, value);
+    const steers = [];
+    const agent = { session: { id: 's2', cwd: gateDir }, steer: () => { steers.push('x'); } };
+    const ctx = { logger: { debug: () => { } }, get: () => undefined };
+    for (const turn of [1, 2]) {
+        const signal = { aborted: false };
+        await onTurnStopping(ctx, gateConfig({ maxRounds: 1 }), state, remember, { agent, signal, turn }, async () => {
+            signal.aborted = true;
+            return { ok: false, code: null, out: '', seconds: 0.1, timedOut: true };
+        });
+        assert.equal(state.get('s2').rounds, 0, 'interruption ' + turn + ' spent no round');
+    }
+    await onTurnStopping(ctx, gateConfig({ maxRounds: 1 }), state, remember, { agent, signal: { aborted: false }, turn: 3 }, async () => FAIL);
+    assert.equal(steers.length, 1, 'the first real failure is still steered');
+    assert.equal(state.get('s2').rounds, 1);
 });
 check('minGapMs keeps one step from running the suite twice', async () => {
     const state = new Map();

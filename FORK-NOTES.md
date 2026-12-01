@@ -2886,3 +2886,38 @@ win32-x64   OK 47234117c2cd…
 - 需要重启宿主才生效（`lib/execution/runtime.js` 是装载路径）。
 - 生效后 linux payload 的 WSL 委派可以真正跑起来；win32 行为不变。
 - 文档：`docs/linux-build.md`、`docs/linux构建.md` 补一句「装载用同一份判定」。
+
+## 七十八、被打断的轮次不再花掉回灌预算（2026-12-01，第三遍复核）
+
+`lib/components/delivery-gate/index.js` 的失败分支原来是这个顺序（行 130-137）：
+
+```js
+const rounds = prev.rounds + 1;
+remember(key, { rounds, at: Date.now(), inflight: false, last: { ok: false, code: result.code, ... } });
+// A cancelled turn is not a failed delivery ...
+if (payload.signal !== undefined && payload.signal.aborted === true) { report(...); return; }
+if (rounds > config.maxRounds) { ... return; }
+```
+
+注释说「被取消的轮次不算失败投递」，但计数**在判断之前**就已经加了。用户中途打断一次就花掉一次 `maxRounds`
+（默认 2），两次之后即便出现真的失败也不再回灌——正好是第七十x节修掉的「预算花光闸门变哑」换了个入口。
+
+### 改法
+
+把中断分支提到计数之前：记录 `last: { ok: false, cancelled: true, ... }`、`rounds` 原样保留，然后 return；
+真正的失败才 `rounds + 1`。`at` 提到局部分两处共用，避免同一分支里两次 `Date.now()` 写出不同时间戳。
+
+### 验证
+
+`test/local/delivery-gate.test.mjs` 26 → 27 条：
+
+- 原有那条补两条断言：`last.cancelled === true`（记录说清为什么不算失败）、`rounds === 0`；
+- 新增「连续两次中途取消之后，第一次真失败仍然回灌」：信号必须**在 run 进行中**才置 `aborted`
+  （一开始就 aborted 的会在 `onTurnStopping` 第 90 行被提前丢掉，那种路径本来就不花预算，写成那样等于没测）。
+
+证伪：把计数挪回判断之前 → 2 条红、`node test/local/delivery-gate.test.mjs` exit 1。恢复后 27 绿，全套 `=== overall PASS`。
+
+### 影响面
+
+- 运行时组件，要重启宿主生效。
+- 语义变化只有一处：中断不再消耗回灌次数；诊断日志与 `last` 记录保持不变（多一个 `cancelled` 字段）。
