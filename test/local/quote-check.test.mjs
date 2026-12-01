@@ -83,7 +83,11 @@ test('a fabricated quote blocks with the span and a corrective message', () => {
     assert.deepEqual(decision.info.quotes, ['部署到生产']);
     const text = decision.feedback[0].text;
     assert.match(text, /部署到生产/);
-    assert.match(text, /nothing was saved/);
+    // The block arrives from tools/post-execute, so the list was already written. A message that
+    // says otherwise sends the model looking for a write it does not need to redo from scratch.
+    assert.doesNotMatch(text, /nothing was saved|not saved|nothing changed/i);
+    assert.match(text, /runs after the call took effect/);
+    assert.match(text, /reissue/);
     assert.equal(decision.feedback[0].type, 'text');
 });
 
@@ -128,6 +132,12 @@ test('a quote cannot be stitched from the tail of one message and the head of th
     const session = sessionOf(['the tail is the quick', 'brown fox jumps']);
     assert.deepEqual(unfoundQuotes(['「the quickbrown fox」'], sessionOf(['the tail is the quick', 'brown fox jumps'])), ['the quickbrown fox']);
     assert.equal(quoteCheck(session, { todos: [{ content: '「the quickbrown fox」' }] })?.info?.code, 'QUOTE_NOT_FOUND');
+});
+
+test('the refusal is raised after the call, and says so', async () => {
+    const source = await readFile(new URL('../../lib/ptc/quote-check.js', import.meta.url), 'utf8');
+    assert.match(source, /ctx\.on\('tools\/post-execute'/);
+    assert.doesNotMatch(source, /tools\/pre-execute/);
 });
 
 test('a quote that merely reflowed inside one message still passes', () => {

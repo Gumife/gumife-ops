@@ -71,7 +71,8 @@ Native 与 PTC 共享执行后的观察点。不会拒绝、重复或改写 slee
 - `lib/ptc/quote-check.js` 以优先级 3310、id `dsh-ops:quote-rule` 注册引文规则，并挂 `tools/post-execute`
   钩子：`todo_write` 被接受后，把每个 `「…」`、`『…』`、`“…”` 或 `"..."` 片段去掉空白、统一弯直引号，
   再与会话 surface 全文（用户消息、助手正文、工具结果）比对。查不到的片段返回 `{kind: 'block'}`，
-  `info.code: 'QUOTE_NOT_FOUND'`，结果里写明 `nothing was saved`；surface 读不到、工具不是 `todo_write`、
+  `info.code: 'QUOTE_NOT_FOUND'` 与一段纠正文案。钩子挂在 `tools/post-execute`，所以文案说明这次调用已经生效、
+  需要用会话里的原话重新提交；surface 读不到、工具不是 `todo_write`、
   执行被拒或比对抛错时，原决定原样放行。
 
 两段都随 owner 释放而移除，提示开关关闭时都不出现。

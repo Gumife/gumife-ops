@@ -80,7 +80,9 @@ re-rendered on every request, never enter the history, and cannot be dropped by 
   `tools/post-execute` hook: when `todo_write` is accepted, every `「…」`, `『…』`, `“…”` or `"..."` span is
   compared, after whitespace and curly/straight quote normalisation, against the whole session surface (user
   messages, assistant text and tool results). A span that never occurred returns `{kind: 'block'}` with
-  `info.code: 'QUOTE_NOT_FOUND'` and `nothing was saved`; an unreadable surface, a non-`todo_write` tool, a
-  rejected execution or a thrown comparison lets the original decision through unchanged.
+  `info.code: 'QUOTE_NOT_FOUND'` and a corrective message; because the hook runs after the call, that message
+  says the item was already written and must be reissued with words from the session. An unreadable surface, a
+  non-`todo_write` tool, a rejected execution or a thrown comparison lets the original decision through
+  unchanged.
 
 Both sections dispose with the owner, and both are silent when the guidance switch is off.
