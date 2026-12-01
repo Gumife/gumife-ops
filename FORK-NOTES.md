@@ -1668,3 +1668,162 @@ runnerFailureRules 仍生效），M4 侧 5 条（exit 1 → failed、denied → 
 
 - 只改两个模块的判定，不改参数、不改工具描述、不改结果形状（`status` 字段本来就存在）。
 - **要重启宿主才生效**（`lib/shells/*` 在行挂载时加载）。
+
+## 五十七、配置被拒的两条通道：M7 的 TypeError、M8 的裸 Error（2026-12-01）
+
+来源：REVIEW-v5 的 M7 与 M8。两条的共同点是**拒绝本身没错，错的是拒绝的形状**：`apply` 只把 `ConfigError`
+当成配置问题（`lib/index.js:53`），别的异常一律 rethrow，于是 `recordConfigFailure` + 通知那条路被跳过，
+行当场消失而没人说一句话。
+
+### M7：`presets.<id>.options` 为 null 时抛的是 TypeError
+
+`lib/settings/merged.js` 原来用一个 `every(...)` 判断「是不是旧设置页存的 options 信封」，
+判断通过后 `const { preset: _id, ...rest } = options;` 直接解构。`options: null` 能通过判断
+（`Object.hasOwn(null,'options')` 之前还有 `value && typeof value === 'object'`，但 null 解得动判断里的
+`Object.hasOwn` 吗——是的，因为 `Object.hasOwn(null, …)` 返回 false，可 `{options:null}` 的 value 是对象，
+`Object.keys(value).length===1` 与 `hasOwn(value,'options')` 都成立），于是解构 null 抛 `TypeError`。
+
+改法：抽出 `unwrapPresetOptions(raw)`，信封内每一项都验：不是对象就抛
+`ConfigError('presets.<id>.options must be an object')`，仍然剥掉身体里的 `preset`（映射键就是身份）。
+调用点从那个长三元表达式收成一行：
+
+```js
+const normalized = Object.hasOwn(input, 'presets') ? unwrapPresetOptions(object('presets', input.presets)) : input.presets;
+```
+
+### M8：模式配置抛的是裸 Error，且有一处抛在无 catch 的位置
+
+`lib/presets/config.js:37/42/50` 三处 `new Error` 与同文件 `@throws ConfigError` 的 JSDoc 不符；
+而 `apply` 里 `for (const mode of MODE_IDS)` 那句 `resolveModeConfig(effectiveMode(...), mode)` 在
+`try { ... } finally { endMergedRow(); }` 中间——有 finally 没 catch。只要它抛，行就崩在挂载途中，
+已经挂上的 runtime-settings 留在原地，工具却没了。
+
+改法两步：
+
+1. 三处 `new Error` → `ConfigError`（同一份身份，`lib/config-error.js`）；
+2. 把每个模式的有效配置**在挂任何东西之前**算完：`apply` 的早段 `try` 里多算一个 `effectiveModes`，
+   主循环只消费结果。这样「配置被拒」与「什么都没挂」是同一件事，
+   `mountConfigFailureNotice` 的前提成立。
+
+顺带确认了一个必须写清的事实：`{enabled, config: ...}` 这种「已解析切片」形态**根本无法通过校验**——
+`modeState` 会把它当 raw 再解一遍，而解析后的身体里是 `shellPolicy`、`serverName` 这类只有解析器认识的键。
+所以该形态本来就只有两条路：崩（修前）或者被拒并说明原因（修后）。活体 profile 是手写 raw 形态，不受影响。
+
+### 验证
+
+新增 `test/local/config-rejection.test.mjs`（7 条，已接入 `run-all.sh`）：M7 三条（null 与标量身体都必须是
+ConfigError 且报出 preset id、良构信封仍解包且映射键压过身体里的 `preset`），M8 四条（模式校验器抛
+ConfigError、raw 行仍能解析、切片形态确实验不过、端到端 `apply` 用假 root 只挂 `dsh-ops/config-failure-notice`
+并且台账写下 `layer:config / reason:config-invalid`）。
+
+证伪：三处修复全部撤回 → 5 条红（M7 两条报「must be a ConfigError, not a TypeError」，M8 三条报裸 Error 与
+端到端未拒绝）；恢复后 7 全绿，全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+### 影响面
+
+- `lib/settings/merged.js`、`lib/presets/config.js`、`lib/index.js` 三个文件；不改参数、不改落盘形状。
+- 「任何东西都没挂之前先验完配置」是行为变化：以前坏配置可能在崩溃前挂上 runtime-settings。
+- **要重启宿主才生效。**
+
+## 五十八、结果缓存清扫器：删锁之前必须先证明没人握着它（H2 + L10，2026-12-01）
+
+### 缺陷
+
+`lib/kernel/result-cache-gc.js` 的候选集原来是「empty 或 lock-only」两种根，两者都走
+`removeInspectedRoot`：先 unlink 快照、再 unlink `lock`、最后 `rmdir`。而 `lock` 是 **advisory** 文件锁——
+原生侧 `native/crates/ops-files/src/cache_io.rs:110` 写着「Exclusive creation elects one stable lock inode.
+Never unlink a live lock.」，锁 inode 由 `create_new` 选定（同文件 :111-119）。JS 侧把仍被持有的锁 unlink 掉之后，
+第二个写者 `create_new` 会拿到一个新 inode，于是**双持有**；同时目录被删，老写者的 `create`/`rename` 返回 `ENOENT`。
+
+不是业务数据丢失（带快照的根一直归 blocked，只有 empty/lock-only 入选），后果是并发写者的结果写入失败、
+分页 ref 失效、本轮清扫在 `break` 处收尾。
+
+而它的触发前提是 **L10**：`lib/cli/result-cache.js` 的 `reclaim --apply` 没有 `AllHostsStopped` 闸门
+（对照 `lib/cli/cache-reclaim.js:373/477`、`lib/cli/bash-runtime.js:99`），`bin/dsh-ops.mjs:169` 也不传，
+可 usage:79 却已经写着「Stop every OPS host before applying」。
+
+### 改法
+
+1. **策略抽成纯函数** `reclaimDecision(inspection, {grace, scopeOwned, writersStopped, overBudget})`（导出，
+   便于跨平台钉住），选中集与报告原因都从它来——原来这两处各写一遍判定，容易再次走偏。
+   lock-only 根只有在 `writersStopped === true` 时才算候选，否则报告原因 `lock-holder-may-still-be-live`。
+   empty 根不需要这个断言（它根本没锁）。
+2. **CLI 补闸门**：`reclaim --apply` 没有 `--all-hosts-stopped` 时打印
+   `dsh-ops: stop every OPS host and Bash job, then confirm with --apply --all-hosts-stopped. No result-cache root was changed.`
+   并返回 2；预览（不带 `--apply`）不需要断言。`bin/dsh-ops.mjs` 把 `values['all-hosts-stopped']` 传进去，
+   usage 同步改写。
+3. **宿主侧启动清扫**（`configureResultCacheGc` / `result-lifecycle.js`）不传这个断言，因此它只清 empty 根、
+   不再碰 lock-only 根——宿主自己活着的时候无法证明别的宿主留下的锁已经没人握。
+
+### 验证
+
+`test/local/result-cache-gc-lock.test.mjs`（9 条，已接入 `run-all.sh`）：7 条纯策略（lock-only 无断言被留、
+有断言被清、empty 无需断言、data 永不清、overBudget 优先级更高、live/unknown 永不清、grace 与 owned 的交互），
+1 条真实文件系统（**仅 POSIX**：造 empty 与 lock-only 两个根，无断言时只删 empty 并在 reason 里说明，有断言时补删），
+1 条 CLI 拒绝（`commandResultCache('reclaim', {apply:true}) === 2`）+ 1 条 status 不需断言。
+
+证伪：把 lock-only 的断言条件改成恒 false → 第 1 条红（`{"reclaimable":true}`）；把 CLI 闸门去掉 → 拒绝那条红（返回 0）；
+两处都恢复后 9 全绿。全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+活的 CLI 校验：`node bin/dsh-ops.mjs result-cache reclaim --apply` 真返回 2（不经管道取退出码）。
+
+### 影响面与遗留
+
+- 行为变化：带锁的残留根不再被自动清掉，只有显式 `--apply --all-hosts-stopped` 才清。
+- **新发现（未修）**：`privateOwner()`（:95-101）用 POSIX 权限位判私有，Windows 上恒判 `foreign-owner`，
+  于是这套清扫器在 win32 上**永不删除任何根**（实测三种根全是 `unknown` / `foreign-owner`）。原生侧是
+  `#[cfg(unix)]` 才查 mode、`#[cfg(windows)]` 走 `dsh_ops_windows_metadata::verify_cache`。要不要给 JS 补平台分支待定。
+- **要重启宿主才生效**（`lib/kernel` 在行挂载时加载）。
+
+## 五十九、中危收尾：引文跨节点拼接、pin 路径校验、伴随插件自名与缓存键（H3 / M1 / L25+L32，2026-12-01）
+
+### H3 引文可以被「拼接」出来
+
+`lib/ptc/quote-check.js` 原来把整个会话面拼成一个字符串（`parts.join('\n')`），再在比对时**删掉全部空白**
+（`normaliseQuote` 里 `.replace(/[\s\u3000]+/g, '')`）。两段各自真实、但从未相邻的话，只要前者末尾与后者开头
+挨得上，拼出来就命中：`['the tail is the quick', 'brown fox jumps']` 里的「the quickbrown fox」在历史上根本不存在。
+
+改法：新增 `surfaceSegments(session)` 返回**按到达顺序分开的文本段**（`surfaceText` 保留为 `segments.join('\n')`，
+`unfoundQuotes(texts, history)` 也接受字符串数组），`quoteCheck` 改传段数组，判定变成
+`haystack.some(piece => piece.includes(wanted))`——一条引文可以在同一条消息里折行，但不能由两条消息的尾巴和头接起来。
+
+`test/local/quote-check.test.mjs` 加两条：拼接那条必须被拦（并断言 `QUOTE_NOT_FOUND`），单条消息里折行的引文仍要通过。
+16 条原有断言不变。证伪：把 `quoteCheck` 改回传 `surfaceText` 的字符串 → 拼接那条红（17 pass / 1 fail）。
+
+### M1 pin 表里的路径校验漏了盘符相对路径与「.」
+
+`lib/cli/provision-shells.js` 的 `relative()` 只拦 `path.isAbsolute()` 与含 `..` 的段，而 `resolve('…/pwsh/1.0','C:Windows')`
+是 `C:\Windows`、`isAbsolute('C:Windows')` 却是 false；这个值有两个落点（`path.resolve(staged, pin.extractTo)` 与
+`unpackAsset` 的 `into`，一个约 100 MiB 的包直接解到那儿），也就是能写到 store 之外。`segment()` 那边放过 `'.'`，
+`version='.'` 时 `path.join(store, kind, '.')` 折叠成 `<store>/<kind>`，随后整个目录被换出、旧版本全删、再把新树自己的
+`bin/` 当旧版本删一遍，最后仍打印 provisioned。
+
+改法：`relative()` 现在同时用 `path.posix.isAbsolute` 与 `path.win32.isAbsolute`、显式拒绝 `/^[A-Za-z]:/`，并把值对一个
+临时基址 `resolve()` 一次、要求结果仍在该基址内（「在版本目录内部」是文件系统问题，不是拼写问题）；`segment()` 追加
+拒绝盘符前缀与 `^\.+$`（`.`、`..`），保留空字符串检查。
+
+`test/local/provision-pin.test.mjs`（17 条）：默认 pin 表本身仍能过；`version` 为 `.'`/`'..'`/`'./1.0'`/`'1.0/../x'`/`'C:1.0'`
+全部拒绝；`extractTo` 为 `'C:Windows'`/`'C:\Windows'`/`'C:/Windows'`/`'/etc'`/`'../up'`/`'bin/../../x'` 全部拒绝；
+`'.'`/`'bin'`/`'sub/dir'` 仍然接受；默认表的 `extractTo` 仍只有 `.` 与 `bin`。
+证伪：用 `git show HEAD:lib/cli/provision-shells.js` 换回原文件 → 3 条红（`'.'`、`'C:1.0'`、`'C:Windows'` 都被接受）。
+
+### L25 + L32 伴随插件的自名和缓存
+
+`lib/settings/companion.js` 两处：
+
+- `SELF = 'dsh-ops'` 是**上游**包名，本 fork 叫 `dsh-ops-local`，于是 `selfRoot()` 永远匹配不上，
+  注释里那句「用 realpath 无歧义地认出挂载它的 profile」实际是死代码。改成 `IDENTITY.packageName`（取自 `lib/local/profile.js`，
+  不新增字面量）。
+- `cached` 是**单槽 + 60 秒**，只按时间判断，不看 env / `from` / `sweep`，于是第二个不同的调用方在一分钟内会拿到第一个的答案
+  （实测：换一个 DSH_HOME 仍返回上一个树的版本号；空树也返回旧值）。改成按 `[sweep, from, home(env), DSH_PROFILE, DSH_PROFILE_DIR]`
+  做键的 Map，TTL 仍是 60 秒，超过 32 个键整体清空。
+
+`test/local/companion-version.test.mjs`（4 条）：同一个 env 读到自己的版本；换 env 不被上一次缓存答复；空树返回 undefined；
+源码里 `SELF` 必须来自 IDENTITY 且不得再出现上游字面量。证伪：用 `git show HEAD:` 换回原文件 → 3 条红（第二棵树被答成 `1.0.0`、
+空树答成旧值、SELF 仍是字面量）。
+
+### 影响面
+
+- 三处都是纯逻辑收紧，不改参数、不改结果形状。
+- 新增测试三条已接入 `run-all.sh`（`provision-pin`、`companion-version`、`result-cache-gc-lock`），全套 `=== overall PASS`。
+- **要重启宿主才生效**。
