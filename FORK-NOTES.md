@@ -2153,3 +2153,68 @@ text: `Blocked by the quote rule: ${tool} quotes words this session never said -
 
 - 不影响拦截行为，只影响模型读到的反馈；
 - **要重启宿主才生效。**
+
+## 六十三、共享文件源与发布台账：四处「拿不到的东西顺手拿到旁边」（2026-12-01）
+
+来源：REVIEW-v5 的 L1、L2、L3、L30。四条都在 lib/publication，共同点是**一个身份缺失时用别的对象顶替**，
+平时看不出，等宿主卸载行、sid 并发或一个 API 被拒时才露头。
+
+### L3：重复 dispose 会删掉最后一行台账
+
+`lib/publication/ownership.js` 的 `dispose` 原来是一句 `shared.rows.splice(shared.rows.indexOf(row), 1)`。
+`indexOf` 未命中返回 -1，而 `splice(-1, 1)` 是合法的「删最后一个」。所以一行被 dispose 两次、或者第一次就没登记上，
+删掉的是**另一行还活着的成员**。改成导出纯函数 `removeRow(rows, row)`：未命中返回 false、不动数组。
+
+### L1：创建者在子代理等待期间被卸载 → 子代理拿到一个已停的源
+
+`acquireSharedFile` 会把 `runtime.start([])` 的 promise 存进 `source.ready`，然后 `await`；但那份 runtime 的
+生命周期绑在**创建者的行**上（`agent.ctx.effect(() => () => stop(source))`）。上游行一卸载，`stop` 把 `source.closed = true`、
+`runtimes.delete`、`runtime.cancel` 之后，等待中的子代理醒来只看到 `Shared file source is disposed` —— 而它没做错任何事，
+并且这个错误会顺着 L2 那条路把整条 native 发布废掉。
+
+改法：整个获取体套进 `for (let attempt = 0; ; ++attempt)`，`await owned.ready` 之后若 `owned.closed`，
+第一次就 `release(); continue;` 重来一轮（此时 `runtimes` 里已经没有它，`create()` 会建替代源），第二次才抛。
+顺带把 `create()` 抽出来（原函数里内联），`refs` 计数与 `holders` 计数分开：`release()` 先按 `held` 递减 holders、
+再 `--refs === 0` 才 stop，失败路径（还没拿到 lease）只退 refs。
+
+### L30：撤回 native 呈现时取消的是**不承载任何名字**的那个 runtime
+
+`lib/publication/native.js:156` 的 `system-prompt/assemble` 钩子原本 `entries.get(context.scope)?.runtime.cancel(...)`。
+`entries` 里那个 runtime 是 `new NativeFileTools` 的 per-agent 实例，但每个 file API 都是**共享**的（`SHARED_FILE_APIS` 全覆盖），
+所以它上面根本没有在跑的东西，取消等于空转；真正该中断的在 scope-owner 的共享源里，于是老代码里那个
+「呈现被撤回就掐掉在跑的调用」的意图其实从未生效。
+
+改法：新增导出 `cancelOwnedSharedFile(agent, reason)` —— 顺着 `scopeChainOf` 找到持有共享源的 owner，
+只在「这个 agent 是唯一持有者」时才 `runtime.cancel`（有兄弟持有就不动，免得掐掉别人正等的调用），判定抽成纯函数
+`soleHolder(holders, agent)`（`holders.size === 1 && holders.has(agent)`）。原 `entries...cancel` 保留并加注释说明它为什么是空操作。
+
+### L2：一个共享源被拒 → 整条 native 发布 detach
+
+`publish` 里 `for (const api of names.filter(isSharedFileApi))` 直接 `await acquireSharedFile(...)`，没有 try。
+`acquireSharedFile` 的拒绝理由（`Conflicting shared file runtime configuration`、`Shared file source is disposed`、
+`requires an agent scope`）都会冒到外层 `:111` 的 catch → `detach`，**一个 API 的冲突导致 16 个都消失**。
+改成每个 api 各自 try/catch：`ctx.logger.warn` 报一次（同原因只报一次，免得刷 16 行）、`continue` 试下一个，
+entry 保留能发布的那部分。
+
+### 验证（诚实分级）
+
+`removeRow` 与 `soleHolder` 是这两条判定本身，**直接跑**（纯函数，确定性）：
+`test/local/publication-shared-source.test.mjs` 18 条（5 条 removeRow、5 条 soleHolder、8 条源码形状）。
+重试循环与 per-API 拒绝都在需要 `loadScopes()` 解析宿主模块树的函数里，纯 node 下起不来，**按源码形状断言**，
+测试里明确写成 source shape，不是活体竞态验证。
+
+证伪：`removeRow` 退回无条件 `splice(indexOf(row), 1)` → 6 条红；`soleHolder` 去掉 `has(agent)` → 2 条红；
+删掉 disposed-source 重试 → 3 条红；恢复后 18 绿，全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+### 同一批的 L28（文档而非代码）
+
+`docs/PROVENANCE.md` 两处**不存在的佐证**：一处称 shell 布局由 `test/shells-resolution.test.mjs` 验证（该文件不存在，
+全仓只剩这条自述）；另一处称 patch 里的 `!!js` 表达式被解析（78 行 patch 里没有任何 shell 探测，`!!js` 只出现在
+`presets/ops-ptc.patch.yml` 的 `disabled:`）。改后前者指向真实存在的 `test/local/shells-version-order.test.mjs` 并限缩为
+「只关于 probe 选哪个版本」；后者写成「宿主提供 shell 的一次真实启动」，并明说旧说法是错的。
+
+### 影响面
+
+- 行为变化只在异常路径：行卸载期的获取、共享源冲突、撤回呈现。正常路径不变。
+- `removeRow`、`soleHolder` 是新导出（纯函数），`cancelOwnedSharedFile` 是新导出（.d.ts 已声明）。
+- **要重启宿主才生效。**
