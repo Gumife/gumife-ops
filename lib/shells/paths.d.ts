@@ -67,12 +67,13 @@ export declare function isSpawnableFile(file: unknown): file is string;
  * at `bin/<exe>`); a checkout that vendors its own copy uses
  * `vendor/<kind>/<platform>-<arch>/<exe>`.
  *
- * The ORDER is part of the contract, not an implementation detail: the L3
- * `!!js` override in `cordis.patch.yml` probes the same two places in the same
- * order (it cannot import this module — a bundle patch is plain YAML), so the
- * ladder's `available`/`file` and the host row's executable must agree for
- * every layout a deployment can present. `test/shells-resolution.test.mjs`
- * asserts that agreement against both layouts.
+ * The ORDER is part of the contract, not an implementation detail: a
+ * deployment that carries both layouts must be probed the same way every time,
+ * so {@link preferredBundledFile} takes the candidates in this order and
+ * {@link bundledShell} hands the first existing one to the ladder. This module
+ * is the only place the order is decided — `cordis.patch.yml` carries no shell
+ * probe, and the host's PowerShell row is the host's own (OPS neither supplies
+ * its executable nor rewrites its configuration).
  * @type {readonly ['package', 'vendor']}
  */
 export declare const BUNDLED_LAYOUT_ORDER: readonly string[];
@@ -89,8 +90,8 @@ export declare function bundledShellPath({ kind, bundleRoot, platform, arch }: B
 /**
  * Pick the bundled shell from the layout candidates, first existing wins.
  *
- * This is the ONE preference rule both the probe and the patch expression
- * implement; see {@link BUNDLED_LAYOUT_ORDER}.
+ * This is the ONE preference rule: the candidates arrive in
+ * {@link BUNDLED_LAYOUT_ORDER} order and the first existing one wins.
  * @param {(string|undefined)[]} candidates - candidate paths, most preferred first.
  * @returns {string|undefined} the first existing candidate.
  */
@@ -130,12 +131,11 @@ export declare function bundledShell({ kind, bundleRoot, platform, arch }: Bundl
  * release into. Every version directory that actually holds the executable is a
  * candidate, and the greatest version name wins.
  *
- * That comparison IS the whole rule, deliberately: `cordis.patch.yml`'s L3
- * expression implements the identical one, because a bundle patch is plain YAML
- * and cannot import this module, and the ladder's PowerShell rung and the host's
- * `pwsh-sandbox` row must keep pointing at the same file. The store holds one
- * version per shell in normal use; a leftover version directory is what the
- * comparison is there for.
+ * That comparison IS the whole rule, deliberately: {@link compareVersionNames}
+ * is the only implementation of it, and no patch expression or host row
+ * re-derives the choice, so the ladder's rung and the executable it names
+ * cannot disagree. The store holds one version per shell in normal use; a
+ * leftover version directory is what the comparison is there for.
  *
  * A copy installed here was digest-checked against {@link SHELL_UPSTREAM_PINS}
  * when it arrived, which is why it outranks anything already on the machine
@@ -149,6 +149,23 @@ export declare function bundledShell({ kind, bundleRoot, platform, arch }: Bundl
  * @returns {{file: string, version: string}|undefined} the executable and the
  *   version directory it came from, or undefined when the store has none.
  */
+/**
+ * Order two version directory names the way a person reads them.
+ *
+ * `Array.prototype.sort()` with no comparator separates `1.9.0` from `1.10.0`
+ * by character, so `1.9.0` wins and a machine that installed the newer shell
+ * keeps running the older one from a leftover directory. This compares the
+ * dotted numbers as numbers, and treats a `-` suffix as a pre-release: below
+ * the release it belongs to (`7.4.6-rc.1` < `7.4.6`), ordered by its own
+ * segments with numeric identifiers before words, the way semver does.
+ *
+ * Anything that is not a number is compared as text, so an unparseable name
+ * still gets a stable order instead of a random one.
+ * @param left - one version directory name.
+ * @param right - the other.
+ * @returns negative when `left` is older, positive when newer, 0 when equal.
+ */
+export declare function compareVersionNames(left: string, right: string): number;
 export declare function provisionedShell({ kind, env, platform, arch }: {
     kind: ShellKind;
     env: NodeJS.ProcessEnv;
