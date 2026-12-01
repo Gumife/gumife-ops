@@ -30,14 +30,14 @@ export declare const CREDENTIAL_SUFFIXES: readonly string[];
  */
 export declare function credentialPath(candidate: unknown, { home, env }?: CredentialOptions): CredentialVerdict;
 /**
- * The credential locations as absolute directories, for a caller that wants to
- * skip them during a traversal rather than refuse one path.
+ * The credential locations as absolute paths, for a caller that wants a
+ * traversal to stay out of them rather than refuse one path.
  *
- * Only the directory-shaped suffixes are returned: a file such as `.npmrc` is
- * not a root to walk around, and skipping its parent would hide the whole home
- * directory.
+ * Every suffix is returned, file-shaped ones included: the worker skips the
+ * matching path itself and never prunes its ancestors, so the home directory
+ * stays walkable while `.npmrc` and friends are never even listed.
  * @param {object} [options] - the same inputs as {@link credentialPath}.
- * @returns {string[]} the absolute directories, deduplicated.
+ * @returns {string[]} the absolute paths, deduplicated.
  */
 export declare function credentialRoots({ home, env }?: CredentialOptions): string[];
 /**
