@@ -137,7 +137,7 @@ test('the loader maps before it validates, so neither spelling is a policy denia
     const source = await read('publication/ptc.js');
     const branch = source.slice(source.indexOf("if (api === 'load_sdk') {"));
     const mapped = branch.indexOf('mapBashAlias(args.tools, BASH_TOOL)');
-    const validated = branch.indexOf('requestedApis(asked, requestable(entry.agent))');
+    const validated = branch.indexOf('requestedApis(asked,');
     assert.ok(mapped >= 0, 'the branch rewrites the spelling it was asked for');
     assert.ok(validated > mapped, 'the pool sees the resolved name, not the colloquial one');
 });
