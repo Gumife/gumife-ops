@@ -2377,3 +2377,41 @@ const aside = target + '.reclaim-' + now.toString(36);   // j-<uuid>.<uuid>.tmp.
 「匹配之后的全部内容」展开，把整行代码拦腰截断（表现为 `node --check` 报 `Unexpected token ')'`）。
 修法是用替换函数 `s.replace(a, () => b)` 让 `$` 保持字面量。另外 `git checkout -- <file>` 会被 CC Safety Net 拦
 （它禁止丢弃未提交改动），恢复单文件要用 `git show HEAD:<path> > <path>`。
+
+## 六十七、硬链接出来的收据不算「我装的」（L12，2026-12-01）
+
+`lib/shells/manager.js` 决定「这份 bash 是我装的、可以删」时看两处：
+
+- `niubash` 那份（`:43`）要求 `stat.isFile() && !stat.isSymbolicLink() && stat.nlink === 1`；
+- provisioned 版本目录那份（`:68-69`）只做了 `lstat().isFile()` 与 `lstat().isSymbolicLink()`，**而且 lstat 了两次**：
+  第一次的 `isFile` 与第二次的 `isSymbolicLink` 说的是两个不同的时刻，中间没有安全判定。
+
+漏掉 `nlink === 1` 的后果不是理论上的：`fs.linkSync(receiptFile, other)` 让收据的 nlink 变成 2，
+此时那份文件是两个目录共用的**同一份**，把它当一个目录的「自有收据」再去 `rmSync(directory, {recursive: true})`，
+删的是别人也指着的东西。`removeManagedBash({ yes: true })` 直接就走这条路。
+
+改法：一次 `lstat` 只用来挡符号链接（`symlink` 必须靠 lstat 才发现，`fstat` 看不见它），然后 `fs.openSync` 拿到描述符，
+对**同一个描述符**做 `fstat`：`isFile() && nlink === 1` 才继续，JSON 也从同一个描述符读（`readFileSync(handle)`），
+这样属性与字节来自同一个 inode，不是「检查 A 时刻、读 B 时刻」。`finally` 里关描述符。
+
+```js
+if (fs.lstatSync(receiptFile).isSymbolicLink()) throw new Error('not a regular receipt');
+handle = fs.openSync(receiptFile, 'r');
+const stat = fs.fstatSync(handle);
+if (!stat.isFile() || stat.nlink !== 1) throw new Error('not a single-link regular receipt');
+receipt = JSON.parse(fs.readFileSync(handle, 'utf8'));
+```
+
+### 验证
+
+`test/local/managed-bash-receipt.test.mjs` 8 条（真实临时 `DSH_HOME`，走 `managedBashInventory` 与 `removeManagedBash`）：
+单链接收据算自有；收据写 `name: 'pwsh'` 不算；`sha256` 不是 64 位十六进制不算；
+**同一份收据建一个硬链接后不算**；预览只列自有那一份；`yes: true` 只删自有目录；硬链接那份与「写了别的 shell 名」那份都还在。
+
+证伪：把 `fstat` 那两行判定删掉（回到只 `lstat` 一次）→ 4 条红（硬链接算成自有 + 它连带被删 + 预览多一条 + 存活断言失败）。
+恢复后 8 绿，全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+### 影响面
+
+- 行为变化：硬链接或多重链接的收据不再授权删除；正常安装（单链接）不受影响。
+- **要重启宿主才生效**（安装管理是 CLI 路径）。
