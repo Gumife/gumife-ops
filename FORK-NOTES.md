@@ -2101,3 +2101,55 @@ retired; the single dsh-ops row configures it. Remove that patch entry.`）。�
 - 活体 profile（`~/.dsh/profiles/desktop/cordis.patch.yml:2805-2806`）里有一条 `- id: dsh-ops-tui` +
   `disabled: true`，没有 `name:`，本来就不挂载；本次改动对它没有影响。
 - **要重启宿主才生效。**
+
+## 六十五、拦下虚构引文的那句话在撒谎（L31，2026-12-01）
+
+`lib/ptc/quote-check.js:142-155` 的 `quoteBlock()` 是拒绝决定，它挂在 `tools/post-execute`
+（同文件 :226 `ctx.on('tools/post-execute', ...)`，先 `await next()` 再判）。也就是说：
+
+- `todo_write` **已经执行、待办已经写进去了**；
+- 钩子做的是「执行完再看一眼任务卡里的引号，发现是编的就把它变成错误结果」。
+
+而文案最后一句写的是 `An invented requirement is worse than a plain paraphrase; nothing was saved.`
+「什么都没保存」是假的。后果不是好看不好看：模型读到「没保存」会以为原请求没落地，可能重新规划一遍、
+或者干脆不去纠正那条已经带着虚构引文的待办——而那条待办正躺在会话里继续被读。
+
+### 改法
+
+只改文案，把真实时序说出来，并给出唯一有效的下一步：
+
+```js
+text: `Blocked by the quote rule: ${tool} quotes words this session never said - ${quoted}. `
+    + 'Restate the item with the original words (they must occur in the session history), '
+    + 'or drop the quotation marks and describe the request. An invented requirement is worse '
+    + `than a plain paraphrase. This check runs after the call took effect: reissue ${tool} `
+    + 'with the corrected text so the stored item stops carrying it.',
+```
+
+工具名仍从 `${tool}` 取（默认 `todo_write`），没有把工具名写死。
+
+### 文档同步
+
+`nothing was saved` 这句话在文档里被抄了四遍，全部改掉：
+
+- `docs/prompt-injection.md:83` 与 `docs/prompt-injection.zh.md:74`（描述该钩子的规格段）；
+- `docs/troubleshooting.md:411` 与 `docs/常见问题.md:321`（「被引文规则拦下」的自助排查段）。
+
+`docs/CHANGELOG.md:188/192` 保留原文：那两条是历史发布记录，不是现行行为说明。
+
+### 验证
+
+`test/local/quote-check.test.mjs` 19 条（原 18 条 + 1 条新增）：
+
+- 原「文案含 `nothing was saved`」的断言改为反向：`doesNotMatch(/nothing was saved|not saved|nothing changed/i)`，
+  并新增两条正向断言（`/runs after the call took effect/`、`/reissue/`）；
+- 新增「the refusal is raised after the call, and says so」：源码必须挂 `tools/post-execute`、不得挂
+  `tools/pre-execute`——这条守的是根因，不是文字。
+
+证伪：把新句子换回 `nothing was saved.` → 1 条红（反向断言）；恢复后 19 全绿；全套
+`bash test/local/run-all.sh` → `=== overall PASS`。
+
+### 影响面
+
+- 不影响拦截行为，只影响模型读到的反馈；
+- **要重启宿主才生效。**

@@ -408,9 +408,10 @@ record and rotates at 2 MB.
 
 The resident quote rule compares every `「…」` / `『…』` / curly-quoted / straight-quoted span in a todo item
 against the words this session actually contains. A span that never occurred blocks the call with
-`QUOTE_NOT_FOUND` and `nothing was saved`. Quote only text that exists in the session, or drop the quotation
-marks and describe the request; an invented requirement is worse than a plain paraphrase. Unreadable history
-and every other tool pass through untouched.
+`QUOTE_NOT_FOUND` plus a message saying the call already took effect. Quote only text that exists in the
+session and reissue the item with those words, or drop the quotation marks and describe the request; an
+invented requirement is worse than a plain paraphrase. Unreadable history and every other tool pass through
+untouched.
 
 ### A `sleep` or a program timer is refused
 
