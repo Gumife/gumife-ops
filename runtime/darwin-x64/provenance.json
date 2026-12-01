@@ -3,5 +3,8 @@
   "target": "darwin-x64",
   "executable": "dsh-ops-worker",
   "sha256": "9137bee1664dc6c86a5a667bb32a4fe26fcea87a5388f599d1ddab4fe4b7819a",
-  "source": "native/Cargo.lock + native/src + native/windows-metadata; original MIT Rust core"
+  "source": "native/Cargo.lock + native/src + native/windows-metadata; original MIT Rust core",
+  "upstream_version": "0.5.4",
+  "accepted_for": "0.5.4-local.5",
+  "note": "Staged on 2026-11-13 from the official upstream dsh-ops@0.5.4 prebuilt. This host has no toolchain for darwin-x64, so the worker was not rebuilt for this fork; accepted_for records the package version that skew was accepted for. Update it only after checking the worker protocol against the newer package."
 }

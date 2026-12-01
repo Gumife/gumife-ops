@@ -289,6 +289,8 @@ node bin/check-release.mjs
 ls runtime/*/provenance.json
 ```
 
+版本偏差是另一种措辞：`the receipt says version "0.5.4" and the package says "0.5.4-local.5"` 表示收据没有为当前版本登记接受关系。要么重新 stage 该目标，要么补上 `accepted_for`（接受这份偏差时的包版本）、`upstream_version`（二进制真实来自哪个上游版本，与它自己的 `version` 相同）和 `note`（说明来源）。包版本再变之后，旧的 `accepted_for` 会以同样的方式失败——这正是它的用途。
+
 部分 artifact 下载、过期收据（重建了 worker 但没重新 stage）、缺目标，都会在这里失败而不是发出去。
 
 ### 4.6 `Publish the GitHub Release` 显示 skipped

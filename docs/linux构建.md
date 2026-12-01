@@ -65,7 +65,7 @@ runtime/linux-x64/dsh-ops-worker
 runtime/linux-x64/provenance.json
 ```
 
-`provenance.json` 记录 target、包版本、可执行文件名与二进制的 SHA-256。
+`provenance.json` 记录 target、包版本、可执行文件名与二进制的 SHA-256。当某个目标无法在当前主机重建时，收据保留它自己的 `version`（它真实来自哪个上游构建），另加 `upstream_version`、`accepted_for` 与 `note`；门禁只在这三者齐备且 `accepted_for` 等于当前包版本时放行，并为每个被接受的目标打印一行警告。
 `resolveWorker()` 在**每一次**解析时重算该摘要，凭据不匹配就直接拒绝，因此半拷贝或
 被手工改过的 `runtime/` 是 fail-closed，而不是照跑。
 

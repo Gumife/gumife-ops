@@ -21,6 +21,7 @@ import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { PLATFORMS, PACKAGE_ROOT, workerName } from '../lib/execution/runtime.js'
+import { provenanceVerdict } from '../lib/execution/provenance.js'
 const { values, positionals } = parseArgs({ options: { input: {type:'string'}, root: {type:'string'}, platform: {type:'string'}, staged: {type:'boolean'} }, allowPositionals:true })
 const command = positionals[0] ?? 'check'
 if (command !== 'stage' && command !== 'check') throw Error('Expected stage or check')
@@ -76,7 +77,9 @@ for (const target of targets) {
   if (!fs.existsSync(receiptPath)) throw Error(`Runtime for ${target} is not staged: ${receiptPath} is missing. Run npm run build:ptc -- stage on ${target}, or use check --staged to validate only the targets this package carries.`)
   const receipt = readJson(receiptPath,`runtime provenance for ${target}`)
   if (!fs.existsSync(destination)) throw Error(`Runtime for ${target} is incomplete: ${receiptPath} exists but ${destination} is missing.`)
-  if (receipt.version !== version || receipt.target !== target || receipt.executable !== name || receipt.sha256 !== hash(destination)) throw Error(`Runtime provenance mismatch: ${target}`)
+  const verdict = provenanceVerdict(receipt, { version, target, name, sha256: hash(destination) })
+  if (!verdict.ok) throw Error(`Runtime provenance mismatch: ${target} — ${verdict.problem}`)
+  if (verdict.warning !== undefined) console.warn(`dsh-ops: ${verdict.warning}`)
   const bytes = fs.readFileSync(destination)
   // Reject accidental copies of a host binary labeled as a foreign target.
   if (target.startsWith('win32-')) {
