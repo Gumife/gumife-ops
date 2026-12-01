@@ -25,7 +25,38 @@ eq('ROW_ID is the fork identity', ROW_ID, 'dsh-ops-local');
 eq('the page offers the four gates', GLOBAL.map(field => flat(field.path)), ['global.bash', 'global.hidePwsh', 'global.hideOfficialTools', 'global.dynamicTools']);
 eq('no unexposed switch reaches the page', GLOBAL.filter(field => UNEXPOSED_SWITCHES.some(pair => pair[0] === field.path[0] && pair[1] === field.path[1])).length, 0);
 eq('the page lists the four modes plus the feature card', GROUPS.map(group => group.id), ['global', 'minimal', 'standard', 'ptc', 'cordis', 'other']);
-eq('the feature card keeps only the surfaced switch', GROUPS.at(-1).fields.map(field => flat(field.path)), ['panel.enabled']);
+eq('the feature card keeps the opt-in switches', GROUPS.at(-1).fields.map(field => flat(field.path)), ['panel.enabled', 'delivery-gate.enabled']);
+ok('the delivery gate switch is meant to be on the page', !UNEXPOSED_SWITCHES.some(pair => pair[0] === 'delivery-gate'), 'delivery-gate is listed as unexposed');
+ok('the unexposed switches stay off the card', !GROUPS.at(-1).fields.some(field => field.path[0] === 'tui' || flat(field.path) === 'other.pwsh7Link'), 'a fork-hidden switch reached the page');
+// The shipped client is a checked-in bundle with no build step behind it, so a
+// switch can exist in the source page model and still never reach the UI. That is
+// exactly how delivery-gate shipped: parsed by the host, absent from the page.
+const bundle = readFileSync(new URL('../../lib/client.js', import.meta.url), 'utf8');
+const sourceLocales = readFileSync(new URL('../../lib/client/locales.js', import.meta.url), 'utf8');
+for (const group of GROUPS) {
+    // Mode cards share one field template, so only their group line is literal.
+    if (group.toggle === true) {
+        ok(`the bundle renders the ${group.id} card`, bundle.includes(`modeGroup('${group.id}'`), 'missing from lib/client.js');
+        continue;
+    }
+    for (const spec of group.fields) {
+        const path = flat(spec.path);
+        ok(`the bundle renders ${path}`, bundle.includes(`at('${spec.path[0]}', '${spec.path[1]}')`), 'missing from lib/client.js');
+        ok(`the bundle carries both languages for ${spec.label}`, bundle.split(`${spec.label}: '`).length - 1 >= 2, 'a language is missing');
+        ok(`the bundle carries both languages for ${spec.hint}`, bundle.split(`${spec.hint}: '`).length - 1 >= 2, 'a language is missing');
+        ok(`the source locale table matches ${spec.label}`, sourceLocales.split(`${spec.label}: '`).length - 1 >= 2, 'a rebuild would drop the text');
+    }
+}
+// The save toast used to say the row is reloaded on every save. A hot save does
+// not reload, so the sentence has to stay honest, and the bundle's copy of it has
+// to agree with the source table or a rebuild would put the lie back.
+for (const [tag, text] of [['bundle', bundle], ['source locales', sourceLocales]]) {
+    const saved = [...text.matchAll(/saved: '([^']+)'/g)].map(match => match[1]);
+    ok(`the ${tag} keeps both save toasts`, saved.length === 2, JSON.stringify(saved));
+    ok(`the ${tag} no longer promises a reload on every save`, !saved.some(line => /^Saved\. The host reloaded this row\.$|^已保存，宿主已重新加载此行。$/.test(line)), JSON.stringify(saved));
+    ok(`the ${tag} save toast tells value-only saves apart`, saved.some(line => line.includes('Value-only')) && saved.some(line => line.includes('只改取值')), JSON.stringify(saved));
+}
+eq('the bundle save toast matches the source table', [...bundle.matchAll(/saved: '([^']+)'/g)].map(m => m[1]), [...sourceLocales.matchAll(/saved: '([^']+)'/g)].map(m => m[1]));
 eq('the global card reuses the exposed field list', GROUPS[0].fields.map(field => flat(field.path)), GLOBAL.map(field => flat(field.path)));
 eq('executor sections drop the retired mode', [...EXECUTOR_SECTIONS], ['minimal', 'standard', 'ptc', 'cordis']);
 eq('an unsaved row reads as the fork fallback', readExecutor({}), { engine: EXECUTOR_FALLBACK, path: '' });

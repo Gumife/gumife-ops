@@ -1409,3 +1409,196 @@ meta.title/description 非空；另外断言 `defaults.d.ts` 的元组与 COMPON
 `maxRounds` 只限制回灌（超预算后脚本照跑，`0` 保留诊断跑）。
 `docs/configuration-reference.md`、`docs/配置参考.md`：新增 `delivery-gate.shell` 行，
 `maxRounds` 那行补上"超了照跑"的说明。
+
+## 五十三、试一个开关：交付门的取值键保存后不再重启插件（2026-12-01，本地独有）
+
+### 问题
+
+设置页保存一个 feature 的旋钮，走的是 configEditor.edit → reconcileProfilePatches → cordis 的
+update → internal/update，而 cordis-plugin-loader 对这个事件的默认反应是**重启该插件**。于是
+「把 maxRounds 从 3 改成 5」也要整行重载：ops 工具短暂消失，正在跑的回合被 remount 打断。
+这一条此前只是记着「大概会重载」，没有实测过；先查清路径才动手。
+
+### 机制（为什么能绕）
+
+@deepseek-ai/cordis@4.1.0 的 lib/index.js:752 update() 把新配置交给
+:771 waterfall(fiber, 'internal/update', resolved, restart)；cordis-plugin-loader 在
+lib/index.js:760 注册了一个 **global** 监听器，self.showLog(this.entry, 'reload') 后调 next()，
+也就是重启。
+
+但 cordis/lib/index.js:807-823 对 internal/listener 做了拦截：**不带 global 的** internal/update
+监听器不进监听器池，而是被收进 this.fiber._hooks['internal/update']；:814-823 再把这些 hook 以
+global + prepend 的形式串成一条 _next 链，链尾才是 Loader 的 next。所以插件只要注册一个非 global
+的 ctx.on('internal/update', (config, next) => …)，自己处理完、不调 next()、返回一个已解决的
+Promise，这次更新就不会重启插件。
+
+监听器拿到的 config 不是磁盘上的原始行：lib/settings/schema.js:14 的
+settingsConfig(normalize, fields) 在 '~standard'.validate 里返回 normalize(value)，而
+lib/settings/merged.js:245 hostConfig 就是那个 normalize。所以拿到的是「每个 section 都带
+enabled」的归一化视图，正是 mount() 当初吃进去的那种形状。
+
+### 改法
+
+- lib/delivery-gate/live.js（新）：HOT_KEYS = ['maxRounds','shell','timeoutMs','minGapMs',
+  'tailChars','scripts']；createLiveGate() 持有可变 { config, shell }，adopt(section) 校验后一次
+  性换掉两者（失败保旧值）；模块级 armed 单例 + installLiveGate / clearLiveGate / adoptLiveGate /
+  liveGate；hotGateChange(before, after) 只比较 HOT_KEYS，键排序后比较，非对象一律 false。
+  拒绝 deliveryGateOff(config) 的行（那是 remount 的场景，不是热改）；拒绝 !shell.usable 的行——
+  把 bash 改成一个不可用的路径，热改进去等于让门永远跳过。
+- lib/settings/hot-row.js（新，+ .d.ts）：createHotRowHook({ isHot, adopt, accept, log })，是通用的
+  「这次更新能不能就地吃掉」分支器：不热 → proceed()；adopt 失败 → proceed()；成功 → accept(next)
+  后返回已解决 Promise。四个回调都包了 try/catch，log 自己抛错也不影响已完成的 adopt——留一个
+  半笑的 reload 比留一个半笑的 adopt 危险。
+- lib/components/delivery-gate/index.js：mount 时 installLiveGate(rawConfig)；早退的两条路径
+  （enabled:false、shell 不可用）都先 clearLiveGate——**没武装就不认账**，否则热改会写进一个没人
+  听的门；ctx.effect 里在 dispose 时清掉。hook 里每轮 gate.current() 取当前值和当前 shell，
+  onTurnStopping 的签名不动。
+- lib/index.js：整个插件注册一次 root.on('internal/update', createHotRowHook({...}))，isHot 比的是
+  上一份 hostConfig(rawConfig) 和这次的 next，accept 同时更新 rawConfig——mountRuntimeSettings
+  传下去的 config: () => rawConfig 是闭包，读到的就是新值。
+
+### 为什么 enabled 不做成热的
+
+开关决定的是「装不装」：hook 是在 mount 里挂的，effect 也是在 mount 里登记的。热改只能换取值，
+换不了「有没有这个 hook」。所以 enabled 留在重载那条路上，hotGateChange 在 enabled 变化时返回
+false——这也让「关掉门」不可能出现「界面显示已关、hook 还在拦」的半状态。
+
+### 证伪
+
+test/local/delivery-gate-live.test.mjs（17 条）里，三条是为「别自己骗自己」写的：
+
+1. **真实形状**：用 hostConfig({ 'delivery-gate': { enabled: true, maxRounds: 2 } }) 造前后两行，
+   确认判热、并且后台 section 能直接 adopt。手搓的 { maxRounds: 2 } 能过不算证据——Loader 交过来
+   的形状带 enabled，形状不同就可能出现「测试过、线上不过」。
+2. **键顺序**：同一份配置换个键序，hotGateChange 必须仍返回 false。
+3. **五种拒绝**（未武装、不可用 shell、enabled:false、adopt 抛错、无 proceed）都回到重载，一种没漏。
+
+另外把机制本身在**真 cordis 4.1.0**（从宿主 asar 拷出来的那份）上跑了一遍，不再只靠读源码推断：
+`dsh-ops-local-review/cordis-hook/hook-mechanism.mjs` 记录的输出是
+
+```
+no listener        applies = 3      // 两次保存 → 两次重建
+listener -> next() applies = 3      // 拦了又交给 Loader，同样重建
+listener -> resolve applies = 1     // 目标行为：配置照收，插件不动
+mixed              applies = 3 hook calls = [1,1,2]
+```
+
+第四行是真实用法的形状：热键改完不重建、结构性改动照旧重建，而且 `[1,1,2]` 说明重建后是新的 hook
+接手、旧的随 fiber 弃掉，**不会叠加**（叠加会让同一次保存被处理多遍）。同一轮还验了带 schema 的行在
+hook 之前就已被 `validate` 归一化——`hotGateChange` 拿 `hostConfig` 结果去比，靠的就是这一条。
+
+全套 bash test/local/run-all.sh → === overall PASS（含新 17 条），其余用例数与之前一致。
+
+### 边界
+
+- 只有 delivery-gate 走这条路。download-guard、panel、tui、bash 执行器等其他开关改完仍然重载；
+  要扩大范围就是给各自的 feature 再挂一个同样的钩子（hot-row.js 是通用的，feature 侧只要提供
+  isHot / adopt / accept 三个函数）。
+- 真机验证还没做：要重启宿主后才生效。判据是改 maxRounds 保存后 ops 工具**不**消失、日志里没有
+  那个 entry 的 reload 行；再改 enabled 确认仍会重载。
+
+## 五十四、交付门的开关原本在设置页上根本没有（2026-12-01，本地独有）
+
+### 怎么发现的
+
+第五十三节的热改要真机验证，得先把门打开；而门默认是关的（`lib/settings/merged.js:42`，
+`'delivery-gate': false`，注释写明 opt-in）。用户去设置页找，找不到，截图过来：
+dsh-ops-local 的配置页只有总开关、四个模式、unrestricted、其他（只有「数据采集」）、Bash 执行器、
+运行时状态、日志——**没有交付门**。
+
+### 原因
+
+设置页不是照着宿主 schema 生成的，是插件自己在 `lib/client.js` 里手写的 `GROUPS`：
+
+```js
+{ id: 'other', label: 'groupOther', hint: 'groupOtherHint', toggle: false, fields: Object.freeze([
+        field(at('panel', 'enabled'), 'featurePanel', 'featurePanelHint'),
+    ]) },
+```
+
+注释还写着「The three opt-in features share one card」，但卡片里只剩 `panel.enabled` 一个：
+源码 `lib/client/row-schema.js` 那张卡片有 `panel` / `tui` / `other.pwsh7Link` 三项，而后两个被
+`lib/local/profile.js` 的 `UNEXPOSED_SWITCHES`（fork 决定不上面板）滤掉，剩下 panel。
+delivery-gate 是后来加的 feature，宿主侧 `Config` 的描述符里有它（`merged.js:276`），于是
+**宿主认这个键、设置页却没有这一行**——这个功能从加进来那天起就没有入口。
+
+`lib/client.js` 是签入的 bundle（`package.json` 的 `exports["./client"]` 指向它），没有可跑的
+构建脚本，`lib/client/*.js` 是没有链路的源码。所以这类「源码加了、bundle 没跟上」的偏差不会有
+任何东西报警——除非专门钉一条测试。
+
+### 改法
+
+- `lib/client.js`（bundle，实际生效的那份）：`other` 卡片加 `field(at('delivery-gate', 'enabled'),
+  'featureDeliveryGate', 'featureDeliveryGateHint')`；英文/中文各加两条文案；`DEFAULTS` 加
+  `'delivery-gate.enabled': false`（缺省与 `ENABLED_BY_DEFAULT` 一致）。
+- `lib/client/row-schema.js`、`lib/client/locales.js`（源码）：同样的三处，保证将来真有构建时不会丢。
+- `test/local/client-seam.test.mjs`：原来的断言写的是「the feature card keeps only the surfaced switch」
+  → `['panel.enabled']`，现在改成 `['panel.enabled', 'delivery-gate.enabled']`，并补两条：
+  交付门不在 `UNEXPOSED_SWITCHES` 里、被 fork 藏起来的开关（tui、pwsh7Link）不许出现在卡片上。
+
+### 证伪（这次的重点）
+
+新增一组「bundle 与源码同形」的检查：对每个非模板卡片，bundle 里必须出现 `at('<sec>', '<key>')`；
+每个开关的 label/hint 键在 bundle 里必须中英各一份，且源码 locale 表也有；模式卡片因为共用
+`MODE_FIELDS` 模板，只检查 `modeGroup('<id>'` 存在。
+
+把 bundle 里那行删掉再跑：`FAIL the bundle renders delivery-gate.enabled` 和
+`FAIL bundle GROUPS match the source`（后者是更早就有的整体形状比对），两条同时红；放回去 60 条全绿。
+也就是说「源码有、bundle 没有」这类偏差现在会被测试挡下来，而不是等用户找不到入口才暴露。
+
+### 影响面
+
+- 只加一行开关，不改任何运行时逻辑；`bash test/local/run-all.sh` → `=== overall PASS`。
+- 交付门的行为、键名、默认值都没变，变的只是「能不能在界面上打开它」。
+
+## 五十五、热改真机取证：三种键各改一次，用台账证明重载与否（2026-12-01，本地独有）
+
+### 为什么要这么做
+
+第五十三节把「只改取值键不重载」写进了代码和单测，但那是进程内模拟。真机上要区分「热改生效」和
+「改了但没人理」，得找一个进程外的观测点：`~/.dsh/dsh-ops/publication/publication.jsonl` 的发布台账。
+会话级工具注册在这条链上，整行重载必然出现 `withdraw`（ptc:detach）紧跟 `register`（prompt:tail /
+ptc:register / shell:reconcile）；热改则不产生任何新行。
+
+### 四轮实测（同一宿主 PID 30232，同一 GUI 端口 50199）
+
+| 时刻 | 改什么 | 键的性质 | 台账输出 |
+|---|---|---|---|
+| 14:07:51 | 设置页保存 `enabled: true` | 结构键 | 14:07:39 withdraw x2 + register x6 |
+| 14:09:31 | YAML 加 `maxRounds: 3` | 取值键 | 8 秒内零新增 |
+| 14:10:25 | YAML 改 `enabled: false` | 结构键 | 14:10:28 withdraw x2 + register x6 |
+| 14:10:43 | YAML 复原 `enabled: true` | 结构键 | 14:10:46 withdraw x2 + register x6 |
+
+关键在第二、三轮成对：**同一条路径（直接写 cordis.patch.yml）改取值键不重载、改结构键 3 秒内重载**，
+所以第一轮的「零新增」不能解释成「YAML 改动根本没被宿主读到」。第三轮的副作用很直观：同一时刻
+`run_code` 里 `tools.ops_bash is not a function`，因为行正在 detach / re-register。
+
+### 顺手修的一句假话
+
+保存成功的 toast 原本是 `saved: 'Saved. The host reloaded this row.'`（中文「已保存，宿主已重新加载此行。」），
+那是「保存后整行必重载」时代的话。热改上线后取值键不会重载，这句话就是假的，改成：
+
+```
+saved: 'Saved. Value-only changes are live; the rest applies when the host reloads this row.'
+saved: '已保存。只改取值的设置已生效，其余等宿主重载此行后生效。'
+```
+
+`lib/client.js`（bundle，实际生效）与 `lib/client/locales.js`（源码）各中英一份，四处同改。
+`test/local/client-seam.test.mjs` 加三条：bundle 与源码都必须有中英两条 toast、都不许再是旧句子、
+bundle 与源码的 toast 必须逐字一致。把 bundle 那句改回旧句再跑，三条同时红
+（`no longer promises a reload on every save`、`tells value-only saves apart`、`matches the source table`），
+放回后 67 条全绿。
+
+### 没验到的部分
+
+真机证明的只是「不重载」。新值是否真被就地采用，靠 `test/local/delivery-gate-live.test.mjs` 对
+`adopt()` 的覆盖（校验失败整体不换、`deliveryGateOff` 判为重载）加 `gate.current()` 每次从闭包读当前值。
+另外宿主 logger 不落盘（`~/.dsh/logs/` 下只有 remote 通道日志），所以「哪一轮到底走了哪条分支」
+只能靠台账和文件状态推断，不能靠日志。
+
+### 附带确认
+
+门武装后不会刷屏：`lib/components/delivery-gate/index.js` 在 `findAcceptanceScript(cwd, config.scripts)`
+返回 null 时直接 return，而 `E:\deepseek-workspace` 下既没有 `verify.ps1` 也没有 `verify.sh`。
+但 `GUIDANCE` 那两行仍会注入每轮（「this workspace has an acceptance script」），在当前工作区这句话
+不成立——要么放一个验收脚本，要么把 `enabled` 关掉。
