@@ -2582,3 +2582,59 @@ if (panelId === undefined)
 
 - 行为变化：宿主能报 id 时逐字节不变（不 warn、badge 路径不变）；报不了时从「面板半死」变成「面板正常、角标不更新、日志说明」。
 - **要重启宿主才生效**。
+
+## 七十二、`{enabled, config}` 这个「已解析」信封不再被当成配置读（L19，2026-12-01）
+
+`lib/settings/merged.js` 的 `split()` 原来有一段：
+
+```js
+// A validated section can re-enter as its resolved slice; accepting that shape
+// keeps one validator for both calls instead of a second, drifting one.
+if (keys.includes('config') && keys.every(key => key === 'enabled' || key === 'config' || key === 'raw')) {
+    if (raw.raw !== undefined) return { enabled, rest: object(`${name}.raw`, raw.raw) };
+    return { enabled, rest: {}, resolved: raw.config };
+}
+```
+
+注释说「保留一个验证器」，实测这句不成立。把**本模块自己的输出**喂回去：
+
+| 段 | 结果 |
+| --- | --- |
+| discovery / download-guard / resultCache / panel / tui | `TypeError: Cannot read properties of undefined (reading 'slice')`（解析器读自己的列表字段） |
+| delivery-gate | 不抛，但 `raw` 是空对象 |
+| 四个 mode | `unknown key(s) "shellPolicy"`（早前已记过） |
+
+而 `raw` 是空的后果在 `hostConfig()`（`:271`）：
+
+```js
+out[feature] = state.raw === undefined ? { enabled: state.enabled } : { enabled: state.enabled, ...state.raw };
+```
+
+于是「先解析、再落盘」的往返会写回 `{"enabled": true}`——delivery-gate 的 `maxRounds`/`shell`/`scripts`、panel 的 `textLimit`、tui 的 `maxSessions` 全部消失，
+而且不报错。设置页保存走的正是 `hostConfig`。
+
+改法：这个信封不再是「可以接受的第二种写法」，而是明确拒绝：
+
+```js
+throw new ConfigError(`${name} was given its resolved slice; write the section's own keys instead`);
+```
+
+同时删掉六个 section 与 `modeState` 里已成死路的 `resolved` 分支（那段代码是唯一还会把 `resolved` 直通出去的地方）。
+留下一个例外：`other` 段的已解析体（`{pwsh7Link}`）本身**就是**合法 `raw`，`otherState` 继续解包，并保留 `raw` 供 `lib/index.js` 读取。
+
+### 验证
+
+`test/local/settings-resolved-envelope.test.mjs` 39 条：
+
+- 11 个段（4 个 mode + 6 个 feature + disk）各 3 条：喂回自己的 `{enabled, config}` 必须抛 `ConfigError`、消息里带段名、带「write the section's own keys instead」；
+- **真实往返**：`hostConfig(row)` 保留 `textLimit:123` / `maxRounds:2` / `maxSessions:2` / `maxAgeMs:1000`，再 `resolveMergedConfig(hostConfig(row))` 读回同样的值，开关也在——这是宿主保存后下一次加载真正走的路；
+- `hostConfig` 拿到已解析信封也抛（再也建不出「只有开关」的保存）；
+- `other` 仍能解包自己的 `{config:{pwsh7Link:true}}`，且 `raw` 里有该键。
+
+证伪：把接受分支放回去 → 35 条红。恢复后 39 绿，全套 `=== overall PASS`。
+
+### 影响面
+
+- 活体路径不变：宿主交给这一行的永远是 YAML 原文（`lib/index.js:38`、`lib/cli/result-cache.js:23`、`hostConfig` 的入参都一样），没有一处写 `{enabled, config}`；
+- 变化只在「有人试图用已解析结果当输入」时：以前是静默丢配置或抛内部 TypeError，现在是带段名的 `ConfigError`。
+- **要重启宿主才生效**（解析发生在挂载期）。
