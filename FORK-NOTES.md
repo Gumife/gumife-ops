@@ -1871,3 +1871,55 @@ curl 对「以 `-` 开头的词」不论位置都当选项，所以 `url: "-K/ho
 - 只影响 `provision-shells --pin` 这条路径与出厂 pin 表校验；出厂的 14 条 pin 都是 `https://` 开头，不受影响。
 - `curlArgs` 是本文件新导出，仅供测试断言 argv 形状。
 - **要重启宿主才生效**（`lib/cli/*` 由 CLI 入口加载；不经宿主的 `bin/dsh-ops.mjs` 也要重启宿主后才跑新代码）。
+
+## 六十一、provisioned 版本目录按字典序挑，装了新版仍跑旧版（L4，2026-12-01）
+
+`provisionedShell()` 从 `<DSH_HOME>/dsh-ops/shells/<kind>/<version>/` 里挑一个能跑的：
+
+```js
+versions = fs.readdirSync(store, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort()            // ← 没有比较函数，等于字符串字典序
+    .reverse();
+```
+
+字典序里 `'1.9.0' > '1.10.0'`（第 3 个字符 `9` > `1`），于是**先试 `1.9.0`**：一台已经装好 1.10.0 的机器，
+只要旧版本目录没清干净，就一直跑旧 shell。这不是「偶尔选错」，是排序规则本身错了。
+
+改法：新增导出纯函数 `compareVersionNames(left, right)` —— 点分段按数字比、缺段当 0（`1.0` == `1.0.0`）、
+`-` 之后按预发布处理（低于同核心的正式版，段内数字按数字比，`rc.10 > rc.2`；短的预发布排前），
+非数字段按文本比因而仍有确定顺序。`provisionedShell` 改成 `.sort(compareVersionNames).reverse()`。
+
+### 顺手纠正的注释（同一处判决的另一半）
+
+`lib/shells/paths.js` 与 `.d.ts` 里三处注释宣称「`cordis.patch.yml` 的 L3 `!!js` 表达式实现了同一规则」，
+并说 `test/shells-resolution.test.mjs` 断言两者一致。核对事实：
+
+- 仓内 `cordis.patch.yml` 只有 78 行，**没有任何 shell 探测表达式**（`!!js` 只出现在 `presets/ops-ptc.patch.yml` 的两个
+  `disabled: !!js process.platform ...`）；
+- `test/shells-resolution.test.mjs` 不存在（`test/` 下只有 `local/` 与 `worker-cases/`）；
+- `lib/shells/publish.js:10-16` 自己写着 PowerShell 归宿主所有、OPS 既不提供可执行文件也不改写宿主的执行器配置。
+
+也就是说「两边必须一致」的约定本来就没有第二边。注释改成陈述真实的所有者：这个模块是唯一决定布局顺序与版本选择的地方，
+宿主行不参与，YAML 里没有对应表达式。`.d.ts` 补 `compareVersionNames` 的声明。
+
+### 验证
+
+新增 `test/local/shells-version-order.test.mjs`（13 条，已接入 `run-all.sh`）：10 条比较规则（含 1.9.0/1.10.0、
+缺段补零、正式版高于预发布、`rc.10 > rc.2`、短预发布靠前、`nightly` 与数字名的反对称性），3 条真实目录
+（造 `1.9.0`/`1.10.0` 两个都带 `bin/pwsh.exe` 的版本目录 → 选中 1.10.0；再放一个只有目录没有 exe 的 `1.11.0` → 仍选 1.10.0；
+空 store → `undefined`，不抛）。
+
+证伪两向：
+
+- `.sort(compareVersionNames)` 改回 `.sort()` → 2 条红（选中的是 `"1.9.0"`）；
+- 把 `name.indexOf('-')` 固定成 `-1`（等于不识别预发布）→ 1 条红（`7.4.6` 与 `7.4.6-rc.1` 判反）。
+
+恢复后 13 全绿；全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+### 影响面
+
+- `provisionedShell` 的选择结果只在「同一个 kind 下存在多个版本目录」时才变；正常安装一份时行为不变。
+- 顺带修正的注释不改变任何运行时行为。
+- **要重启宿主才生效。**
