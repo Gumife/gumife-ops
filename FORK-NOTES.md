@@ -2638,3 +2638,44 @@ throw new ConfigError(`${name} was given its resolved slice; write the section's
 - 活体路径不变：宿主交给这一行的永远是 YAML 原文（`lib/index.js:38`、`lib/cli/result-cache.js:23`、`hostConfig` 的入参都一样），没有一处写 `{enabled, config}`；
 - 变化只在「有人试图用已解析结果当输入」时：以前是静默丢配置或抛内部 TypeError，现在是带段名的 `ConfigError`。
 - **要重启宿主才生效**（解析发生在挂载期）。
+
+## 七十三、磁盘测量把一个配额从头用到尾，不再每层重发（L13，2026-12-01）
+
+`lib/disk/measure.js` 的 `measureFamily` 会对每个匹配的子目录同时做两件事：按同一 pattern 递归 `measureFamily(child, …)`，
+再 `measureTree(child, …)` 统计整棵子树。两处都**原样传 `maxEntries`**，`visited` 又是每个目录自己从 0 数起，
+于是配额在每一层都被重新发满；而且 `measureFamily` 的自我递归**没有深度上限**（`measureTree` 有 `maxDepth`，它没有）。
+一棵宽且深的临时树因此按「每层一份配额」花掉工作，实测 120 个目录、`maxEntries: 12` 时旧代码 43 次 `lstat`、新代码 14 次；
+同样的树把 `maxEntries` 放大，差距按层数成倍拉开。
+
+改法：把配额做成**一个共享对象**并逐层传下去，同时补上深度闸。
+
+```js
+// measureTree / measureFamily
+const budget = options.budget ?? { left: maxEntries };   // measureTree 单独调用时是 Infinity
+…
+if (visited >= maxEntries || budget.left <= 0) { …truncated… }
+visited += 1;
+budget.left -= 1;
+```
+
+嵌套调用改成 `{ …, depth: depth + 1, budget }` 与 `measureTree(child, { maxEntries: Math.max(1, budget.left), …, budget })`；
+`measureFamily` 在 `depth >= maxDepth` 时记一条 `depth-budget` 跳过、不再下钻——与 `measureTree` 在同一深度停下。
+`measureTree` 单独调用（`lib/disk/status.js` 的普通根）不传 `budget`，行为不变。
+
+### 验证
+
+`test/local/disk-measure-budget.test.mjs` 16 条，全部真跑真目录：
+
+- 宽深家族（扇出 3、四层，共 120 个目录）`maxEntries: 12`：`truncated === true`、`lstat` 调用 **≤ 20**（旧代码 43）、跳过项里出现 `entry-budget`；
+- 深链（8 层）`maxDepth: 2`：跳过项里出现 `depth-budget`、`lstat` ≤ 40、不再无界下钻；
+- 小家族回归：`count`/`bytes`/`files`/`samples`/`truncated`/`skippedCount` 与手算一致（非匹配名不算跳过）；
+- 单独 `measureTree`：字节、文件数、ageMs 正常，自带 `maxEntries: 1` 仍截断。
+
+证伪：把嵌套调用退回「原样传 `maxEntries`、无 `depth`、无深度闸」→ 2 条红（`43 lstat calls for a 12-entry allowance`、`depth-budget` 缺失）。恢复后 16 绿，全套 `=== overall PASS`。
+
+### 影响面
+
+- 小树逐字节一致；**超预算的大树会比以前更早停**，`bytes`/`files` 因此更小、同时 `truncated: true`——这是「一个配额用到底」的应有结果，
+  `docs/disk-and-cache.md:87` 与 `docs/磁盘与缓存.md:69` 对 `maxEntries` 的措辞（「单个资源遍历上限」）本来就该这么读；
+- `disk status` 是只读报告，界面上只表现为数字与 `truncated` 标记。
+- **要重启宿主才生效**。
