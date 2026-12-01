@@ -1,0 +1,6 @@
+{
+  "name": "dsh-ops-delivery-gate",
+  "description": "Run the workspace acceptance script when a turn stops and refuse delivery while it fails. Inert until delivery-gate.scripts names a script.",
+  "icon": "./icon.png",
+  "type": "module"
+}

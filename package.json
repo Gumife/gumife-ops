@@ -96,6 +96,12 @@
     "./download-guard/package.json": "./lib/components/download-guard/package.json",
     "./download-guard/locale/*.json": "./lib/components/download-guard/locale/*.json",
     "./download-guard/icon": "./lib/components/download-guard/icon.png",
+    "./delivery-gate": {
+      "default": "./lib/components/delivery-gate/index.js"
+    },
+    "./delivery-gate/package.json": "./lib/components/delivery-gate/package.json",
+    "./delivery-gate/locale/*.json": "./lib/components/delivery-gate/locale/*.json",
+    "./delivery-gate/icon": "./lib/components/delivery-gate/icon.png",
     "./hide-official": {
       "default": "./lib/components/hide-official/index.js"
     },

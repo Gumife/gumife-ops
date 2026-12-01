@@ -142,6 +142,10 @@ falling back to the built-in surface; scoped diagnostics remain accessible.
 | `denyCredentialReads` | true; Native-only override, PTC rejects overrides and retains its boundary |
 | `downloadGuard.template` | empty; inert until set. A suggested command with standalone unquoted `{url}` (required) and optional `{file}` arguments; never executed automatically |
 | `downloadGuard.shell` | `bash` by default; `pwsh` quotes suggested arguments for PowerShell. See [download guard](download-guard.md) for the opt-in row section and detection limits |
+| `delivery-gate.enabled` | false; runs a workspace acceptance script when a turn stops and steers back with the tail of a failure. See [delivery gate](delivery-gate.md) |
+| `delivery-gate.scripts` | first existing name wins; Windows defaults `verify.ps1`→`verify.sh`, elsewhere the reverse |
+| `delivery-gate.maxRounds` / `timeoutMs` / `minGapMs` / `tailChars` | 2 / 900000 / 15000 / 1200; re-steer budget per session (the run keeps happening past it), single-run timeout, minimum gap between two automatic runs, tail characters kept |
+| `delivery-gate.shell` | empty; bash that runs a non-`.ps1` script. Empty means Git Bash is looked up on Windows and `/bin/bash` is used elsewhere; no usable bash disables the row instead of failing every turn |
 | `allowSystemShellFallback` | false; retained for compatibility, never enables implicit Windows Bash fallback; use explicit `bashPath` |
 
 In 0.5, enabling official-tool replacement does not guarantee that a conditional official tool disappears from the model's tool table. When the OPS counterpart has conditional admission, OPS keeps the official registration visible and guards its dispatch only when the same captured step toolSet admits the counterpart and the consumer still has current authority. An absent, revoked or not-yet-ready counterpart cannot disable the official tool as well. Safe unconditional resident replacements may still use host restrictions. OPS never wraps official definitions or hides tools from inside admission conditions or prompt assembly.

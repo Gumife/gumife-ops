@@ -1,0 +1,50 @@
+# 交付门
+
+单行 `dsh-ops` 的可选 `delivery-gate` 段：回合结束时跑一次工作区验收脚本，
+不通过就把失败尾部回灌给模型，而不是让它照常宣布完成。默认关闭——装了包但没开
+这一段的行，不注册监听、不注入提示词。
+
+```yaml
+config:
+  delivery-gate:
+    enabled: true
+    scripts: [verify.ps1, verify.sh]
+    maxRounds: 2
+    timeoutMs: 900000
+    minGapMs: 15000
+    tailChars: 1200
+    shell: 'C:\Program Files\Git\bin\bash.exe'
+```
+
+`scripts` 按序找第一个存在的文件（默认 Windows 先 `verify.ps1` 后 `verify.sh`，
+其它平台相反）。`.ps1` 走 `pwsh -NoProfile -NonInteractive -File`，其余走 `shell` 指定的那个，
+不填则 Windows 用 `bash`、其它平台用 `/bin/bash`。`DSH_DELIVERY_GATE=0` 关、
+`=1` 开，不改配置行。
+
+之所以有 `shell` 这一项：Windows 的 `PATH` 里第一个 `bash` 通常是
+`C:\Windows\System32\bash.exe`，也就是 WSL 启动器——机器上没装发行版时它只打一行
+提示就退 1，脚本根本没跑，门却会把它当成验收失败，于是每轮都误拦。留空时门去找
+`%ProgramFiles%\Git\bin\bash.exe` 和 `%ProgramFiles(x86)%\Git\bin\bash.exe`；
+Git Bash 装在别处、或想让别的 shell 跑验收，就显式填。一个可用 bash 都找不到时，
+门只写一行 `disabled:` 日志然后不接管回合——每轮都拦在一个从没跑过的脚本上，
+比干脆关掉更糟。
+
+机制：`agent/turn-stopping` 时解析会话工作区、跑一次脚本、读退出码。退出码 0
+清掉本会话的失败预算；非 0 则回灌一条 user 消息，带输出末尾 `tailChars` 个字符
+和「先别交付」的指令，同一会话最多 `maxRounds` 次。`maxRounds` 只限制"回灌"：
+超预算后脚本照跑、结果照记，只是不再催模型重试，免得一个已知失败的套件无限循环；
+填 `0` 保留诊断跑、关掉回灌。同一回合的两次自动验收至少隔 `minGapMs`，且永不并发。
+
+交付门只加一层，不接管回合：
+
+- 拿不到工作区或找不到脚本：不跑，绝不回落到宿主进程目录。
+- 解释器不存在（`ENOENT`）、启动失败、插件自身出错：一律算跳过，不算失败。
+- 脚本在独立进程组里跑（Windows 用 `taskkill /T`），每次跑完都清掉它留下的
+  后台进程。
+- 输出只留尾部（每条流 128 KiB 环形保留），回灌时加代码围栏并标明是脚本输出，
+  不是用户指令。
+
+它不写脚本、不改脚本、不选脚本，不做任何联网探测，不验证「脚本通过」是否真的
+覆盖了本次工作，也不替代人工验收。脚本卡住会在 `timeoutMs` 被终止。
+
+回灌是建议性的：模型仍可回答。需要硬停机时，靠脚本自身的失败处理。
