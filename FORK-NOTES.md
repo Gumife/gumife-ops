@@ -2038,3 +2038,66 @@ traversals」）没有任何引用——一个「只列目录」的分表躺在�
 - 不改变发给原生侧的 `deny_roots` 内容（改动前后同一组字符串），因此不需要重启也能解释既有行为；
   但源码变了，**要重启宿主才生效**（对你没有可观察差异）。
 - Windows 上 `privateOwner` 那条已知问题与此无关，仍按用户要求先不动。
+
+## 六十四、退役旧行的闸门认错了包名，等于常开（L26，2026-12-01）
+
+`lib/settings/legacy.js` 的 `mergedBundle()` 判定「本包是否发布合并后的单行 bundle」：读自带的
+`cordis.patch.yml`，找 `- id: dsh-ops` 后面紧跟 `name: dsh-ops` 的条目。上游把这个文件写成 `dsh-ops`，
+本仓的行写的是 `dsh-ops-local`（`cordis.patch.yml:10-11`），所以：
+
+- 旧正则 `/- id: dsh-ops\s*\n\s+name: dsh-ops/` 对自带文件**恒不匹配**（实测 `false`；把包名换成本仓的
+  写法则 `true`）；
+- `mergedBundle()` 因此恒为 `false`，`retired()` 的第一个否定条件永远成立 → **恒 `false`**；
+- 于是这道「保存的旧组件行不得再挂一份」的闸门等于常开。
+
+这道闸门不是死代码：`lib/components/*/index.js` 与 `lib/discovery/index.js` 共 13 个模块在 `apply()` 开头
+以别名 `retired as retiredLegacyRow` 调用它（`background`、`file`、`panel`、`shell`、`tui`、`discovery`、
+`mode-minimal`、`mode-standard`、`mode-ptc`、`mode-cordis`、`mode-ops-ptc`、`official-tool-hiding`、
+`publication/ptc`）。模块头注释说的风险是真的：一个旧 profile 里 `- id: <specifier>` + `name: <specifier>`
+的条目会被 Loader 当成独立行挂起来，与合并行各挂一份同一功能。
+
+### 改法
+
+包名不再写字面量，改为从 `IDENTITY.packageName` 取（`lib/local/profile.js`，本仓唯一的身份来源），
+并抽出可测的纯函数：
+
+```js
+export function mergedRowIn(patch, packageName = IDENTITY.packageName) {
+    if (typeof patch !== 'string' || typeof packageName !== 'string' || packageName === '')
+        return false;
+    const specifier = packageName.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+    return new RegExp(`- id: ${specifier}\\s*\\n\\s+name: ${specifier}`, 'u').test(patch);
+}
+```
+
+`mergedBundle()` 改为 `merged = mergedRowIn(readFileSync(...))`。要点：
+
+- **id 与 name 都要在老位置上**：只有 `- id:` 没有 `name:` 的条目不是声明（活体 profile 里的
+  `- id: dsh-ops-local` 就只带 `config:`，它是覆盖自带行的 config，不是新行）。
+- 包名进正则前转义，免得将来出现带 `.` 的 specifier 被当通配。
+- 名字必须来自 `IDENTITY`：写死任何一个包名，都会在下次改名时重演这次事故（测试同时守这条：
+  `mergedRowIn('- id: dsh-ops\n    name: dsh-ops')` 必须为 `false`）。
+
+### 验证
+
+新增 `test/local/legacy-row.test.mjs`（17 条，已接入 `run-all.sh`）：
+
+- 自带 patch → `mergedRowIn` 与 `mergedBundle()` 都为 `true`（这条就是本次回归）；
+- 上游形状的 `- id: dsh-ops / name: dsh-ops` → `false`；只有 id → `false`；id 与 name 不同 → `false`；
+  同一行写完 → `false`；tab 缩进 → `true`；非字符串/空 → `false`；
+- 带点的 specifier 按字面匹配（`dsh-ops.x` 命中，`dsh-opsXx` 不命中）；
+- `retired(ctx,'tui')` 现在为 `true` 且只 warn 一次、文案带行名；`ctx` 缺失不拒；`beginMergedRow()` 窗口内不拒、
+  `endMergedRow()` 后恢复；`DSH_OPS_LEGACY_ROWS=1` 可保留旧行做验证，删掉环境变量后恢复拒绝；
+- 源码守卫：13 个旧行模块都必须真的调用 `retiredLegacyRow(`。
+
+证伪：把 `mergedRowIn` 的默认包名改回字面量 `'dsh-ops'` → **8 条红**（自带 patch 两条、上游形状那条反向、
+缩进那条、四条 `retired()` 断言）。恢复后 17 全绿；全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+### 影响面（有行为变化）
+
+- 重启后，**任何以独立行形式挂载的旧组件会被拒绝挂载**并记一条 warn（`dsh-ops: the saved "<name>" row is
+retired; the single dsh-ops row configures it. Remove that patch entry.`）。这正是设计意图，但它是本次唯一
+  可观察的行为变化，需要时用 `DSH_OPS_LEGACY_ROWS=1` 临时放行。
+- 活体 profile（`~/.dsh/profiles/desktop/cordis.patch.yml:2805-2806`）里有一条 `- id: dsh-ops-tui` +
+  `disabled: true`，没有 `name:`，本来就不挂载；本次改动对它没有影响。
+- **要重启宿主才生效。**

@@ -1,4 +1,12 @@
 import type { Context } from '../adapter/dsh/types.js';
+/**
+ * Whether a patch body inserts the merged row: an entry whose id and name are
+ * both this package's specifier.
+ * @param patch - the patch text.
+ * @param packageName - the specifier to look for; defaults to this package.
+ * @returns whether the merged row is declared.
+ */
+export declare function mergedRowIn(patch: unknown, packageName?: string): boolean;
 /** Whether this package ships the merged single-row bundle. */
 export declare function mergedBundle(): boolean;
 /** Mark the window in which the merged row mounts its own features. */
