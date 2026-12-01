@@ -64,8 +64,10 @@ const offenders = walk(libRoot)
     .filter(file => file.endsWith('.js') || file.endsWith('.d.ts'))
     .filter(file => {
     const rel = path.relative(libRoot, file).split(path.sep).join('/');
-    // The profile module owns the literals; the prebuilt client bundle still inlines its own copy.
-    return rel !== 'client.js' && !rel.startsWith('local/');
+    // The profile module owns the literals. The client bundle and the client sources under
+    // lib/client/ still inline their own copy of the package name; identity-consistency.test.mjs
+    // is what keeps those copies equal to the package name, so the exemption stays narrow.
+    return !rel.startsWith('local/') && rel !== 'client.js' && !rel.startsWith('client/');
 })
     .filter(file => readFileSync(file, 'utf8').includes(IDENTITY.packageName));
 ok('identity literals are confined to lib/local', offenders.length === 0, offenders.join(', '));

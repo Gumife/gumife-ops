@@ -74,9 +74,10 @@ Usage:
                                   after stopping all OPS hosts with --yes --all-hosts-stopped.
                                   spill-report reports the ledger of host spill files; preview
                                   deletions unless --sweep --yes. --json prints the raw report.
-  dsh-ops result-cache [status|reclaim] [--apply] [--json] [--config <file>]
+  dsh-ops result-cache [status|reclaim] [--apply --all-hosts-stopped] [--json] [--config <file>]
                                   Report result-cache roots under the temp directory; reclaim
-                                  previews unless --apply. Stop every OPS host before applying.
+                                  previews unless --apply, and --apply needs --all-hosts-stopped:
+                                  a lock-only root is reclaimed only once no writer can hold it.
   dsh-ops upgrade-host-pwsh [--yes] [--dry-run]
                                   Preview/run standard Windows PowerShell 7 installation through
                                   WinGet. Restart DSH; custom host pwshPath remains authoritative.
@@ -166,7 +167,7 @@ async function main() {
     case 'upgrade-host-pwsh':
       return commandUpgradeHostPwsh({ yes: values.yes, dryRun: values['dry-run'] })
     case 'result-cache':
-      return commandResultCache(positionals[1], { apply: values.apply === true, json: values.json === true, configFile: values.config })
+      return commandResultCache(positionals[1], { apply: values.apply === true, allHostsStopped: values['all-hosts-stopped'] === true, json: values.json === true, configFile: values.config })
     case 'bash-runtime':
       return commandBashRuntime(positionals[1], { yes: values.yes, dryRun: values['dry-run'], force: values.force, configFile: values.config, path: values.path, allHostsStopped: values['all-hosts-stopped'], json: values.json === true, sweep: values.sweep === true })
     case 'ladder':

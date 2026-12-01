@@ -38,5 +38,24 @@ check('the worker receipt pins a full sha256 and its upstream origin', () => {
     if (typeof provenance.upstream_version !== 'string') throw new Error('no upstream_version');
     if (typeof provenance.note !== 'string' || provenance.note.length === 0) throw new Error('no provenance note');
 });
+// M11: the shipped bundle is a hand-patched artifact, so the client sources can drift from it
+// unnoticed. Both name this package: PACKAGE gates the status card, and the fallback service key
+// is the package name. (`remote.opsSettings` is the documented primary key and is not a package
+// name, so only the fallback is checked.)
+check('the client sources and the shipped bundle name this package, not the upstream one', () => {
+    // lib/client/index.js registers under the row id, not a PACKAGE constant, so PACKAGE is required
+    // only where it is declared; every file must still name this package in its fallback key.
+    const inspect = (rel, needsPackage) => {
+        const text = readFileSync(path.join(root, rel), 'utf8');
+        const name = /const PACKAGE = '([^']+)'/u.exec(text)?.[1];
+        if (needsPackage && name !== pkg.name) throw new Error(rel + ' PACKAGE ' + name);
+        if (!needsPackage && /const PACKAGE = '([^']+)'/u.test(text)) throw new Error(rel + ' unexpectedly declares PACKAGE');
+        for (const match of text.matchAll(/ctx\.get\('remote\.(dsh-ops[^']*)'\)/gu))
+            if (match[1] !== pkg.name) throw new Error(rel + ' fallback service key remote.' + match[1]);
+    };
+    inspect('lib/client.js', true);
+    inspect('lib/client/detail.js', true);
+    inspect('lib/client/index.js', false);
+});
 console.log(`=== ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exitCode = 1;

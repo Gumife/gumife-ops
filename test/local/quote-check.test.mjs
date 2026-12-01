@@ -121,3 +121,16 @@ test('ptc.js mounts the check beside the standing rules', async () => {
     const quotes = source.indexOf('mountQuoteCheck(entry.ctx, agent)');
     assert.ok(standing > 0 && quotes > standing, 'the quote check must mount beside the standing rules');
 });
+
+test('a quote cannot be stitched from the tail of one message and the head of the next', () => {
+    // Whitespace is not evidence, so one glued string would match this fabricated phrase; the
+    // per-piece comparison keeps the two messages apart.
+    const session = sessionOf(['the tail is the quick', 'brown fox jumps']);
+    assert.deepEqual(unfoundQuotes(['「the quickbrown fox」'], sessionOf(['the tail is the quick', 'brown fox jumps'])), ['the quickbrown fox']);
+    assert.equal(quoteCheck(session, { todos: [{ content: '「the quickbrown fox」' }] })?.info?.code, 'QUOTE_NOT_FOUND');
+});
+
+test('a quote that merely reflowed inside one message still passes', () => {
+    assert.deepEqual(unfoundQuotes(['「ship it」'], ['the task is 「ship it」 today']), []);
+    assert.deepEqual(unfoundQuotes(['「ship it」'], ['the task is 「ship \n it」 today']), []);
+});
