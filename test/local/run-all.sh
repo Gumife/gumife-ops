@@ -56,6 +56,7 @@ run runtime-snapshot-rejection node "$DIR/runtime-snapshot-rejection.test.mjs"
 run panel-fold-histogram node "$DIR/panel-fold-histogram.test.mjs"
 run tui-panel-lookup node "$DIR/tui-panel-lookup.test.mjs"
 run settings-resolved-envelope node "$DIR/settings-resolved-envelope.test.mjs"
+run disk-measure-budget node "$DIR/disk-measure-budget.test.mjs"
 run worker-cases-replay   bash "$DIR/worker-cases/run-cases.sh"
 run worker-case-asserts   node "$DIR/worker-cases/check-cases.mjs"
 if [ "$fail" -eq 0 ]; then echo "=== overall PASS"; else echo "=== overall FAIL"; fi
