@@ -1988,3 +1988,53 @@ Windows 上文件被别的进程拿着还会是 EPERM/EACCES。这两种都不�
 - Windows 上清扫器整体仍受 H2 那条已知问题影响（`privateOwner` 用 POSIX 权限位，恒判 `foreign-owner`），
   本项不让它变好也不让它变坏——那条用户明确先不动。
 - **要重启宿主才生效。**
+
+## 六十三、凭证根表的注释在说另一件事（L24，2026-12-01）
+
+审查记录是「`credentialRoots` 把 `.npmrc`/`.netrc`/`.git-credentials` 当目录下发」。查下去，**行为不是缺陷，
+注释才是**。三处事实：
+
+1. `credentialRoots()` 只被 `lib/execution/files.js:191` 与 `lib/execution/jobs.js:103` 调用，结果直接进
+   `workerEnvelope` 的 `deny_roots` 字段。
+2. 原生侧读它的是 `native/crates/ops-protocol/src/lib.rs:129-151` 的 `denies_path`：
+   `target == root || target.starts_with(root + "/")`，**逐条路径比对**。也就是说一个文件形状的根
+   命中的就是那个文件本身，它「上面的目录」不受牵连——从没出现过「跳过父目录」这回事。
+3. 所以把 `.npmrc` 当根下发是正确的：遍历在 `ops-search/src/lib.rs:177` 用 `denies_path(&child)` 逐项跳过，
+   `.npmrc` 连名字都不会出现在递归列表里。若真按注释「只返回目录形状」，递归列 home 就会把
+   `.npmrc`、`.netrc`、`.git-credentials` 的**文件名**说出来。
+
+对不上的地方在文档与死代码：`credentialRoots` 的 docstring（原 :140-149）写着「Only the directory-shaped
+suffixes are returned: a file such as `.npmrc` is not a root to walk around, and skipping its parent would hide
+the whole home directory」，`.d.ts` 同段照抄；而 `CREDENTIAL_DIR_SUFFIXES`（原 :44-51，注释「used to skip
+traversals」）没有任何引用——一个「只列目录」的分表躺在那里，配着一段声称它生效的注释。
+
+这才是要修的东西：**注释描述了一个更弱的行为**。谁按注释「修正」`credentialRoots` 去用那张分表，
+就是静默降级这道栅栏，而且测试看不出来（当时没有针对根表的断言）。
+
+### 改法
+
+- 删掉 `CREDENTIAL_DIR_SUFFIXES`（死常量，且它编码的是错误前提）。
+- `lib/credential-policy.js` 与 `lib/credential-policy.d.ts` 的 `credentialRoots` 段落重写：说明**每个后缀都下发**、
+  文件形状的也在内；说明 worker 是「比对访问到的每条路径，相等或以 `root + '/'` 开头就跳过」，
+  **不裁剪祖先**；说明只下发目录形状会让递归列 home 说出凭证文件名。
+- 行为一行没动——这是本项最容易做错的地方：把注释当真去改代码，就等于放水。
+
+### 验证
+
+新增 `test/local/credential-roots.test.mjs`（27 条，已接入 `run-all.sh` 的 `provision-pin` 之后）：
+
+- 8 条文件形状后缀逐个断言是 deny root，5 条目录形状同理，外加「每个后缀都成为根」「根已去重」；
+- 栅栏语义：`.npmrc` 被拒且 `matched` 报 `.npmrc`、`.ssh/id_ed25519` 被拒、**home 本身不被拒**、
+  `.config` 不被拒而 `.config/gcloud/x` 被拒、`.npmrc2` 与 `.ssh-notes` 这类同形名不被拒；
+- `DSH_OPS_DENY_READ` 的绝对项与相对 home 项都成为根，且环境变量重复某个后缀不产生第二份；
+- 源码守卫：`CREDENTIAL_DIR_SUFFIXES` 不得复现，docstring 必须提到「file-shaped ones included」。
+
+证伪：把 `credentialRoots` 改成只迭代 `['.ssh','.aws','.azure','.config/gcloud','.kube']`（即按旧注释行事）
+→ **10 条红**（8 条文件后缀 + 「每个后缀都成为根」+ 环境变量重复项那条），报告里还列全了缺失的 8 个后缀。
+恢复后 27 全绿；全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+### 影响面
+
+- 不改变发给原生侧的 `deny_roots` 内容（改动前后同一组字符串），因此不需要重启也能解释既有行为；
+  但源码变了，**要重启宿主才生效**（对你没有可观察差异）。
+- Windows 上 `privateOwner` 那条已知问题与此无关，仍按用户要求先不动。
