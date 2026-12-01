@@ -1827,3 +1827,47 @@ Never unlink a live lock.」，锁 inode 由 `create_new` 选定（同文件 :11
 - 三处都是纯逻辑收紧，不改参数、不改结果形状。
 - 新增测试三条已接入 `run-all.sh`（`provision-pin`、`companion-version`、`result-cache-gc-lock`），全套 `=== overall PASS`。
 - **要重启宿主才生效**。
+
+## 六十、pin 表里的下载地址能当 curl 选项读（M2，2026-12-01）
+
+`--pin` 是算子给的一张表，`validatePin` 对它做校验——但 `url` 只过了 `text()`（非空字符串），
+`curlAsset` 又把它放在 argv 末尾：
+
+```js
+const args = ['--location', '--fail', '--silent', '--show-error', '--output', file];
+if (proxy !== undefined) args.push('--proxy', proxy);
+args.push(pin.url);
+```
+
+curl 对「以 `-` 开头的词」不论位置都当选项，所以 `url: "-K/home/me/curlrc"` 会加载一份配置、
+`"--config=..."` 同理，`--output` 被后到的选项覆盖，写到哪里由那张表决定。前提是有人真的用 `--pin`
+喂了一张不可信的表（M1 的前提，已修），但这条的成本极低，没有理由留着。
+
+改法两处，互为保险：
+
+1. `validatePin` 里 `url` 走新的 `webUrl()`：必须以字面量 `http(s)://` 开头、必须能被 `URL` 解析、
+   协议只能是 http/https，否则抛 `pins[i].url must be an absolute http(s) URL`。
+   这一条顺带拦掉一类静默错：`new URL('https:relative')` 是合法的，主机名会变成 `relative`——
+   少写两撇斜杠的 pin 会去另一台主机下载，而不是报错。
+2. `curlAsset` 的 argv 抽成导出的纯函数 `curlArgs({pin, file, proxy})`，url 之前加一个裸 `--` 结束选项解析。
+   `NIUBASH_PIN` 那条内部下载也走同一函数，一并受保护。
+
+### 验证
+
+`test/local/provision-pin.test.mjs` 从 17 条扩到 28 条：新增 6 条拒绝（`-K/home/me/curlrc`、
+`--config=/tmp/x`、`file:///etc/passwd`、`ftp://host/x.tgz`、`not a url`、`https:relative`）、
+2 条放行（正常 https 与 `http://127.0.0.1:8080/...`）、1 条「出厂 pin 表全是 http(s)」、
+2 条 argv 形状（url 前是裸 `--`；带代理时 `--proxy <url>` 是真实选项且 url 仍在最后）。
+
+证伪两向：
+
+- 去掉 `args.push('--', pin.url)` 里的 `--` → 2 条 argv 断言红（`["--output","out.tgz","https://…"]`）；
+- `url: webUrl('url')` 改回 `text('url')` → 6 条拒绝断言全红（`accepted`）。
+
+恢复后 28 通过；全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+### 影响面
+
+- 只影响 `provision-shells --pin` 这条路径与出厂 pin 表校验；出厂的 14 条 pin 都是 `https://` 开头，不受影响。
+- `curlArgs` 是本文件新导出，仅供测试断言 argv 形状。
+- **要重启宿主才生效**（`lib/cli/*` 由 CLI 入口加载；不经宿主的 `bin/dsh-ops.mjs` 也要重启宿主后才跑新代码）。
