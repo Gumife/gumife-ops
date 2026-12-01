@@ -2453,3 +2453,48 @@ const owned = Array.isArray(runtime.snapshot?.managed)
 
 - 行为变化：只在「snapshot 缺 managed / 条目缺 owned」时可见——以前是面板崩溃，现在是按钮不显示。
 - **前端改动要重启宿主才生效**（packaged 版没有 dev:web watcher）。
+
+## 六十九、配置被宿主拒掉时，面板不再假装跑的是默认配置（L18，2026-12-01）
+
+`lib/settings/runtime-actions.js:51-56` 原文：
+
+```js
+let merged;
+try { merged = resolveMergedConfig(this.options.config?.()); }
+catch { merged = resolveMergedConfig({}); }
+```
+
+这一行 catch 把「这一行被宿主拒绝」变成「按默认配置回答」。后果不是小瑕疵：
+
+- 每个 mode 的 `enabled`/`available`/`source` 全部来自默认值，于是页面上会出现一个**宿主里并不存在的执行器**；
+  真正被操作员配的那个反而显示为 absent。
+- 拒绝原因被完全丢掉——操作员看到的是「都正常」，而 `lib/index.js` 早就在 ConfigError 时写了 config-failure 通知，两处对着打架。
+
+改法分三层：
+
+1. `lib/settings/merged.js` 新增导出 `readMergedConfig(read)`：读 getter 与解析各包一次 try，返回 `{merged}` 或 `{configError}`。
+   getter 自己抛错也算拒绝（原来 `this.options.config?.()` 抛在 try 里，会被同一个 catch 吞掉）。
+2. `modeViews()` 在 `read.merged === undefined` 时**不回落**：每个 mode 报 `available: false, source: 'missing', detail: 'Configuration rejected: …'`，
+   `enabled: false`（这一次挂载确实什么都没发布），并把同一个 `configError` 挂进 snapshot。
+3. `lib/client/detail.js` 与 bundle 的 `statusView`：`const note = snapshot?.configError ?? t('runtimeHelp');` —— 拒绝原因直接出现在卡片脚注，
+   而不是用「随包载荷无需安装…」那段与现场无关的帮助文本。
+
+`lib/settings/runtime-contract.d.ts` 的 `RuntimeSnapshot` 增加可选 `configError?: string`。
+
+### 验证
+
+`test/local/runtime-snapshot-rejection.test.mjs` 22 条，直接 `new RuntimeActions({config})` 调真 `snapshot()`（`runtime-actions.js` 可在测试进程里直接 import）：
+
+- 拒绝行：`configError` 含 `unknown section "nope"`；四个 mode 全部 `available === false && source === 'missing'`；`detail` 以 `Configuration rejected: ` 开头；`enabled` 全 false；`bash` 不发明；
+- getter 自己抛 `<row is unreadable>`：`configError` 原样保留、mode detail 同步；
+- 能解析的行：没有 `configError`、四个 mode 齐全、`available` 是布尔而不是拒绝文案；
+- `readMergedConfig` 三种输入（可解析 / 被拒 / 没有 getter）分别落到 `merged` 与 `configError`；
+- 形状：`runtime-actions.js` 里不得再出现 `resolveMergedConfig({})`，且必须把 `configError` 放进返回值；
+- 两份页面文件里的 `note` 表达式抠出来求值：无 snapshot / 已解析 → 帮助文本；带 `configError` → 拒绝原因。
+
+三向证伪：把「被拒→默认值」加回去 → 8 红；页面改回 `t('runtimeHelp')` → 3 红；`readMergedConfig` 把 getter 抛错也回落 → 3 红。恢复后 22 绿，全套 `=== overall PASS`。
+
+### 影响面
+
+- 行为变化：只在「这一行被宿主拒绝」时可见；正常行逐字节不变。
+- **前端改动要重启宿主才生效**。

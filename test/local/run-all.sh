@@ -52,6 +52,7 @@ run pending-scratch-gone node "$DIR/pending-scratch-gone.test.mjs"
 run cache-reclaim-aside node "$DIR/cache-reclaim-aside.test.mjs"
 run managed-bash-receipt node "$DIR/managed-bash-receipt.test.mjs"
 run client-owned-flag node "$DIR/client-owned-flag.test.mjs"
+run runtime-snapshot-rejection node "$DIR/runtime-snapshot-rejection.test.mjs"
 run worker-cases-replay   bash "$DIR/worker-cases/run-cases.sh"
 run worker-case-asserts   node "$DIR/worker-cases/check-cases.mjs"
 if [ "$fail" -eq 0 ]; then echo "=== overall PASS"; else echo "=== overall FAIL"; fi

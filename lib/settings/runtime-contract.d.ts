@@ -43,6 +43,8 @@ export interface RuntimeSnapshot {
     /** The single resolution every enabled mode shares; absent when they disagree. */
     bash?: BashResolutionView;
     modes: ModeBashView[];
+    /** Why the row was rejected, when it was; every mode view then reports it too. */
+    configError?: string;
     /** Detected Git Bash/MSYS executables the operator may pick. */
     git: string[];
     managed: ManagedBashView[];
