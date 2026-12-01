@@ -2415,3 +2415,41 @@ receipt = JSON.parse(fs.readFileSync(handle, 'utf8'));
 
 - 行为变化：硬链接或多重链接的收据不再授权删除；正常安装（单链接）不受影响。
 - **要重启宿主才生效**（安装管理是 CLI 路径）。
+
+## 六十八、没有 `managed` 的 snapshot 不再让诊断面板崩掉（L17，2026-12-01）
+
+`lib/client/detail.js:199`（bundle 对应 `lib/client.js:1091`）：
+
+```js
+const owned = runtime.snapshot?.managed.some(entry => entry.owned) === true;
+```
+
+可选链只护住了 `snapshot`。snapshot 存在但**没有** `managed` 时（宿主版本早于该字段、或快照被裁剪），
+`.managed.some` 读的是 `undefined`，直接 `TypeError: Cannot read properties of undefined (reading 'some')`，
+整个诊断面板白掉——而这行只是决定「删装按钮显不显示」。紧邻两行的 `const managed = runtime.snapshot?.managed ?? [];`
+已经承认这个字段可能缺，两种写法并排，说明是漏写而非有意。
+
+改法（两处同改，源与 bundle）：
+
+```js
+const owned = Array.isArray(runtime.snapshot?.managed)
+    && runtime.snapshot.managed.some(entry => entry?.owned === true);
+```
+
+- `Array.isArray` 让非数组（含字符串、对象）落到 false，而不是让 `.some` 抛；
+- `entry?.owned === true` 让 `managed` 里出现 `null` 的条目也不炸；顺带把真值判定收紧成严格 true
+  （原来 `entry.owned` 是任意真值，`owned: 'yes'` 也算）。
+
+### 验证
+
+`test/local/client-owned-flag.test.mjs` 20 条：**从两个已发布文件里把这段表达式抠出来**，
+`new Function('runtime', 'return (...)')` 真求值，两份文件各跑一遍相同用例——
+无 snapshot、`{}`、`managed: undefined`、非数组、全是无主条目、条目缺 flag、含 `null` 条目、单个自有条目。
+抠表达式意味着源码与 bundle 任一漂移都会红，而这条约束在仓库里没有构建链保护。
+
+证伪：两份文件都换回旧表达式 → 5 条红（含「不得只对 snapshot 做可选链」的形状断言与 `{}` 崩溃用例）；恢复后 20 绿，全套 `=== overall PASS`。
+
+### 影响面
+
+- 行为变化：只在「snapshot 缺 managed / 条目缺 owned」时可见——以前是面板崩溃，现在是按钮不显示。
+- **前端改动要重启宿主才生效**（packaged 版没有 dev:web watcher）。
