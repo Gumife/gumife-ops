@@ -1,6 +1,7 @@
 import { type ModeConfig } from '../presets/config.js';
 import { resolveDiscoveryConfig } from '../discovery/config.js';
 import { type DownloadGuardConfig, type ResultCacheConfig } from '../config.js';
+import { type DeliveryGateConfig } from '../delivery-gate/config.js';
 import { resolvePanelConfig } from '../panel/collect.js';
 import { resolveActivityConfig } from '../tui/activity.js';
 import { type DiskConfig } from '../disk/ownership.js';
@@ -12,7 +13,7 @@ type ActivityConfig = ReturnType<typeof resolveActivityConfig>;
 export declare const MODES: readonly ["minimal", "standard", "ptc", "cordis"];
 export type ModeKey = typeof MODES[number];
 /** Every section the row accepts. */
-export declare const FEATURES: readonly ["minimal", "standard", "ptc", "cordis", "discovery", "download-guard", "resultCache", "panel", "tui", "disk", "other"];
+export declare const FEATURES: readonly ["minimal", "standard", "ptc", "cordis", "discovery", "download-guard", "delivery-gate", "resultCache", "panel", "tui", "disk", "other"];
 export type Feature = typeof FEATURES[number];
 /** Bundle-wide switches; resident publication is deliberately mode-local. */
 export interface GlobalSwitches {
@@ -42,6 +43,7 @@ export interface MergedConfig {
     readonly cordis: FeatureState<ModeConfig>;
     readonly discovery: FeatureState<DiscoveryConfig>;
     readonly 'download-guard': FeatureState<DownloadGuardConfig>;
+    readonly 'delivery-gate': FeatureState<DeliveryGateConfig>;
     readonly resultCache: FeatureState<ResultCacheConfig>;
     readonly panel: FeatureState<PanelConfig>;
     readonly tui: FeatureState<ActivityConfig>;

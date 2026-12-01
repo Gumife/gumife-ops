@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "dsh-ops-delivery-gate",
+    "description": "Run the workspace acceptance script when a turn stops, and steer the model back to work while it fails. Does nothing until delivery-gate.scripts names a script."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "dsh-ops-delivery-gate",
+    "description": "每轮收尾时跑一次工作区验收脚本，失败就把模型推回去继续修。未在 delivery-gate.scripts 里指名脚本时不生效。"
+  }
+}
