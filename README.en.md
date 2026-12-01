@@ -185,7 +185,7 @@ profile. The source is the running code — restart the host after editing it.
 `minimal`, `standard`, `ptc` and `cordis` presets are all enabled with `residentTools: true`; the
 `unrestricted` preset is `profile: native` with `replaceOfficial: true`. `global.bash` is on,
 `hidePwsh` off (host PowerShell stays), `hideOfficialTools` and `dynamicTools` on. `discovery` and
-`resultCache` (`maxAgeMs: 3600000`) are on; `panel`, `tui`, `download-guard` and `disk.retention`
+`resultCache` (`maxAgeMs: 3600000`) are on; `panel`, `tui`, `download-guard`, `delivery-gate` and `disk.retention`
 are off. All four presets pin `bashPath` to `C:\Program Files\Git\bin\bash.exe`.
 
 Published surface: 16 native file/document tools plus `ops_bash`, `ops_batch`, `ops_load_sdk` and

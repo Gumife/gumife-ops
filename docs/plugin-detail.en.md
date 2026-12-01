@@ -1,6 +1,6 @@
 # dsh-ops-local
 
-Local build of the OPS toolset. It improves token efficiency by adding `ops_*` tools and optionally hiding some official tools, with a small change surface and low intrusion, so it stays broadly compatible with other plugins.
+Local build of the OPS toolset. To solve real problems in AI file operations — wrong edits, retry loops, always-resident tool schemas and hard-to-audit calls — it adds bounded, compact, auditable `ops_*` tools and optionally hides some official tools. Token savings are an outcome of solving those problems, not the goal itself. Small change surface and low intrusion, so it stays broadly compatible with other plugins.
 
 This package is a local adaptation of `dsh-ops@0.5.4`: it no longer ships the Niubash payload, the Bash executor uses the system Git Bash directly, and it omits the upstream `ops-ptc` preset.
 
