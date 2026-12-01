@@ -15,4 +15,11 @@ type SharedApi = typeof SHARED_FILE_APIS[number];
  * @returns the publication lease.
  */
 export declare function acquireSharedFile(agent: Agent, api: SharedApi, config: NativeRuntimeConfig): Promise<PublicationLease>;
+/**
+ * Interrupt in-flight shared file work for one agent, when no other agent holds the source.
+ * @param agent - the agent whose native presentation is being withdrawn.
+ * @param reason - the cancellation reason recorded by the runtime.
+ * @returns whether a shared runtime was actually cancelled.
+ */
+export declare function cancelOwnedSharedFile(agent: Agent, reason: string): Promise<boolean>;
 export {};

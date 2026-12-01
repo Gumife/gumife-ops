@@ -570,10 +570,10 @@ Rules that follow, and that this repository must not regress:
   against the real registry: only the fixture's own registry in
   `test/mount.test.mjs` raises on a duplicate.
 - **The platform packages and the pins, against a real tag.** The release step
-  declares `@dsh-ops/fastctx-<platform>-<arch>` and the two pins, and the shell
-  layouts they can resolve to are exercised against a temporary install in
-  `test/shells-resolution.test.mjs` — including the L3 expression agreeing with the plugin's own
-  probe on every layout. What has never run is the release pipeline itself: no tag has
+  declares `@dsh-ops/fastctx-<platform>-<arch>` and the two pins, and the layouts a
+  version directory can resolve to are exercised against a temporary install in
+  `test/local/shells-version-order.test.mjs`, which is about which version the probe
+  selects and nothing else. What has never run is the release pipeline itself: no tag has
   been pushed and nothing has been published, so no tarball and no Release asset has
   been fetched from a release, and no deployment has yet resolved a runtime from one.
   The first real tag is what has to prove that path end to end.
@@ -585,11 +585,15 @@ Rules that follow, and that this repository must not regress:
   re-download of the pinned bytes after upstream had served them again. Whether
   upstream still serves the pinned URL, and whether the extracted tree is the one the
   plugin's probe accepts, is what the first run of that command has to establish.
-- **A real DSH boot running the L3 override.** The patch's `!!js` expression is
-  parsed from `cordis.patch.yml` and evaluated the way the vendored loader does it
-  (`with (ctx) { return eval(expr) }`, `vendor/loader/src/config/utils.ts:5-9`) —
-  inert without a bundled pwsh, resolving one with it — but no DSH boot has mounted
-  the patched `pwsh-sandbox` row.
+- **A real DSH boot where the host supplies the shell.** The shipped
+  `cordis.patch.yml` carries no shell probe at all: 78 lines, no `!!js` expression
+  (`!!js` appears only in `presets/ops-ptc.patch.yml`, as a `disabled:` predicate), and
+  PowerShell ownership sits with the host (`lib/shells/publish.js:10-16`). An earlier
+  revision of this file claimed that patch expressed the probe rule and that a suite
+  compared the two; the suite never existed and the expression was never there, so the
+  claim is removed rather than left standing as provenance. What no boot has shown is
+  that a host bringing its own PowerShell reaches the same decision the plugin's probe
+  predicts.
 
 ## Design decisions worth recording
 
