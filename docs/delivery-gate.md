@@ -6,6 +6,10 @@ failure instead of letting it report success. It is disabled by default: a profi
 that installs the bundle and never arms the section registers no listener and no
 prompt text.
 
+Turn it on from the row's own page: **Plugins → dsh-ops-local → the Other
+card → Delivery gate**, or set `enabled: true` in the YAML above. Everything
+except the switch is YAML-only.
+
 ```yaml
 config:
   delivery-gate:
@@ -64,3 +68,14 @@ and does not replace a human acceptance decision. A suite that hangs is killed a
 
 The refusing turn is not failed: the message is advisory, and the model may still
 answer. Operators who want a hard stop keep the script's own failure handling.
+
+
+## Saving the row
+
+Every key above except `enabled` is read while a turn is stopping, so the row takes
+such a save in place: `maxRounds`, `shell`, `timeoutMs`, `minGapMs`, `tailChars` and
+`scripts` apply from the next turn on, with no plugin restart and no window in which
+the ops tools are missing. Arming or disarming the gate is a mount, and any key
+outside this section still remounts the row; both keep the Loader's reload. A shell
+that was already unusable when the row mounted leaves the gate unarmed — save a
+working path and the reload that follows arms it.
