@@ -44,8 +44,38 @@ export interface ResultCacheGcReport {
     /** How many scanned roots are in each state; unknown and live roots are not counted as roots. */
     states: Record<ResultCacheRootState, number>;
     errors: string[];
+    /** How many selected roots a remover refused; each one left the pass to its neighbours. */
+    failed: number;
+    /** Why the removal loop ended early, when it did. */
+    stoppedBy?: 'max-roots' | 'max-duration' | 'consecutive-failures';
     details: ResultCacheRootReport[];
 }
+/** One pass's removals, as the loop reports them back to the pass. */
+export interface ReclaimOutcome {
+    removed: number;
+    removedBytes: number;
+    errors: string[];
+    failed: number;
+    stoppedBy?: 'max-roots' | 'max-duration' | 'consecutive-failures';
+}
+/**
+ * Remove the selected roots, one at a time, recording a refusal instead of ending the pass.
+ * @param selected - the roots the policy marked reclaimable, in scan order.
+ * @param options - the remover, the completer, the bounds, and the clock.
+ * @returns what happened, ready to merge into the pass report.
+ */
+export declare function reclaimSelected(selected: {
+    name: string;
+    root: string;
+    bytes: number;
+}[], options: {
+    remove: (inspection: unknown) => void;
+    complete: (root: string) => void;
+    maxRoots: number;
+    maxDurationMs: number;
+    started: number;
+    now: () => number;
+}): ReclaimOutcome;
 /** Collector inputs; production supplies the validated budget. */
 export interface ResultCacheGcOptions {
     budget: ResultCacheBudget;
@@ -60,6 +90,10 @@ export interface ResultCacheGcOptions {
     maxRootsPerTick?: number;
     /** Bound on the wall-clock time spent removing in one pass. */
     maxDurationMs?: number;
+    /** Remover seam; production uses the module's own bottom-up removal. */
+    remove?: (inspection: unknown) => void;
+    /** Completion seam paired with `remove`; production uses the cleanup registry. */
+    complete?: (root: string) => void;
 }
 /**
  * Install the validated budget the result lifecycle should sweep with. An undefined budget

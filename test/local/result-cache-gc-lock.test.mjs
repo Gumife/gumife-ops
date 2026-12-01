@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { reclaimDecision, runResultCacheGc } from '../../lib/kernel/result-cache-gc.js';
+import { reclaimDecision, reclaimSelected, runResultCacheGc } from '../../lib/kernel/result-cache-gc.js';
 import { commandResultCache } from '../../lib/cli/result-cache.js';
 
 let passed = 0;
@@ -68,5 +68,33 @@ if (process.platform === 'win32') {
 const refused = commandResultCache('reclaim', { apply: true });
 ok('H2 reclaim --apply refuses to run without the stopping assertion', refused === 2, String(refused));
 ok('H2 a status pass needs no assertion', commandResultCache('status', {}) === 0);
+// L27: a root that cannot be removed must not end the pass. Each root is its own attempt, and a
+// consecutive-failure cap keeps a systematic refusal bounded.
+const candidates = (count) => Array.from({ length: count }, (unused, index) => ({ name: 'root-' + index, root: '/tmp/root-' + index, bytes: 10 }));
+const pass = (over) => reclaimSelected(candidates(over.count ?? 3), {
+    remove: over.remove ?? (() => { }), complete: () => { }, maxRoots: over.maxRoots ?? 512,
+    maxDurationMs: over.maxDurationMs ?? 2000, started: 0, now: over.now ?? (() => 0),
+});
+
+const stuckInTheMiddle = pass({ remove: (inspection) => { if (inspection.name === 'root-0') throw new Error('EPERM: handle still open'); } });
+ok('L27 one unremovable root does not abandon the rest', stuckInTheMiddle.removed === 2, JSON.stringify(stuckInTheMiddle));
+ok('L27 the refusal is reported, not swallowed', stuckInTheMiddle.failed === 1 && stuckInTheMiddle.errors[0].includes('EPERM'),
+    JSON.stringify(stuckInTheMiddle.errors));
+ok('L27 the pass is not called stopped when it finished its list', stuckInTheMiddle.stoppedBy === undefined, String(stuckInTheMiddle.stoppedBy));
+
+const alwaysRefused = pass({ count: 20, remove: () => { throw new Error('EPERM'); } });
+ok('L27 a systematic refusal stops after eight in a row', alwaysRefused.failed === 8 && alwaysRefused.stoppedBy === 'consecutive-failures',
+    JSON.stringify({ failed: alwaysRefused.failed, stoppedBy: alwaysRefused.stoppedBy }));
+ok('L27 the cap stops the scan rather than reading every candidate', alwaysRefused.errors.length === 8, String(alwaysRefused.errors.length));
+
+const alternating = pass({ count: 9, remove: (inspection) => { if (Number(inspection.name.slice(5)) % 3 !== 2) throw new Error('EPERM'); } });
+ok('L27 a success resets the consecutive counter', alternating.stoppedBy === undefined && alternating.removed === 3 && alternating.failed === 6,
+    JSON.stringify(alternating));
+
+const bounded = pass({ count: 5, maxRoots: 2 });
+ok('L27 the root bound still ends the pass', bounded.removed === 2 && bounded.stoppedBy === 'max-roots', JSON.stringify(bounded));
+const timed = pass({ count: 5, maxDurationMs: 10, now: () => 50 });
+ok('L27 the wall-clock bound still ends the pass', timed.removed === 0 && timed.stoppedBy === 'max-duration', JSON.stringify(timed));
+
 console.log('=== ' + passed + ' passed, ' + failures.length + ' failed');
 if (failures.length) process.exitCode = 1;

@@ -1923,3 +1923,68 @@ versions = fs.readdirSync(store, { withFileTypes: true })
 - `provisionedShell` 的选择结果只在「同一个 kind 下存在多个版本目录」时才变；正常安装一份时行为不变。
 - 顺带修正的注释不改变任何运行时行为。
 - **要重启宿主才生效。**
+
+## 六十二、一个摘不掉的根让本轮清扫整体放弃（L27，2026-12-01）
+
+H2 修好之后，清扫器的删除循环长这样（`lib/kernel/result-cache-gc.js`）：
+
+```js
+if (apply && sweepEnabled)
+    for (const inspection of selected) {
+        if (report.removed >= maxRoots) break;
+        if (Date.now() - started > maxDuration) break;
+        try {
+            removeInspectedRoot(inspection);
+            completeCleanupRoot(inspection.root);
+            report.removed += 1;
+            report.removedBytes += inspection.bytes;
+        }
+        catch (error) {
+            report.errors.push(...);
+            break;      // ← 一个根失败，后面的全放弃
+        }
+    }
+```
+
+`removeInspectedRoot` 用的是 `rmdir`（不递归删），所以「刚才还空、现在多了一个文件」就是 ENOTEMPTY；
+Windows 上文件被别的进程拿着还会是 EPERM/EACCES。这两种都不是「整轮不该跑」，而是「这一个根先留着」。
+原来的 `break` 把单个根的竞争变成了本轮零进展：下一轮从同一位置开始，遇到同一个根，再放弃一次——
+只要那一个根一直摘不掉，**后面所有候选都永远轮不到**。
+
+改法：删除循环抽成导出函数 `reclaimSelected(selected, {remove, complete, maxRoots, maxDurationMs, started, now})`（可注入、可测），
+行为改成：
+
+- 每个根一次独立尝试，失败只记 `failed` 与 `errors`，继续下一个；
+- 连续失败达到 `MAX_CONSECUTIVE_FAILURES = 8` 时结束本轮，把 `stoppedBy = 'consecutive-failures'` 写进报告——
+  这样「系统性地全被拒」（比如全是 Windows 句柄未释放）不会退化成无限扫描；一次成功会把计数清零；
+- 根数上限与墙钟上限仍在，分别记 `stoppedBy = 'max-roots'` / `'max-duration'`；
+- 报告新增 `failed`（可选 `stoppedBy`），用尽上限时不再默默 break。
+
+同时改掉模块头注释第 4 条（原文「a failed removal stops it」）与 `.d.ts` 的报告形状。
+
+### 验证
+
+`test/local/result-cache-gc-lock.test.mjs` 从 9 条扩到 17 条，新增 8 条 L27 断言：
+
+| 断言 | 期望 |
+|---|---|
+| 中间一个根 EPERM | 其余两个仍被删（`removed: 2`），`failed: 1`，错误带 `EPERM`，`stoppedBy` 为空 |
+| 20 个根全部 EPERM | `failed: 8`、`stoppedBy: 'consecutive-failures'`、只读 8 个候选 |
+| 失败/失败/成功 交替 9 个 | 全部处理完，`removed: 3`、`failed: 6`、`stoppedBy` 为空（成功清零） |
+| `maxRoots: 2` | `removed: 2`、`stoppedBy: 'max-roots'` |
+| 墙钟超限 | `removed: 0`、`stoppedBy: 'max-duration'` |
+
+证伪两向：
+
+- 把 catch 改回 `break`（原行为）→ 4 条红（`removed: 0`，与「后面全放弃」一致）；
+- 把 `MAX_CONSECUTIVE_FAILURES` 改成 9999 → 2 条红（20 个根全试完，`failed: 20`）。
+
+恢复后 17 全绿；全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+### 影响面
+
+- 不改变「哪些根可选」——那是 `reclaimDecision` 的判决，本项只改「选中之后怎么删」。
+- `runResultCacheGc` 新增可选注入 `remove` / `complete`（生产走默认），仅测试使用。
+- Windows 上清扫器整体仍受 H2 那条已知问题影响（`privateOwner` 用 POSIX 权限位，恒判 `foreign-owner`），
+  本项不让它变好也不让它变坏——那条用户明确先不动。
+- **要重启宿主才生效。**
