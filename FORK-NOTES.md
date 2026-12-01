@@ -2837,3 +2837,52 @@ win32 那份当初是**手改 `version` 字段**让它过的，note 里承认「
 
 - 精确匹配的收据行为不变；本仓库三份收据从此有机器可读的接受记录；包版本一旦再变，门立刻红，而不是继续用着一份没人复核的偏差。
 - `docs/linux-build.md`、`docs/linux构建.md`、`docs/ci-troubleshooting.md`、`docs/ci-troubleshooting.zh.md` 同步说明这套字段与措辞。
+
+## 七十七、装载校验与发布门用同一份判定（2026-12-01，第三遍复核）
+
+第七十六节把版本偏差改成了「书面接受」，但只接到发布门（`bin/native-runtime.mjs`）。
+第三遍复核发现运行时还留着另一份更严格的判定：
+
+```js
+// lib/execution/runtime.js:42（改前）
+if (!fs.statSync(file).isFile() || receipt.target !== `${platform}-${arch}` || receipt.version !== version
+    || receipt.executable !== workerName(platform) || receipt.sha256 !== digest)
+    throw new Error('Native worker provenance mismatch.');
+```
+
+实测（本机，用仓库里真实的 runtime 收据调 `verifyPackagedWorker`）：
+
+```
+linux-x64   THROWS: Native worker provenance mismatch.
+darwin-x64  THROWS: Native worker provenance mismatch.
+win32-x64   OK 47234117c2cd…
+```
+
+只有 win32 通过，因为它的 `version` 当初被手改过——于是「接受上游预编译」这件事只存在于发布那一刻，
+真正要用的平台上装载就被拒绝。连带影响是 `lib/execution/wsl-worker.js:34`：每次 WSL 委派前先
+`verifyPackagedWorker(payload, packageRoot, 'linux', 'x64')`，失败就 `catch { return fallback(); }`，
+静默退回 Windows 路径——`DSH_OPS_WSL_READS=1` 在本机其实是失效的，界面上看不出来。
+
+### 改法
+
+`verifyPackagedWorker` 改调 `provenanceVerdict(receipt, { version, target, name, sha256: digest })`，
+三条事实仍须精确相等，版本偏差只认书面接受；失败时把具体原因带上（原来只有一句 mismatch）。
+接受本身不打警告：门会打，装载路径上每个目标一行是噪音。
+顺带改了 `lib/execution/provenance.js` 的头注释——它声称「四条事实」，其中「二进制自述的架构」
+其实由 `bin/native-runtime.mjs` 读 PE/ELF/Mach-O 头单独检查，不在这份判定里。
+
+### 验证
+
+`test/local/runtime-provenance.test.mjs` 24 → 31 条：
+
+- 用仓库真实的 linux/darwin payload 调 `verifyPackagedWorker`，断言返回的 sha256 等于收据里的（改前必抛）；
+- 临时包目录（`package.json` 1.2.3 + 迷你 worker + 自造收据）三种：无解释的版本偏差 / 收据写别人的字节 / 三件套齐备，分别断言拒绝、拒绝且说得出「without being restaged」、接受。
+
+证伪：把 `verifyPackagedWorker` 改回严格比版本 → 5 条红（linux 装载、darwin 装载、包版本文案、伪造字节、接受态装载），
+而 `node bin/native-runtime.mjs check --staged` 仍然 exit 0 —— 正好证明两头判定不一致。恢复后 31 绿，全套 `=== overall PASS`。
+
+### 影响面
+
+- 需要重启宿主才生效（`lib/execution/runtime.js` 是装载路径）。
+- 生效后 linux payload 的 WSL 委派可以真正跑起来；win32 行为不变。
+- 文档：`docs/linux-build.md`、`docs/linux构建.md` 补一句「装载用同一份判定」。
