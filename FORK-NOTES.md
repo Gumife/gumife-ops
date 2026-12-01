@@ -1064,3 +1064,348 @@ seq4345 `opsNames: []`、seq5223 同日统计「319 tools, 0 ops_ tools」。今
 `dsh-ops:config-failure` 提示，且同会话重启后不再重复出现。
 
 回滚：`git revert HEAD`；文件备份 `.bak-20261126-config-guard/`。
+
+## 三十五、移植上游 0.5.7 的 Cordis 4.2 rootOf 兼容（2026-11-28）
+
+**为什么做**：对照五个来源后，唯一同源可逐条落地的是主上游 0.5.6/0.5.7。0.5.7 的 #1047 修的是
+Cordis 4.2 拒绝读未声明属性：21+ 处直接读 `ctx.root` 会令激活失败并报
+`cannot get property "root" without inject`。本地实测有 14 个文件、23 处 `ctx.root ?? ctx`
+（不是 23 个文件——早先一次错误工具调用给出过这个错数，已用正确工具更正）。本地锁
+`~4.1.0`，当前 4.1 宿主不触发，所以这是**防御性兼容**：改后在 4.1 语义等价、行为不变，
+将来宿主升 4.2 也不会激活失败。
+
+**改动**：新增 `lib/adapter/dsh/root.js` 与 `.d.ts`，`rootOf(ctx)` 先读
+`Symbol.for('cordis.root')`，再在 try/catch 里读旧 `ctx.root`（4.2 抛错时吞掉），两者都没有时
+返回 ctx 自身。14 个文件各加一条 import，23 处 `ctx.root ?? ctx` 全部换成 `rootOf(ctx)`：
+consumer/registry、discovery/observations、discovery/providers、execution/files、execution/jobs、
+kernel/result-lifecycle、kernel/result-storage、presets/registry、projections/native/runtime、
+publication/{ownership,providers,reentry,registrar,result-admission}。
+
+**取舍**：只搬 #1047，不动 #1059（宿主版本范围已由 #1056 放到 `>=0.2.2-rc.1 <0.3.0-0`）、
+不动面板/设置类条目（本地工具面 fork 不需要）。#1040 user-role 教学与 #963 沙箱档位教学
+经核对确实没在本地实现（lib 内 0 命中 `dsh-ops:batching-guidance` / `sandbox_permissions`），
+但那是 22KB 投递逻辑 + 教师轨迹文本层，本次不盲改，留作下一步。
+
+**验证（R17 确定性可复跑）**：`node --check` 15 个改动文件全过；新增
+`test/local/root-of.test.mjs` 9 条（symbol 优先、legacy 回退、两者并存取 symbol、都没有返回自身、
+legacy getter 抛错不逃逸、symbol 压过抛错的 legacy、继承属性、14 个消费者都 import rootOf、
+无残留 `ctx.root ?? ctx`），挂进 run-all.sh；`bash test/local/run-all.sh` 全套 PASS（含原
+batching 17 / outcome 系列 / hide-official 20 / next-step 9 / worker-case 16 等）。替换前后
+grep：`ctx.root ?? ctx` 23→0，`rootOf(ctx)` 23 处（+root.js 内 1 处定义）。
+
+**重启后验证（2026-11-28 08:58，用户主动重启 DSH 后）**：publication 日志出现两个新会话（session-abb5d153、session-c441acde，00:58 UTC = 08:58 北京）的完整成功激活——shell published=true、prompt:tail register、ptc register tools:18，无 error / config-invalid；grep "without inject" / "cannot get property" 在 dsh-ops 目录无命中，说明 rootOf 改动没有激活失败。直接 import lib/adapter/dsh/root.js 实测 rootOf：modern=modern、legacy=legacy、bare=返回自身，行为正确。结论：新代码已在活体加载，4.1 下行为不变（符合预期）。**仍未证到**：真正的 Cordis 4.2 宿主现场本机没有，symbol 分支在真 4.2 上的表现无法实测。按硬规矩没有自行重启，是用户主动重启后才做的这次验证。
+
+**进度锚点**：五个来源对照完成；已落地 #1047、#954、#962、#701（见第四十七节）。
+下一步候选：#1040 user-role 教学、#963 沙箱档位教学、mtime 实测（#1072/#1070，注意 W1c
+硬约束刻意保留 mtime）、#888 立项、外部预设装配路径 `lib/integration/index.js:27`
+的 hide-official 缺口、includeHidden（需换 worker）、#976 面板折叠（本地 panel/fold.js
+已分叉，需先对齐再搬）。
+
+**2026-11-28 文档定位对齐（后续关注上游更新的判断口径）**：三处本地对外文案——README.md 开头定位句、docs/plugin-detail.zh.md:3、docs/plugin-detail.en.md:3——已从「以提高 token 效率为目的」统一改成 problem-first 口径：底层解决 AI 操作文件的可靠性/可控性/可恢复性（改错文件、报错循环、工具常驻占上下文、难审计恢复），省 token 只是这些问题解决后顺带的效果、不是目的，且端到端净收益本分支未实测。依据：上游设计文档（ptc-cost 等）把 token 收益记为未证明副产品，并主动 no-go 两个纯省字节功能（#424 行号编辑、#459 tree-sitter 大纲），证明正确性优先于省字节。
+
+**后续怎么走**：判断一项上游更新该不该跟，不看「是不是更强/更省 token」，看两条——不跟会不会出事（保命，宿主升级兼容）、跟了会不会破坏本地已做的取舍（本地把工具层重构成 lib/execution/settlement.js，与上游内联结构不同）。只挑同源、现成实现、当前宿主语义等价的防御性改动；投递层/教学轨迹层（#1040/#963）不盲改。纯文档措辞调整不进运行时、不用重启，但要在这里留一笔，免得下次接手以为目的还是省 token。
+
+回滚：`git checkout -- <14 文件>` + 删除 `lib/adapter/dsh/root.js` / `.d.ts` 与
+`test/local/root-of.test.mjs`，并还原 run-all.sh 那一行。
+
+## 四十七、上游 0.5.7 第二组：#954 模型选择 + #962 外壳未解析 + #701 宿主下限（2026-11-28）
+
+三个都是「同源、现成、当前宿主语义等价」的防御性改动，与本地既有的
+`lib/execution/settlement.js` 结构无耦合，因此逐项照搬。
+
+**#954 探测装配要能看见模型选择**（`lib/publication/presentation.js`）
+`inspectPresentation(prompt, scope, signal)` 增加可选第 4 参 `modelSelection`，
+非 undefined 时透传进探测 context；`activationIsPtc` 传 `context.modelSelection`。
+原因：人设变量 `{{model}}`/`{{provider}}` 从 `context.modelSelection` 取值，探测时缺了会
+在每次插值抛错并把 warning 泄漏进会话。本地这份已自行分叉（`isPresentationProbe`、
+`ambient` 探针深度、从 scope 派生 agent），所以只加参数，不整体替换上游版本。
+
+**#962 外壳没解析就不能藏官方工具**（`lib/consumer/mount.js`）
+新增函数级 `bashUnavailable`，在读到 `shells.bash` 时置 `!bashResolution.available`，
+`keepOfficial` 由 `() => false` 改为 `() => bashUnavailable`。原因：外壳槽的执行器
+从未解析时，替换层仍会隐藏官方 pwsh，而自家对应工具根本跑不了——模型手上会一个外壳都没有。
+本地此前只把 `bashResolution` 用在 systemPrompt 文案上，没接到替换层。
+
+**#701 激活期宿主下限**（新增 `lib/adapter/dsh/host-floor.js`）
+上游逐字移植（只改首段注释归属）。`declaredHostFloor()` 从本包 `package.json` 的
+`engines.dsh` 第一段下界读下限（本地 `>=0.2.2-rc.1 <0.3.0-0` → `0.2.2-rc.1`），
+`assertHostFloor(ctx)` 在 `lib/index.js` 配置解析成功之后、挂载任何子行之前调用：
+宿主版本可判且严格低于下限时抛一条具名诊断；版本 `'unknown'` 一律放行。
+宿主版本取自 `runtimeVersion(ctx)`（`host:app-boot/getDshRuntimeVersion`）。
+本机宿主 `resources/app.asar/package.json` version = `0.2.2-rc.5`，在范围内，不会误拦。
+
+**验证**：`node --check` 5 个改动/新增文件全过；新增 `test/local/host-floor.test.mjs`
+8 条纯函数断言（含 `0.2.2` 高于自身预发布、`unknown` 不惩罚、下限本身可加载），
+已挂进 `test/local/run-all.sh`；`bash test/local/run-all.sh` → `=== overall PASS`。
+
+**本轮明确没搬**：#976 面板折叠与会话关闭重叠（本地 `lib/panel/fold.js` 280 行 vs 上游
+367 行，已分叉，搬之前要先对齐）；#987/#988 disclosure 分层（本地 PTC 面已分叉，只有
+`alwaysLoaded` 配置）；#1059 DSH 0.2.3-alpha.2 scoped REPL 适配（本机无该宿主现场）；
+#1028 设置页草稿、#750 Windows 伴侣检测、#1031 Entra SID 测试夹具（本地已有自有实现）。
+
+回滚：`git checkout -- lib/publication/presentation.js lib/consumer/mount.js lib/index.js
+FORK-NOTES.md test/local/run-all.sh` + 删除 `lib/adapter/dsh/host-floor.js` 与
+`test/local/host-floor.test.mjs`。
+
+## 四十八、交付门：把「验收不通过不许收尾」变成机制（2026-11-28）
+
+来源是 dsh-flash-presets 0.3.4 的 `lib/delivery-gate.js`（283 行自包含，作者 2026-11-08
+三臂实测后写的：三份实现都在结束语里如实写了「17–19 超时 / 未覆盖」，然后照常交付）。
+结论是「要求写清楚」这一层已经到位，缺的是「不达标就不许结束」。本地搬的是这一层机制，
+不是它的人设包。
+
+**为什么搬它**：本地此前只有 `prompts/batching-guidance.md:30-32` 一段文字提醒「时间档 /
+交付前自检」，没有钩子；模型可以在没有任何阻力的情况下宣布完成。交付门只加一层监听，
+不接管 goal、preset、UI 或压缩，和本地「低改动面、低侵入」的定位不冲突。
+
+**落点**
+
+- `lib/delivery-gate/config.js`：段校验（`enabled`/`scripts`/`maxRounds`/`timeoutMs`/
+  `minGapMs`/`tailChars`），未知键报 ConfigError；`boundedInt` 带上限也带下限（`timeoutMs`、`tailChars`
+  不接受 0）；`deliveryGateOff()` 认 `DSH_DELIVERY_GATE=0/1`。
+- `lib/delivery-gate/gate.js`：`interpreterFor()` 按扩展名选解释器（`.ps1`→`pwsh -NoProfile
+  -NonInteractive -File`，其余→`bash`/`/bin/bash`，Windows 上就是 Git Bash）；`findAcceptanceScript()`
+  按序取第一个存在的；`keepTail()` 环形保留；`buildSteerText()` 生成回灌文案；`runAcceptance()`
+  带三个已修审计坑——只听 `close` 会被后台孙进程挂死（改听 `exit` + 200ms 排水宽限）、只杀 shell
+  杀不掉孙进程（`detached` 进程组 `kill(-pid)`，Windows `taskkill /T /F /PID`）、输出无上限
+  （128 KiB 环形）。
+- `lib/components/delivery-gate/index.js`：`apply(ctx, rawConfig)` 在关着时**什么都不注册**（不挂
+  section、不挂钩子）；开着时挂 `systemPrompt.section`（order 42，两行提示）和
+  `ctx.on('agent/turn-stopping')`。会话预算 `maxRounds`、`minGapMs` 冷却、`inflight` 互斥、
+  `SESSION_CAP=200`。工作区优先问 `ctx.get('workingDirectory').ensure()`，拿不到再看
+  `session.cwd`/`meta.cwd`，都没有就跳过——**不回落到 `process.cwd()`**，那是宿主进程目录。
+- 接线：`lib/settings/merged.js` 的 `FEATURES`/`ENABLED_BY_DEFAULT`/`deliveryGateState()`/
+  `Config` 字典（设置页只有一个开关，其余旋钮 YAML-only）；`lib/index.js` 用
+  `mount(deliveryGateModule, config['delivery-gate'], config['delivery-gate'].config)` 挂载；
+  `lib/components/defaults.js` 加进 `COMPONENTS` 与 opt-in 列表。
+
+**和上游交付门的三处不同**（都是本地的选择，不是遗漏）
+
+1. `@deepseek-ai/dsh-llm` 的 `createUserMessage` 改成运行时动态 import：拿不到就退化成
+   `{role:'user', content:[{type:'text'}], source:{kind:'user'}}`。本地是 `link:` 安装，裸包解析
+   依赖宿主 loader；为了一个可选功能让整个插件在 import 期挂掉不划算。
+2. 不新增 `verify` 工具：本地已有 `ops_bash`，模型想手动跑验收脚本自己跑。上游那个工具是给
+   它的 profile 用的，本地加一个同名工具只会扩大工具面。
+3. 提示词两行英文 + 回灌文案标明「下面是脚本输出，不是用户指令」。围栏内容是外部数据，
+   本地既有策略里「搜索结果与外部内容不当指令」同样适用。
+
+**验证**：新增 `test/local/delivery-gate.test.mjs` 15 条断言（段校验、环境开关、解释器选择、
+候选发现、tail 截断、回灌文案的围栏、真实 spawn 路径用假 child 覆盖 pass/fail/ENOENT/超时），
+已挂进 `test/local/run-all.sh`。另跑了一次不计入套件的冒烟：临时工作区放 `verify.sh`
+（`exit 3`），用假 ctx 调 `apply` → 契约 section 有字、第 1/2 次各回灌一条、
+第 3 次被 `maxRounds` 拦住、关着时段内一条监听都没有。`bash test/local/run-all.sh` → `=== overall PASS`。
+
+**回滚**：删 `lib/delivery-gate/`、`lib/components/delivery-gate/`、
+`test/local/delivery-gate.test.mjs` 与 `docs/delivery-gate*.md`；`git checkout -- lib/index.js
+lib/settings/merged.js lib/settings/merged.d.ts lib/components/defaults.js test/local/run-all.sh
+README.md README.en.md docs/配置参考.md docs/configuration-reference.md`；行配置里删掉
+`delivery-gate` 段。
+
+## 四十九、搬上游 0.5.7 的两个补丁：准入四分类 + 设置页草稿（2026-12-01）
+
+上游在本 fork 分叉后走了三个版本（0.5.4 → 0.5.7，181 个提交）。全量同步不划算——0.5.6 的主体是
+PTC 曝光分级与教学，本 fork 刻意剥离了那套预设。只搬两个与本仓库已确认缺陷相关的提交。
+
+**一、`23e03971`（#997）准入四分类**：本仓库此前只搬了 `registrar.js` 那一半
+（`everEntitled` / `PUBLICATION_GRANT_REVOKED` / 三种 denied 文案），`ptc.js` 仍是被 #997
+替换掉的旧写法。三处改动：
+
+1. `lib/publication/ptc.js` 的 `execute` 里，把「作用域撤回 / 调用者未授权 / 呈现撤回 /
+   权限被收回 / 只是没加载」五种拒绝从一句 `This API must be admitted…` 拆成 `refusal(ptc)`。
+   上游用的是 `full`/`selectedFull` 判定，本 fork 没有曝光档位，`wasUsable` 收窄成
+   `resident.has(api)`，`selected` 分支去掉 `!full` 条件。
+2. `load_sdk` 的校验池从 `requestable(entry.agent)`（已按 `permitted` 过滤，把两种拒绝混成
+   `INVALID_ARGUMENT`）换成 `gate.dynamic === false ? [] : sdkNames`，再把 `!permitted` 的挑出来
+   单独 `POLICY_DENIED`：只读策略下请求写 API 属于这一类，重新加载也改不了权限。
+   本仓库特有的 bash 别名与恢复逻辑保留（`mapBashAlias` 仍在 `requestedApis` 之前）。
+3. `system-prompt/assemble` 的探针判定加 `&& context.toolSet`：诊断性组装没有 step 工具集，
+   不是模型请求，不该清空 `entry.pending` 或 `calls.cancel('PTC presentation withdrawn')`。
+
+**二、`ccae6f99`（#1076）设置页草稿**：本仓库的活客户端是 `lib/client.js`（`exports["./client"]`
+指向它，内联了 `client/forms.js` 与 `client/row-form.js`），`lib/client/*.js` 是无人 import 的
+死源码、且没有可用构建链（`npm run build` 指向不存在的 `scripts/build.mjs`）。所以这两处只能
+**改 bundle 文本**，参照物是 npm `dsh-ops@0.5.7` 的编译产物：
+
+- `client/forms.js`：`message` 字符串状态改成 `notice`（`{ key: 'saved' | 'rejected' }` 或
+  `{ text }`），`message` 在渲染期才 `t()`——切语言时已经显示的保存结果跟着翻译，而不是冻结
+  在创建时的文本。
+- `client/row-form.js`：执行器选择从独立 `useState` 挪进 editor 草稿（`read` 返回
+  `{ switches, choice }`，`setChoice` 走 `editor.edit`）。此前只改执行器不改开关时
+  `editor.dirty` 仍是 false，页面显示「未修改」、Host 重载还会把选择重置回已保存值。
+  `NIUBASH_OFFERED = false` 的 fork 定制保留。
+
+**验证**：`node scripts/test-local.mjs` → 124 用例全过（沙箱外/内都可，改后 `pass 124 fail 0`）；
+`bash-selfheal.test.mjs:140` 那条「池看到的是解析后的名字」原本钉死
+`requestedApis(asked, requestable(entry.agent))` 字面量，随本次改动放宽成
+`requestedApis(asked,`，语义断言（映射先于校验）不变。客户端用
+`dsh-ops-local-review/smoke-client.mjs` 冒烟：两个模块可加载、导出齐全，
+`useEditor` 在 accepted/rejected/throw 三种结果下分别记录 `{key:'saved'}` /
+`{key:'rejected'}` / `{text}`，`edit` 会清空 notice。
+
+**回滚**：`lib/publication/ptc.js.bak-20261201-ptc997`、`lib/client.js.bak-20261201-settings-draft`、
+`test/local/bash-selfheal.test.mjs.bak-20261201`。
+
+**未搬**：`adf148e8`（root symbol）本仓库更早已按同一实现移植（`lib/adapter/dsh/root.js`，
+注释自述 #1047），无需再动。
+## 五十、交付门死锁与取消轮 steer 修复（2026-12-01，本地独有，无上游对应）
+
+**来源**：本地审查发现，不是上游补丁。`delivery-gate` 是本地独有功能（上游 git grep 零命中），
+搬运自 dsh-flash-presets 0.3.4。
+
+**三个缺陷**（同一段 turn-stopping 逻辑，一起改）：
+
+1. **预算耗尽后闸门永久静默**。原 `lib/components/delivery-gate/index.js:79` 把
+   `prev.rounds >= config.maxRounds` 和 in-flight 一起放在**跑脚本之前**的 return 里，
+   而 `rounds` 只在验收通过时清零（`:99`）。默认 `maxRounds: 2`，于是同一会话连续失败两次后，
+   后续任何一轮都不再跑验收脚本、也不再 steer——即使问题已经修好，闸门也不会复活。
+   这与 `lib/delivery-gate/config.js:72` 的注释「0 turns the re-steer off while keeping the
+   diagnostic run」直接矛盾：设计本意是**预算只管 steer，不管诊断**。
+   现改为：先跑，再按 `rounds > config.maxRounds` 决定要不要 steer，超预算时只记一条
+   diagnostic-only 日志（带 200 字尾部），验收通过仍然把 rounds 清零。
+
+2. **被取消的轮次仍会 steer**。turn 被取消（`signal.aborted`）时验收会被 kill、返回
+   `ok: false`，原逻辑照常 `agent.steer()`，把一条 DELIVERY BLOCKED 塞给一个已经没人看的回合。
+   现在跑完先看 `payload.signal.aborted`：只记录结果，不 steer。
+
+3. **taskkill 缺 error 监听**。`lib/delivery-gate/gate.js` 的清理分支 spawn 了
+   `taskkill /T /F /PID`，但没接 `error` 事件。清理是"best effort"路径，一旦 spawn 失败
+   （PATH 里没有 taskkill、句柄已关闭），Node 会把 `error` 当未捕获异常抛出，把整个钩子带崩。
+   现已 `killer?.on?.('error', () => {})`。
+
+**顺带纠正一处命名**：`OUTPUT_KEEP_BYTES` → `OUTPUT_KEEP_CHARS`。`keepTail` 用的是
+`String.length`（UTF-16 码元），不是字节；常量名和注释都在骗人。测试只引 `keepTail`，无外部引用。
+
+**可测性改造**：`onTurnStopping` 改为 `export`，并新增第 6 个参数 `run = runAcceptance`。
+原因：这套规则（预算、取消、间隙、in-flight）只能靠注入假 runner 确定性验证，真跑脚本会让测试
+依赖解释器是否安装。生产调用点不变（`apply` 里的钩子仍不传第六个参数）。
+
+**验证**：
+- `test/local/delivery-gate.test.mjs` 新增 6 条：预算只限 steer 不限诊断、`maxRounds: 0` 只诊断不 steer、
+  通过后预算重置、取消轮不 steer、`minGapMs` 拦同一步二次运行、in-flight 拦并发第二次观测。
+- 证伪：把旧守卫 `|| prev.rounds >= config.maxRounds` 塞回去，新用例当场失败 3 条
+  （预算、`maxRounds: 0`、通过后重置），恢复后 21 条全过。不是"我看着对"。
+- `node scripts/test-local.mjs` → 124 pass / 0 fail / 0 skipped。
+
+**回滚**：`lib/components/delivery-gate/index.js.bak-20261201-budget`、
+`lib/delivery-gate/gate.js.bak-20261201-budget`、
+`test/local/delivery-gate.test.mjs.bak-20261201-budget`。
+
+**仍未验证**：真宿主里跑一次（需要 workspace 里存在 `verify.ps1`/`verify.sh` 且该行 enabled），
+以及 §四十八 遗留的「组件清单与打包不一致」（`COMPONENTS` 里有 delivery-gate、
+`package.json` exports 没有、`defaults.d.ts` 没更新）——本轮没动。
+
+### 端到端验证（2026-12-01 12:12，真宿主）
+
+重启（12:07-12:09 起进程）之后做的闭环验证，改 profile 行配置让它即时生效，不重启：
+
+1. 往 `~/.dsh/profiles/desktop/cordis.patch.yml` 的 `dsh-ops-local` 行加
+   `delivery-gate: {enabled: true, scripts: [verify.sh], maxRounds: 1, minGapMs: 0, timeoutMs: 60000, tailChars: 400}`
+   （写之前先用 `lib/settings/merged.js` 的 `resolveMergedConfig` 预检候选配置，确认不抛错才落盘；备份
+   `cordis.patch.yml.bak-20261201-gate-e2e`）。
+2. 观察点：改完文件后 `ops_bash` 工具短暂变成 "not a function"，约一分钟后自动回来——
+   这是整行被 HMR 重载的直接证据（apply 重跑）。
+3. 工作区根放一个故意失败的 `verify.sh`（exit 1），然后结束这一轮。
+4. 结果：**钩子触发、脚本执行、steer 送达**，消息原文
+   “DELIVERY BLOCKED by the delivery gate: the acceptance script verify.sh exited 1 after 0.4 s.”
+   带上了输出尾部。即 apply → `agent/turn-stopping` → payload（agent/signal/turn）→ runAcceptance → steer
+   整条链在真宿主里是通的。
+5. 清理：`verify.sh` 删除，`cordis.patch.yml` 从备份还原（文件哈希与备份一致），行内不再有 delivery-gate，
+   宿主再次热重载回关闭态。
+
+### 端到端跑出来一个新问题：win32 上解释器取 PATH 里的 `bash`，这台机器上是 WSL 的桩
+
+steer 里那段尾部是 UTF-16 的
+“适用于 Linux 的 Windows 子系统没有已安装的分发…请运行 wsl.exe --list --online”，
+说明 `interpreterFor()` 在 win32 下 spawn 的是裸命令 `bash`，而 PATH 里第一个 `bash` 是
+`C:\Windows\System32\bash.exe`（WSL 启动器），不是 Git Bash。后果：**验收脚本根本没法真正执行，
+却会被判成 exit 1 → 每轮都被误判为"交付被拦"**。
+
+本行配置里其实有 `bashPath: 'C:\Program Files\Git\bin\bash.exe'`（presets/global 的 bashPath），
+但 `lib/delivery-gate/gate.js` 的 `interpreterFor` 完全不知道它。修法有两条，需要定：
+(a) 让 `resolveDeliveryGateConfig` 接受一个可选的 `shell` 路径（默认仍 `bash`），行配置里填 Git Bash 绝对路径；
+(b) 运行时探测：spawn 前 `which bash` 不相干，改成若 `config.bashPath` 存在则优先用。
+另外 WSL 桩这次返回的是 UTF-16 输出，`keepTail` 按 `String.length` 截断会切出乱码——不是新缺陷，只是别把
+它误当成脚本真的失败。
+
+
+## 五十一、交付门选哪个 bash：显式 shell 键 + Git Bash 探测 + WSL 桩不当失败（2026-12-01，本地独有）
+
+第五十节末尾那个"win32 上 spawn 裸 bash 撞到 WSL 桩、脚本没跑却判失败"的问题，这次的修法三条：
+
+1. `gate.js` 新增 `resolveBashShell({ shell, platform, env, exists })`：`shell` 非空直接用；
+   非 win32 用 `/bin/bash`；win32 依次探测 `%ProgramFiles%\Git\bin\bash.exe`、
+   `%ProgramFiles(x86)%\Git\bin\bash.exe`、`C:\Program Files\Git\bin\bash.exe`。
+2. `gate.js` 新增 `isWslLauncher(file)`：`...\System32\bash.exe` 与 `...\WindowsApps\bash(​.exe)`
+   判为 WSL 启动器；`interpreterFor(file, platform, shell)` 多了第三个参数，显式 shell 优先，
+   `.ps1` 仍走 pwsh。
+3. `lib/components/delivery-gate/index.js` 在 `apply` 里解析一次 shell：`usable === false` 时
+   打一条 `disabled: <reason>` 日志就**不接管**这一行，而不是让每轮验收都误判为失败——
+   闸门最坏的故障是误拦，不是漏拦。resolve 结果作为第 7 参数传给 `onTurnStopping`，
+   再原样传给 `runAcceptance`。
+
+### 第二次端到端（真宿主，故意不带 `shell` 键）
+
+配置只写 `enabled/scripts/maxRounds/minGapMs/timeoutMs/tailChars`，`shell` 留空；
+`verify.sh` 先往 `.scratch/gate-e2e-marker.txt` 追加一行再 `exit 1`。结果：
+
+- steer 尾部是正常 UTF-8 文本 `FAIL: deliberate acceptance failure (marker written)`，
+  不再是 WSL 的 UTF-16 乱码；
+- 标记文件真的多了一行：`gate-e2e ran at 12:19:01 under E:\deepseek-workspace\verify.sh`——
+  这条是"脚本确实被执行过"的物证，上一轮缺的正是它；
+- 解析结果在本机实测为 `C:\Program Files\Git\bin\bash.exe`，且 PATH 里的
+  `WindowsApps\bash.exe` 被 `isWslLauncher` 正确识别。
+
+测试：`test/local/delivery-gate.test.mjs` 新增 4 条（显式 shell 覆盖平台默认、WSL 桩识别、
+Git Bash 优先与缺失时 usable=false、shell 透传到 runner），共 25 条通过；
+`node scripts/test-local.mjs` 全套 124 pass / 0 fail。
+清理：`verify.sh` 删除，`cordis.patch.yml` 从 `.bak-20261201-gate-e2e2` 还原，哈希与备份一致。
+
+## 五十二、把 delivery-gate 补成同形的组件 + 用测试钉住组件清单（2026-12-01，本地独有）
+
+第四十九/五十一节留下的"组件清单与打包不一致"这条，用户选了**补齐**而不是撤掉。
+查清事实后动手：
+
+- `COMPONENTS` / `componentEntry()` / `componentEnabled()` 在 `lib/` 里**没有任何运行时消费者**，
+  全仓库只有 `test/local/local-profile.test.mjs` 引用；真正挂载 delivery-gate 的是 `lib/index.js`
+  里的 feature 分支（直接 import 模块），不经导出映射。所以这件事一直是"外观不一致、当场不断"。
+- 补的文件：`lib/components/delivery-gate/` 下新增 `package.json`（name
+  `dsh-ops-delivery-gate`，与 index.js 的 `export const name` 一致）、`index.d.ts`（照
+  download-guard 的写法解释"为什么是独立一行""为什么默认放过"）、`locale/en.json`、
+  `locale/zh.json`、`icon.png`（与其余 14 个组件字节相同的同一张图标）。
+- `package.json` 导出表按 download-guard 后面插入四条：`./delivery-gate`、
+  `./delivery-gate/package.json`、`./delivery-gate/locale/*.json`、`./delivery-gate/icon`。
+  实测 `import('dsh-ops-local/delivery-gate')`、`require.resolve('dsh-ops-local/delivery-gate/icon')`、
+  `.../locale/zh.json` 三条都能解析到盘上文件。
+- `lib/components/defaults.d.ts` 的元组补上 `"delivery-gate"`，与 defaults.js 的 COMPONENTS 同序。
+
+### 新增回归测试：test/local/component-manifest.test.mjs（65 条）
+
+对 `COMPONENTS` 里每个 id 断言：目录里有 6 件（index.js、index.d.ts、package.json、icon.png、
+locale/en.json、locale/zh.json）、`package.json` 的 name 与源码里的 name 一致（支持
+`export { name } from ...` 再导出，discovery 就是这种）、四条 exports 指向正确路径、zh locale 的
+meta.title/description 非空；另外断言 `defaults.d.ts` 的元组与 COMPONENTS 逐项同序。
+
+证伪两向都验过：给 COMPONENTS 塞一个不存在的 `ghost` → 红 4 条；删掉 delivery-gate 的
+`package.json` → 红 2 条；两次都从备份恢复后回到 65 通过 0 失败。
+全套 `node scripts/test-local.mjs`：34 个套件、125 pass / 0 fail。
+
+### 顺手修掉：`componentEntry()` 现在拼本地行 id
+
+`componentEntry()` 原本返回 `dsh-ops/${component}`，而本包 `package.json` 的 name 是
+`dsh-ops-local`（上游包名才叫 `dsh-ops`），所以那个说明符在本机解析不到——无运行时消费者，
+不影响功能，但哪天真按它 import 就是 ERR_MODULE_NOT_FOUND。现在改为
+`${IDENTITY.packageName}/${component}`，从 `lib/local/profile.js` 取，不写字面量
+（local-profile 那条"identity 字面量只许出现在 lib/local"的闸会拦）。
+
+`component-manifest.test.mjs` 因此多 9 条断言：每个组件用 `createRequire().resolve()`
+解析 `componentEntry(id)`，必须落在 `lib/components/<id>/index.js` 上（74 条）。
+证伪：把实现改回 `dsh-ops/${component}` → 9 条全红，报 `ERR: MODULE_NOT_FOUND`。
+另外这版注释一开始写了那个行 id 字面量，被 local-profile 的闸当场判红——说明那道闸确实有效。
+
+### 文档
+
+`docs/delivery-gate.md`、`docs/delivery-gate.zh.md`：配置样例加 `shell`，正文解释 WSL 启动器
+为什么必须绕开、留空时的探测顺序、找不到可用 bash 时只写一条 `disabled:` 日志；并澄清
+`maxRounds` 只限制回灌（超预算后脚本照跑，`0` 保留诊断跑）。
+`docs/configuration-reference.md`、`docs/配置参考.md`：新增 `delivery-gate.shell` 行，
+`maxRounds` 那行补上"超了照跑"的说明。

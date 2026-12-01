@@ -20,7 +20,7 @@
 
 # dsh-ops
 
-以提高token效率为目的，提供新增的ops系列工具并隐藏部分官方工具为方案的插件，低改动面，低侵入性，与其他插件广泛兼容。
+以解决 AI 操作文件时出错、报错循环、工具说明常驻占上下文、调用难以审计恢复等实际问题为纲的插件：提供有界、紧凑、可审计的 ops 系列工具，必要时隐藏部分官方工具。省 token 是这些问题被干净解决后带来的效果，不是设计目的本身。插件低改动面、低侵入性，与其他插件广泛兼容。
 
 - Bash 与宿主 Shell 隐藏独立配置；Windows 可用 ops_bash 替代 pwsh，也可保留官方 Shell。
 - Native/PTC 消费者预设发布共享的有界工具面；Bash 由单行开关控制，关闭替换时原版工具保持可用。
@@ -154,7 +154,7 @@ npx --yes dsh-ops@latest uninstall --profile desktop
 | 预设 `minimal`/`standard`/`ptc`/`cordis` | 全部 `enabled: true`，`residentTools: true` |
 | `unrestricted` 预设 | `profile: native` + `replaceOfficial: true` |
 | `discovery` / `resultCache` | `enabled: true` / `enabled: true`（`maxAgeMs: 3600000`） |
-| `panel` / `tui` / `download-guard` / `disk.retention` | 全部关闭 |
+| `panel` / `tui` / `download-guard` / `delivery-gate` / `disk.retention` | 全部关闭 |
 | `bashPath` | 四个预设都钉在 `C:\Program Files\Git\bin\bash.exe` |
 
 发布面：16 个 Native 文件/文档工具（`inspect_local_file`、`grep`、`glob`、`replace`、`write_file`、
@@ -214,7 +214,7 @@ node --check lib/ptc/lesson-latch.js     # 改动过的文件逐个过一遍
 
 - [使用指南](docs/使用指南.md) · [常见问题](docs/常见问题.md) · [组件参考](docs/组件参考.md) · [配置参考](docs/配置参考.md)
 - [Windows 运行时证据](docs/windows-runtime-evidence.zh.md)：载荷兼容、Low 完整性、MSYS 启动及杀软/审批排查。
-- [PTC 设计与使用](docs/native-ptc.md) · [手动验证](docs/手动验收.md)
+- [PTC 设计与使用](docs/native-ptc.md) · [交付门](docs/delivery-gate.zh.md) · [手动验证](docs/手动验收.md)
 - [贡献指南](docs/贡献指南.md) · [路线图](docs/路线图.md) · [变更日志](docs/CHANGELOG.md) · [溯源记录](docs/PROVENANCE.md)
 - [CI 排错说明](docs/ci-troubleshooting.zh.md) · [CI troubleshooting](docs/ci-troubleshooting.md)
 
