@@ -2726,3 +2726,57 @@ return failure(data, 'RESULT_UNKNOWN',
 ### 影响面
 
 - 正常路径零变化（本条分支不可达）；变化只在外部 worker 报了一个没有 `error` 的失败回执时：模型现在能知道是哪个状态、是否已声明效果。
+
+## 七十五、Windows 上结果缓存清扫器不再把所有根判成「他人所有」（2026-12-01）
+
+`lib/kernel/result-cache-gc.js` 的 `privateOwner()` 用 POSIX 三位判私有：
+
+```js
+if ((info.mode & 0o077) !== 0) return false;
+```
+
+NTFS 没有 POSIX 权限位，Node 的 `lstat` 在 Windows 上给的是固定镜像值。实测（本机，`fs.mkdtempSync` + `lstatSync`）：
+
+```
+platform win32 getuid undefined uid 0
+dir mode 666 oct test 077 66
+file mode 666 oct test 077 66
+```
+
+`mode & 0o077` 恒为 `0o66`，于是**每一个**缓存根都在 `inspectRoot` 里被判 `unknown` / `reason: 'foreign-owner'`，
+`reclaimDecision` 对 `unknown` 一律不可清——清扫器照着配置跑、照着报告写，却在 Windows 上永远删不掉任何东西。
+这个分支只在 win32 上有问题，所以在 POSIX 上的测试一直是绿的，属于「本机跑不通但不报错」的那类缺陷。
+
+改法：把平台差异放进判定本身，并导出以便在不换机器的前提下测两条分支：
+
+```js
+export function privateOwner(info, options = {}) {
+    if (info.isSymbolicLink())
+        return false;
+    const platform = options.platform ?? process.platform;
+    if (platform === 'win32')
+        return true;
+    if ((info.mode & 0o077) !== 0) return false;
+    const uid = options.uid === undefined && typeof process.getuid === 'function' ? process.getuid() : options.uid;
+    return uid === undefined || info.uid === uid;
+}
+```
+
+Windows 上保留的仍是真正有意义的那条：符号链接一律拒绝（junction 也一样）。权限交给继承的 ACL，这三位本来就不描述它。
+
+### 验证
+
+`test/local/result-cache-gc-win32-owner.test.mjs` 19 条：
+
+- win32 四条：`0o777` 目录、`0o666` 文件算自己的，符号链接仍拒，uid 不参与；
+- POSIX 六条：`0o700` 通过、`0o750`/`0o755` 拒绝、他人 uid 拒绝、符号链接拒绝、无 `getuid` 时只按 mode；
+- 真目录端到端：在 `os.tmpdir()` 造 `dsh-ops-results-<64hex>/s-<64hex>/lock`，把时间搓老一小时，`runResultCacheGc({apply:true, writersStopped:true, budget:{sweepEnabled:true, maxAgeMs:0}})` →
+  `states['lock-only'] === 1`、`states.unknown === 0`、detail 不再带 `foreign-owner`、`reclaimable === 1` 且注入了 remover 被调用一次；
+- 回归一条：同样的根在**没有** `writersStopped` 时仍不给清，reason 是 `lock-holder-may-still-be-live`——这次没把 L27/H2 的闸门一起放松。
+
+证伪：把 `win32` 短路拿掉（保留导出，否则测试是 import 失败而不是断言失败）→ 10 条红，真目录那条报的正是
+`{"state":"unknown","reason":"foreign-owner"}`。恢复后 19 绿，全套 `=== overall PASS`。
+
+### 影响面
+
+- POSIX 行为零变化；Windows 上清扫器第一次真的会删——被删的仍受原有四道限制（白名单名字、`maxAgeMs` 空闲、`owned` 作用域、锁与 `writersStopped` 断言），本次只让「私有」这一道在 Windows 上可判。
