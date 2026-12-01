@@ -2679,3 +2679,50 @@ budget.left -= 1;
   `docs/disk-and-cache.md:87` 与 `docs/磁盘与缓存.md:69` 对 `maxEntries` 的措辞（「单个资源遍历上限」）本来就该这么读；
 - `disk status` 是只读报告，界面上只表现为数字与 `truncated` 标记。
 - **要重启宿主才生效**。
+
+## 七十四、缺 `error` 的失败回执不再被压成一句「效果未知」（L29，2026-12-01）
+
+`lib/projections/ptc/outcome.js:174-175` 原文：
+
+```js
+if (data.status === 'rejected' || data.status === 'conflict' || data.status === 'error') {
+    return failure(data, 'RESULT_UNKNOWN', 'A failed receipt omitted its structured error.', 'unknown', next, UNKNOWN_EFFECT_GUIDANCE);
+}
+```
+
+这条分支在本包里不可达——生产者（`execution/files.js`、`publication/native/render.js`）都带 `error`，上面那条分支会原样保留。
+但一旦外部 worker 报 `rejected` 却不给 `error`，旧写法把三件事说错了：
+
+1. 三个状态（`rejected`/`conflict`/`error`）被同一句话概括，模型看不出是「被拒」「冲突」还是「执行出错」；
+2. 效果被强制成 `unknown`，即使回执自己写了 `effectState: 'none'`；
+3. 指引让它「inspect retained observations before any recovery」——那份回执里没有任何观测可查。
+
+改法：
+
+```js
+const state = effect(data, 'unknown');
+return failure(data, 'RESULT_UNKNOWN',
+    `The worker reported status ${JSON.stringify(String(data.status))} without a structured error.`,
+    state, next,
+    state === 'unknown' ? UNKNOWN_EFFECT_GUIDANCE
+        : 'The receipt states its effect; correct what the status names before re-sending.');
+```
+
+`effect()` 只认 `none`/`applied`/`partial`/`unknown` 四个值，其它写法仍是 `unknown`。
+顶层 `status` **仍然是 `unknown`、`retry: 'never'`**：`errorPolicy()` 里有 `code === 'RESULT_UNKNOWN' → unknown` 这条短路，
+而这条分支本来就说不出「为什么失败」，保守地说「先读一次再动」是对的；这次只修那三处事实错误，不改状态词表。
+
+### 验证
+
+`test/local/ptc-outcome-bare-failure.test.mjs` 20 条，真调 `toOutcome`：
+
+- 三个状态各 4 条：消息里带引号后的状态名、未声明时效果为 `unknown`、指引要求先读、回执被保留在 `data`；
+- 声明了效果：`none` 被保留且指引不再提「possible write」、`partial` 被保留、`'probably-fine'` 这种未知值回落到 `unknown`；
+- 保守性单独三条：`status === 'unknown'`、`retry === 'never'`、`code === 'RESULT_UNKNOWN'`；
+- 有结构化 `error` 时仍走上面那条分支：`ACCESS_DENIED` 的 code/message/指引都为它自己。
+
+证伪：恢复旧分支 → 7 条红。恢复后 20 绿，全套 `=== overall PASS`。
+
+### 影响面
+
+- 正常路径零变化（本条分支不可达）；变化只在外部 worker 报了一个没有 `error` 的失败回执时：模型现在能知道是哪个状态、是否已声明效果。
