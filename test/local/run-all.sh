@@ -37,6 +37,7 @@ run publication-view-memo node "$DIR/publication-view-memo.test.mjs"
 run publication-ledger    node "$DIR/publication-ledger.test.mjs"
 run lease-publication     node "$DIR/lease-publication.test.mjs"
 run upstream-rc5-port     node "$DIR/upstream-rc5-port.test.mjs"
+run shell-outcome-truth node "$DIR/shell-outcome-truth.test.mjs"
 run worker-cases-replay   bash "$DIR/worker-cases/run-cases.sh"
 run worker-case-asserts   node "$DIR/worker-cases/check-cases.mjs"
 if [ "$fail" -eq 0 ]; then echo "=== overall PASS"; else echo "=== overall FAIL"; fi

@@ -1602,3 +1602,69 @@ bundle 与源码的 toast 必须逐字一致。把 bundle 那句改回旧句再�
 返回 null 时直接 return，而 `E:\deepseek-workspace` 下既没有 `verify.ps1` 也没有 `verify.sh`。
 但 `GUIDANCE` 那两行仍会注入每轮（「this workspace has an acceptance script」），在当前工作区这句话
 不成立——要么放一个验收脚本，要么把 `enabled` 关掉。
+
+## 五十六、执行结果的两处假话：把普通失败说成运行时坏了、把失败作业记成完成（2026-12-01）
+
+来源：REVIEW-v5 的 M3 与 M4。两条都不是崩溃，是**报错报错了对象**——模型据此判断会去修不该修的东西。
+
+### M3：普通非零退出被说成「沙盒运行时坏了」
+
+`lib/shells/session-execution.js:64` 原文：
+
+```js
+const unavailable = runnerFailed || /couldn't create signal pipe|fatal error.*win32 error|sandbox_unavailable/i.test(stderr);
+```
+
+前一半 `runnerFailed` 有 `value.exitCode !== 0` 与规则匹配两道门，后一半只做正则：只要 stderr 里出现这几个词就判
+「沙盒运行时在命令跑起来之前就坏了」，然后注入 `EXECUTOR_UNAVAILABLE: ... changing the DSH selector is not a repair.
+Do not bypass confinement.`。也就是说**一个自己失败、输出里恰好带这几个词的构建**，会被伪装成运行时故障，
+把下一步引向沙盒/选择器而不是那条命令。
+
+改法（`projectSessionResult`，顺手从闭包里抽成可测的纯函数）：运行时在命令跑起来之前就挂，**stdout 必然是空的**。
+
+```js
+const silentCommand = (value.stdout?.text ?? '').trim() === '';
+const unavailable = runnerFailed
+    || (value.exitCode !== 0 && silentCommand && /couldn't create signal pipe|fatal error.*win32 error|sandbox_unavailable/i.test(stderr));
+```
+
+`runnerFailed`（配置化规则）不受影响，denied 判定仍是 `!unavailable && exitCode !== 0 && 签名命中`。
+
+### M4：后台作业把 `exit 1`、甚至被拒绝的命令记成 completed
+
+`lib/shells/jobs.js:41` 原来只读 `value.error`：
+
+```js
+const state = value.cancelled || value.signal || value.timedOut ? 'killed' : value.error ? 'failed' : 'completed';
+```
+
+但普通 `exit 1` 不写 `error`，`withBashStatus`（`lib/shells/tool.js`）早就算好了诚实的那个词：只要 exitCode 非零、
+有 restriction、被信号杀、超时或被取消，`status` 就是 `failed`。作业层没读它，于是：
+
+- `exit 1` → 记 completed，detail 却写着 `exit code: 1`（自相矛盾）；
+- 被沙盒拒绝的命令（restriction 已设）→ 同样 completed。
+
+改法：
+
+```js
+const failed = value.status !== undefined ? value.status !== 'completed' : value.error !== undefined;
+const state = value.cancelled || value.signal || value.timedOut ? 'killed' : failed ? 'failed' : 'completed';
+```
+
+没有 `status` 的结果（老调用路径）仍回落到 `value.error`，不改变既有行为。
+
+### 验证
+
+新增 `test/local/shell-outcome-truth.test.mjs`（10 条，已接入 `run-all.sh`）：M3 侧 5 条（命令自己失败不被栽赃、
+干净退出永远 completed、真·运行时挂掉仍报 EXECUTOR_UNAVAILABLE、denied 只给 restriction、配置化
+runnerFailureRules 仍生效），M4 侧 5 条（exit 1 → failed、denied → failed、干净 → completed、killed 不变、
+无 status 时回落 error）。两个模块都能在沙箱内直接 import，不依赖进程。
+
+证伪（逐条撤回）：去掉 `silentCommand &&` →「a command that mentions a runner signature」红；
+`jobs.js` 改回只读 `value.error` →「exit 1」「denied」两条红；合计 3 红。恢复后 10 条全绿，
+全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+### 影响面
+
+- 只改两个模块的判定，不改参数、不改工具描述、不改结果形状（`status` 字段本来就存在）。
+- **要重启宿主才生效**（`lib/shells/*` 在行挂载时加载）。
