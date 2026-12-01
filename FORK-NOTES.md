@@ -2218,3 +2218,69 @@ entry 保留能发布的那部分。
 - 行为变化只在异常路径：行卸载期的获取、共享源冲突、撤回呈现。正常路径不变。
 - `removeRow`、`soleHolder` 是新导出（纯函数），`cancelOwnedSharedFile` 是新导出（.d.ts 已声明）。
 - **要重启宿主才生效。**
+
+## 六十四、shell 预算与缓存记账的五处小偏差（L5–L9，2026-12-01）
+
+### L5：同一道 5 秒线，两个守卫各站一边
+
+`lib/shells/job-wait-guidance.js:35` 的 `LONG_SLEEP_DENY_SECONDS = 5`，文案写「5 seconds or more is denied」，
+`longSleepDenial` 用 `seconds < 5` 放行 → **`sleep 5` 被拒**，与文案一致。
+`lib/shells/program-pause-guard.js:4` 用同一个常量算 `PROGRAM_PAUSE_DENY_MS = 5000`，文案同样写「5 seconds or more」，
+但判定是 `delay > PROGRAM_PAUSE_DENY_MS` → **`setTimeout(f, 5000)` 放行**。于是同一个阈值，shell 侧拒、程序侧放行。
+
+原 `test/local/program-pause.test.mjs:51` 还把这个排他边界写成了不变量（`'the boundary is exclusive'`），
+也就是这条偏差被测试钉住过。改法定在**包含**这一侧：常量自己的文档、两份文案、sleep 侧行为都是「5 秒及以上」，
+改一处不如让第三处向多数靠拢；对应地把那条不变量改成 `'the boundary is inclusive'` 并加一句为什么。
+
+```js
+if (delay !== undefined && delay >= PROGRAM_PAUSE_DENY_MS)   // 两处（timer 与 Atomics.wait）都是 > 改成 >=
+```
+
+### L6：类型声明里的默认值与运行期不一致
+
+`lib/shells/constants.js:27` 是 `DEFAULT_BASH_TIMEOUT_MS = 30_000`，`lib/shells/constants.d.ts:21` 却写成 `= 120000`。
+运行期插值的是 js 那份，只有 `.d.ts` 在骗读类型的人（尤其是「宿主默认 120 s」的先入印象）。改成 `30000`。
+
+### L7：30 秒是对宿主契约的有意偏离，注释没说是偏离
+
+`lib/shells/host-tool.js:53` 的 `Math.min(local.timeoutMs ?? DEFAULT_BASH_TIMEOUT_MS, HOST_MAX_BASH_TIMEOUT_MS)`：
+默认 30 s、上限 600 s，而 `@deepseek-ai/dsh-tool-bash` 的契约是默认 120 s、上限同为 120 s（`host-contract.js:29` 的 120_000
+默认参数总被显式覆盖）。行为是有意的（仓内 `docs/manual-validation.md`、`README.en.md`、`CHANGELOG` 都有记载），
+缺的是那行注释——补上，写明 30 s 是为了保住这一轮、上限放宽是为了让调用方能要得更多。
+
+### L8：进程级单例取首配置，其余行的配置被静默忽略
+
+`lib/shells/spill-retention-runtime.js` 的 `mounted` 是模块级单例，第二个 mount 只做 `refs++`。
+四个 preset 默认配置相同所以平时看不出来，**按 preset 改过保留策略的人会以为改了**。
+改法：记住首个配置的 `JSON.stringify` 指纹，后来的行指纹不同就通过 `options.report`（两个调用点都传了：
+`lib/consumer/mount.js:30` 走 `ctx.logger.warn`，`lib/legacy/host.js:139` 走 `report`）说一次「已经在用 X，本行的 Y 被忽略直到最后一个行卸载」，
+同一指纹只报一次。
+
+### L9：缓存回收把批处理放在逐条循环里，字节数因此少算且多算
+
+`lib/cli/cache-reclaim.js` 这一处有四个问题：
+
+- `sweepPendingScratch(...)` / `reclaimNiubashSiblings(...)` 是**整本账一起扫**的动作，却写在 per-item 循环里：首条把能删的都删了，
+  后面每条重扫一遍全账本、再判成 `kept`，而 `deletedBytes` 只加首条 → `--json` 少算 N-1 条。改成惰性记忆化（`??=`），
+  一次命令最多各跑一次，每条再从这一趟的结果里读自己的判决，字节数于是按条如实累加。
+- `reused` / `restored` 实际是 **rename**（东西还在盘上），原来却计入 `deletedBytes`。只留 `deleted`。
+- `:141-142` 先写 `item.detail = '...'` 紧接着 `delete item.detail`，净效果是零，删掉。
+- `:47` 的 `inside()` 只在本文件定义、无任何调用（`grep -n 'inside(' lib/cli/cache-reclaim.js` 只剩定义行）——删掉。
+
+### 验证
+
+`test/local/shell-budget-consistency.test.mjs` 19 条：L5 六条（阈值、恰好 5 s 两侧都拒、4999 放行、文案带被拒的毫秒数）、
+L6 两条（`.d.ts` 字面量与运行期相等、确实是 30 s）、L8 五条（不同配置只报一次且同时点出两个指纹、同一配置不报、
+中间行卸载不断服务、最后一个卸载后新配置生效、关掉 sweep 的行什么都不做）、L7/L9 六条源码形状。
+
+证伪（逐条撤回）：`>=` 退回 `>` → 2 红；`.d.ts` 改回 120000 → 2 红；删掉偏离注释 → 2 红；删掉配置分歧告警 → 5 红；
+L9 退回逐条重扫并把 rename 记成删除 → 3 红。恢复后 19 绿，全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+诚实分级：L7 是注释、L9 在需要真实 home 的目录遍历里，这两条按源码形状断言（L9 的字节语义另由三条形状覆盖），不是活体验证。
+
+### 影响面
+
+- L5 有行为变化：程序里恰好 5 秒的 `setTimeout` / `Atomics.wait` 现在被拒（与 shell 侧一致）。
+- L8 有行为变化：按 preset 改了保留策略的行会在加载时报一次 warn，说明自己没生效。
+- L9 有行为变化：`cache reclaim --json` 的 `deletedBytes` 现在会把所有被删条目计入，且不再把 rename 算成删除。
+- **要重启宿主才生效。**

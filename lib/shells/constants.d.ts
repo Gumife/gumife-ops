@@ -18,7 +18,7 @@
 /** Model-facing name of the tool this module publishes for the bash rung. */
 export declare const BASH_TOOL_NAME: string;
 /** Default foreground deadline for one `ops_bash` command, in milliseconds. */
-export declare const DEFAULT_BASH_TIMEOUT_MS = 120000;
+export declare const DEFAULT_BASH_TIMEOUT_MS = 30000;
 /** Upper bound for a per-call `timeoutMs`, in milliseconds. */
 export declare const MAX_BASH_TIMEOUT_MS = 2147483647;
 /**

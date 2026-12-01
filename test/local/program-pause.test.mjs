@@ -48,7 +48,10 @@ await check('a long literal timer is a real wait', () => {
 
 await check('a short or unreadable timer passes', () => {
     assert.equal(programPauseIssue('await new Promise(r => setTimeout(r, 1000));'), undefined);
-    assert.equal(programPauseIssue('setTimeout(r, 5000);'), undefined, 'the boundary is exclusive');
+    // The shared constant is documented as "5 seconds or more", and the shell sleep guard denies
+    // exactly 5 s, so this guard denies it too: two guards on one threshold must agree.
+    assert.equal(programPauseIssue('setTimeout(r, 5000);')?.ms, 5000, 'the boundary is inclusive');
+    assert.equal(programPauseIssue('setTimeout(r, 4999);'), undefined);
     assert.equal(programPauseIssue('setTimeout(r, delay);'), undefined, 'unresolved duration');
     assert.equal(programPauseIssue('setTimeout(r, config.timeoutMs);'), undefined);
     assert.equal(programPauseIssue('void 0;'), undefined);
