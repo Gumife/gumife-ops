@@ -6,10 +6,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { dirname, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const { provenanceVerdict } = await import('../../lib/execution/provenance.js');
+const { verifyPackagedWorker } = await import('../../lib/execution/runtime.js');
 
 let failed = 0;
 const check = (name, ok, note = '') => {
@@ -69,6 +72,70 @@ console.log('the version is not the only fact');
     check('a non-object receipt is refused', provenanceVerdict(null, expected).ok === false);
     check('an array is refused', provenanceVerdict([], expected).ok === false);
     check('a bare string is refused', provenanceVerdict('9.9.9', expected).ok === false);
+}
+
+console.log('the loader asks the same question, so an accepted prebuilt still loads');
+{
+    // verifyPackagedWorker is the check that runs when the worker is actually loaded (and, for the
+    // linux payload, before every WSL read). A gate-only acceptance would move the failure from
+    // release time to the first load on the platform the prebuilt exists for.
+    const linux = join(root, 'runtime', 'linux-x64');
+    if (fs.existsSync(join(linux, 'dsh-ops-worker'))) {
+        const receipt = JSON.parse(fs.readFileSync(join(linux, 'provenance.json'), 'utf8'));
+        let digest;
+        try {
+            digest = verifyPackagedWorker(join(linux, 'dsh-ops-worker'), root, 'linux', 'x64');
+        } catch (error) {
+            digest = `threw: ${error.message}`;
+        }
+        check('the linux payload loads instead of being refused', digest === receipt.sha256, String(digest).slice(0, 120));
+    }
+    const darwin = join(root, 'runtime', 'darwin-x64');
+    if (fs.existsSync(join(darwin, 'dsh-ops-worker'))) {
+        const receipt = JSON.parse(fs.readFileSync(join(darwin, 'provenance.json'), 'utf8'));
+        let digest;
+        try {
+            digest = verifyPackagedWorker(join(darwin, 'dsh-ops-worker'), root, 'darwin', 'x64');
+        } catch (error) {
+            digest = `threw: ${error.message}`;
+        }
+        check('the darwin payload loads too', digest === receipt.sha256, String(digest).slice(0, 120));
+    }
+}
+
+console.log('the loader still refuses bytes and skew the receipt does not describe');
+{
+    const scratch = fs.mkdtempSync(join(os.tmpdir(), 'ops-provenance-'));
+    const target = 'linux-x64';
+    const dir = join(scratch, 'runtime', target);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(join(scratch, 'package.json'), JSON.stringify({ version: '1.2.3' }));
+    const worker = join(dir, 'dsh-ops-worker');
+    fs.writeFileSync(worker, 'not really an ELF');
+    const sha256 = createHash('sha256').update(fs.readFileSync(worker)).digest('hex');
+    const write = receipt => fs.writeFileSync(join(dir, 'provenance.json'), JSON.stringify(receipt));
+    const base = { version: '9.9.9', target, executable: 'dsh-ops-worker', sha256 };
+    const wedged = fn => { try { fn(); return ''; } catch (error) { return error.message; } };
+
+    write(base);
+    const unexplained = wedged(() => verifyPackagedWorker(worker, scratch, 'linux', 'x64'));
+    check('an unexplained version skew is refused at load', unexplained.includes('provenance mismatch'), unexplained);
+    check('and it says the package version', unexplained.includes('1.2.3'), unexplained);
+
+    write({ ...base, sha256: 'b'.repeat(64) });
+    const forged = wedged(() => verifyPackagedWorker(worker, scratch, 'linux', 'x64'));
+    check('a receipt for other bytes is refused at load', forged.includes('without being restaged'), forged);
+
+    write({ ...base, accepted_for: '1.2.3', upstream_version: '9.9.9', note: 'upstream prebuilt' });
+    let acceptedDigest = '';
+    let rejected = '';
+    try {
+        acceptedDigest = verifyPackagedWorker(worker, scratch, 'linux', 'x64');
+    } catch (error) {
+        rejected = error.message;
+    }
+    check('an accepted prebuilt loads', acceptedDigest === sha256, rejected || acceptedDigest);
+    fs.rmSync(scratch, { recursive: true, force: true });
 }
 
 console.log('the receipts in this checkout pass the gate they were written for');

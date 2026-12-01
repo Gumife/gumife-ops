@@ -76,7 +76,10 @@ and the SHA-256 of the binary. When a target cannot be rebuilt on the
 current host, the receipt keeps its own `version` (the upstream build it really
 is) and adds `upstream_version`, `accepted_for` and a `note`; the gate accepts
 that skew only while `accepted_for` names the package version being checked, and
-prints one warning per accepted target. `resolveWorker()` re-derives that digest on every
+prints one warning per accepted target. The loader asks the same question
+(`lib/execution/runtime.js`'s `verifyPackagedWorker` uses the same verdict), so an
+accepted prebuilt also loads at runtime — including the linux payload that every WSL
+read verifies before delegating. `resolveWorker()` re-derives that digest on every
 resolution and refuses a staged worker whose receipt does not match, so a
 half-copied or hand-edited `runtime/` fails closed instead of running.
 
