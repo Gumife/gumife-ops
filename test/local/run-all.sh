@@ -50,6 +50,7 @@ run publication-shared-source node "$DIR/publication-shared-source.test.mjs"
 run shell-budget-consistency node "$DIR/shell-budget-consistency.test.mjs"
 run pending-scratch-gone node "$DIR/pending-scratch-gone.test.mjs"
 run cache-reclaim-aside node "$DIR/cache-reclaim-aside.test.mjs"
+run managed-bash-receipt node "$DIR/managed-bash-receipt.test.mjs"
 run worker-cases-replay   bash "$DIR/worker-cases/run-cases.sh"
 run worker-case-asserts   node "$DIR/worker-cases/check-cases.mjs"
 if [ "$fail" -eq 0 ]; then echo "=== overall PASS"; else echo "=== overall FAIL"; fi
