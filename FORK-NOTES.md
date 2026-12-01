@@ -2498,3 +2498,45 @@ catch { merged = resolveMergedConfig({}); }
 
 - 行为变化：只在「这一行被宿主拒绝」时可见；正常行逐字节不变。
 - **前端改动要重启宿主才生效**。
+
+## 七十、叫 `__proto__` 的工具不再从直方图里消失（L16，2026-12-01）
+
+`lib/panel/fold.js:71-72` 的两本计数字典：
+
+```js
+const eventTypes = {};
+const toolCallsByName = {};
+```
+
+键来自追加日志：`eventTypes[record.type]`（`:131`）与 `toolCallsByName[name]`（`:166-167`）。
+普通对象上 `__proto__` 是**访问器**不是槽位，`obj['__proto__'] = 1` 不建自有属性，值也不是对象 → 直接被忽略。
+于是叫 `__proto__` 的工具（或事件类型）在直方图里彻底消失：`?? 0` 永远读回 0，`Object.hasOwn` 永远 false，
+连 `(other)` 折叠都轮不到它。名字来自模型，不是我们的枚举。
+
+顺带一个更普遍的版本：`constructor`、`toString`、`hasOwnProperty` 这些键**能**写成自有属性，
+但在读之前若没做 `hasOwn` 判断，`obj[key] ?? 0` 会读到继承来的函数。`Object.hasOwn` 在 `:166` 用了，`:131` 与 `:167` 的读没有。
+
+改法：两本字典都改成 `Object.create(null)`，并写清理由。
+
+```js
+const eventTypes = Object.create(null);
+const toolCallsByName = Object.create(null);
+```
+
+JSON 序列化不受影响（自有键照常输出），`panel.html` 读的是 JSON，不是对象原型。
+
+### 验证
+
+`test/local/panel-fold-histogram.test.mjs` 14 条，真跑 `foldRecords`：
+
+- 两次 `tool/call` 名为 `__proto__` + 一次 `Read`：`__proto__` 是自有键且计数 2，`Read` 为 1，`metrics.toolCalls` 仍是 3，JSON 往返后仍能读回 2；
+- 事件类型 `__proto__` 两次：`events.types.__proto__ === 2`，普通类型不受影响；
+- `constructor`/`toString`/`hasOwnProperty` 三个名字：各自是自有键且值为 1，未出现的 `valueOf` 不是属性；
+- 断言 `Object.prototype` 没被写脏。
+
+证伪：两本字典退回 `{}` → 9 条红。恢复后 14 绿，全套 `=== overall PASS`。
+
+### 影响面
+
+- 行为变化：只影响「名字恰好是 `__proto__` / 原型方法名」的直方图条目；正常名字逐字节不变。
+- panel 是宿主内折页功能，**要重启宿主才生效**。
