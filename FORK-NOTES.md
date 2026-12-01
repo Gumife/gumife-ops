@@ -2780,3 +2780,60 @@ Windows 上保留的仍是真正有意义的那条：符号链接一律拒绝（
 ### 影响面
 
 - POSIX 行为零变化；Windows 上清扫器第一次真的会删——被删的仍受原有四道限制（白名单名字、`maxAgeMs` 空闲、`owned` 作用域、锁与 `writersStopped` 断言），本次只让「私有」这一道在 Windows 上可判。
+
+## 七十六、无法重建的目标按「书面接受」放行，而不是手改版本号（2026-12-01）
+
+`bin/native-runtime.mjs:79` 原文一句话断四件事：
+
+```js
+if (receipt.version !== version || receipt.target !== target || receipt.executable !== name || receipt.sha256 !== hash(destination)) throw Error(`Runtime provenance mismatch: ${target}`)
+```
+
+四条里三条是「这个文件就是那个文件」的事实（target / 可执行名 / sha256），只有 `version` 是**判断**。
+本仓库的情况：`runtime/` 下四个目标都在，哈希全对，但 `linux-x64`、`darwin-x64`、`<12 字的目标>` 的收据写的是 `0.5.4`（11-13 从上游预编译落地），
+而 `package.json` 是 `0.5.4-local.5`；本机没有 MSVC 与交叉工具链，三个平台都重建不了。
+win32 那份当初是**手改 `version` 字段**让它过的，note 里承认「不是本机构建」——偏差只剩在散文里，下一次谁也不知道该不该再接受。
+
+后果不只是发布门：`node bin/native-runtime.mjs check --staged`（文档里指明本地源码构建该走的那条）也是红的，
+因为四个目标都 staged，逐个比到 linux-x64 就抛。
+
+### 改法
+
+新增 `lib/execution/provenance.js` 的纯函数 `provenanceVerdict(receipt, {version, target, name, sha256})`：
+
+- 前三条事实照旧必须精确相等，并且拒绝非对象收据（`null` / 数组 / 字符串）；
+- `receipt.version === version` → 直接通过，不加戏；
+- 否则要求三件同时成立才放行：`accepted_for === version`、`upstream_version` 等于收据自己的 `version`、`note` 非空；
+  通过时返回一行警告「worker is the upstream 0.5.4 prebuilt, accepted for 0.5.4-local.5 without being rebuilt here」；
+- `accepted_for` 存在但**不等于**当前版本 → 报 `the receipt was accepted for "0.5.4-local.4", but this package is "0.5.4-local.5"`；
+- 三件缺任一件 → 报「re-stage it, or record accepted_for, upstream_version and a note…」。
+
+`bin/native-runtime.mjs` 的 79 行改成调它，错误信息带上具体原因（原来只有 `Runtime provenance mismatch: linux-x64`，得靠猜是哪一项）。
+
+三份收据补 `upstream_version: "0.5.4"`、`accepted_for: "0.5.4-local.5"`、`note`（写明 11-13 从上游 0.5.4 预编译落地、本机无该平台工具链、改 `accepted_for` 前要先核对 worker 协议）。
+`version` **不改**——它现在仍然诚实地说这份二进制是 0.5.4。
+
+### 验证
+
+`test/local/runtime-provenance.test.mjs` 24 条：
+
+- 精确匹配：通过且无警告；
+- 书面接受：通过、警告里同时出现上游版本与包版本；
+- `accepted_for` 过期：拒绝，问题里两个版本都在；
+- 三件缺任一（`upstream_version` 缺失、与自己 `version` 矛盾、`note` 空、`note` 缺失）：各自拒绝；
+- 三条事实：target 不同、可执行名不同、sha256 不符（并检查措辞含 `without being restaged`）、非对象三种；
+- 真收据：读本仓库 `runtime/` 下每个目标的 receipt 与 `package.json` 版本过一遍，全部通过；版本不等于包版本的那三个另查警告里带自己的上游版本。
+
+证伪两条：
+
+1. 删掉 `runtime/linux-x64/provenance.json` 的 `accepted_for` → 测试红 3 条，`node bin/native-runtime.mjs check` exit 1，
+   报 `Runtime provenance mismatch: linux-x64 — the receipt says version "0.5.4" and the package says "0.5.4-local.5"; re-stage it, or record accepted_for…`；
+2. 把 `if (accepted !== version)` 短路（等于接受任意版本差）→ 红 3 条（过期接受、两版本文案、空 note 那侧）。
+
+恢复后 24 绿，全套 `=== overall PASS`；`check --staged`、`check`、`bin/check-release.mjs` 三条现在都 exit 0，
+后两条输出里各有三行 `dsh-ops: … accepted for 0.5.4-local.5 without being rebuilt here`。
+
+### 影响面
+
+- 精确匹配的收据行为不变；本仓库三份收据从此有机器可读的接受记录；包版本一旦再变，门立刻红，而不是继续用着一份没人复核的偏差。
+- `docs/linux-build.md`、`docs/linux构建.md`、`docs/ci-troubleshooting.md`、`docs/ci-troubleshooting.zh.md` 同步说明这套字段与措辞。
