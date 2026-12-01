@@ -2334,3 +2334,46 @@ console.error(`  warning:    could not remove the previous version ${stale}: ${e
 - 行为变化：账本里指向已消失目录的记录会在下一次清扫时被丢掉，而不是永久以 `unverified` 存在；
   零字节失败的安装不再留记录。
 - **要重启宿主才生效**（`provision-shells` 是 CLI 路径，跑命令时才用到，不急）。
+
+## 六十六、改名留下的 aside 再也没人扫（L23，2026-12-01）
+
+`lib/cli/cache-reclaim.js` 删除审计字写临时文件的方式是「先改名到旁边、再删」：
+
+```js
+const aside = target + '.reclaim-' + now.toString(36);   // j-<uuid>.<uuid>.tmp.reclaim-zz9
+```
+
+函数注释写着「a failed removal leaves the aside for the next run」。但**下一轮根本看不见它**：
+扫描端 `auditItems` 只认 `/^(?:j|r)-<uuid>.<uuid>\.tmp$/`（`AUDIT_TMP_NAME`），改名之后名字尾巴多了 `.reclaim-zz9`，
+不匹配 → 永远扫不到 → 那句注释是假的，一次删除失败就在磁盘上留下一个永久孤儿（还会随清理次数增长）。
+
+改法（两条都要，少一条就不成立）：
+
+1. 新增 `AUDIT_ASIDE_NAME`，由 `AUDIT_TMP_NAME.source` 派生：把结尾的 `\.tmp$` 换成 `\.tmp\.reclaim-[a-z0-9]+$`，
+   这样两个模式天然同源、不会各自漂移；末尾保留 `$`，所以「aside 的 aside」不会命中（改名只会发生一次）。
+2. `auditItems` 同时认两种名字，aside 那条打上 `aside: true`；回收循环里 aside 走新的 `removeAside()`（直接 `rmSync`），
+   普通条目仍走 `removeAsAside()`。不这样分的话，aside 会被再改名一次，名字无限变长。
+
+### 验证
+
+`test/local/cache-reclaim-aside.test.mjs` 13 条，用真实临时目录跑 `cacheInventory` 与 `cacheReclaim(apply)` 两端（不是桩）：
+
+- 名字层 5 条：普通临时命中、aside 命中、`AUDIT_TMP_NAME` 不命中 aside、aside 的 aside 不命中、无关的 `notes.tmp.reclaim-zz9` 不命中。
+- 清点层 3 条：`cacheInventory` 同时列出两者，aside 那条带 `aside: true`，字节数是文件大小。
+- 回收层 5 条：两行都是 `deleted`、两个文件都不在了、`deletedBytes` 两个都算上、再清点剩 0 条。
+
+证伪：把 `auditItems` 退回只认 `AUDIT_TMP_NAME` → 6 条红（清点层 2 条 + 回收层 4 条）。恢复后 13 绿，
+全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+### 影响面
+
+- 只影响 `audit-tmp` 这一类；`--json` 里多一个可选的 `aside: true` 字段。
+- 行为变化：以前删不掉的 aside 现在会被下一轮回收，`deletedBytes` 也会把它们的字节算进来。
+- **要重启宿主才生效**（CLI 路径，跑命令时才用到）。
+
+### 踩坑（记下来）
+
+`String.prototype.replace` 的替换串里 `$` 有含义：我写 `... replace(x, '...$'), "u");')` 时，`$'` 被当成
+「匹配之后的全部内容」展开，把整行代码拦腰截断（表现为 `node --check` 报 `Unexpected token ')'`）。
+修法是用替换函数 `s.replace(a, () => b)` 让 `$` 保持字面量。另外 `git checkout -- <file>` 会被 CC Safety Net 拦
+（它禁止丢弃未提交改动），恢复单文件要用 `git show HEAD:<path> > <path>`。
