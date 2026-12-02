@@ -3039,3 +3039,33 @@ naive 比对会把函数签名当成值，上一版脚本正是这样报出 43 �
 
 **另两个没写进文档的键不补**：`lib/integration/admission-ledger.js` 的 `unmeasured`、`lib/ptc/latch-log.js` 的
 `queryMs` 是 JSONL 记录字段，不是用户能配的东西，扫描器把它们当成配置键属于同类误报。
+
+## 八十三、pwsh7Link 的判定抄了三份，第三份还丢了环境（2026-12-02，第三遍复核）
+
+第三遍换的角度是「同一份事实是否被两处分别判定」。这一条是正命中：
+
+`linkedPwsh`——「装了 companion 就把宿主 pwsh 留着」这个判断——被完整写出来三次：
+`lib/index.js:44-46`（挂载前算一次）、`lib/index.js:110`（每个 custom preset 再算一次）、
+`lib/settings/runtime-actions.js:62-63`（设置页模式视图）。
+
+更麻烦的是第三份的参数：它传 `{ sweep: false }`，把 `this.options`（注入的 `env`、`now`）丢了，
+而同一个文件 `:40` 的 `companionVersion(this.options)` 又是带 options 的。于是同一个进程对
+「companion 装没装」有两个答案来源——注入了环境时，快照报「已安装」，模式视图按 `process.env` 算。
+当前生产里 `options.env` 默认就是 `process.env`，所以用户看不到分叉；但这是一处随时会咬人的接缝，
+而且三份拷贝里任意一份将来改了，另外两份不会跟着改。
+
+**改法**：`lib/settings/merged.js` 导出 `linkedPwsh(merged, options = {})`——保存过的布尔值优先，
+没有就按 `{ ...options, sweep: false }` 问 companion。三处调用点全部改成调用它，`lib/index.js` 不再
+自己 import `companionVersion`，`:110` 处不再每个 preset 重算（用挂载前算好的那个值）。
+
+**测试**：新增 `test/local/settings-linked-pwsh.test.mjs` 15 条——6 条行为（保存 true/false、装了/没装、
+缺 other 段、`undefined` 行不抛）、2 条「注入环境不被 `process.env` 覆盖」（临时改 process.env 指向另一棵树）、
+7 条静态闸门（两个文件都不许再出现 `companionVersion({ sweep: false })` 拷贝、三处都调用 `linkedPwsh`、
+`merged.js` 只声明一次）。已注册进 `test/local/run-all.sh`。
+
+**证伪**：A 把 `runtime-actions.js` 退回手写拷贝 → 2 红；B 把 `merged.js` 的 `{ ...options, sweep: false }`
+改回 `{ sweep: false }` → 4 红（含两条注入环境用例）；C 把 `lib/index.js` 退回手写 → 2 红。恢复后 15 全绿，
+全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+**影响面**：生产行为不变（`options.env` 就是 `process.env`），改变的是「这个判断只有一个实现」；
+`runtime-actions.js:40` 的 `companionVersion(this.options)` 保持原样——那是快照要报版本号，不是同一条判断。
