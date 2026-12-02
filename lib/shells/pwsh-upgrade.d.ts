@@ -28,10 +28,13 @@ export declare function hostPwshUpgradePlan({ platform, env }?: {
     platform?: NodeJS.Platform;
     env?: NodeJS.ProcessEnv;
 }): PwshUpgradePlan;
+/** The default probe: one bounded synchronous spawn per candidate. */
+export declare function probePwshVersion(candidates: string[]): string | undefined;
 export declare function hostPwshVersion(options?: {
     platform?: NodeJS.Platform;
     env?: NodeJS.ProcessEnv;
     now?: () => number;
+    probe?: (candidates: string[]) => string | undefined;
 }): string | undefined;
 /** CLI runner. A host UI may supply its subprocess runner and expose the installer interaction there. */
 export declare const runUpgradeProcess: UpgradeRunner;

@@ -3069,3 +3069,29 @@ naive 比对会把函数签名当成值，上一版脚本正是这样报出 43 �
 
 **影响面**：生产行为不变（`options.env` 就是 `process.env`），改变的是「这个判断只有一个实现」；
 `runtime-actions.js:40` 的 `companionVersion(this.options)` 保持原样——那是快照要报版本号，不是同一条判断。
+
+## 八十四、pwsh 版本缓存也是「只按时间记」的单槽（2026-12-02，第三遍复核）
+
+L32 修 `companionVersion` 时的原话是「a cache keyed only by time answered the first caller's question
+for the next minute」。同一个形状在 `lib/shells/pwsh-upgrade.js:40-47` 原封不动地留着：
+`let cachedPwshVersion;` 一个模块级单槽，TTL 五分钟，键里没有 `platform`，也没有 `env`。
+
+生产里 `options.env` 恒为 `process.env`，所以只有一种答案，单槽看不出问题；但 `RuntimeActions`
+的构造函数就是注入点（`{ env: process.env, platform, arch, now, ...options }`），一旦有调用方注入
+另一棵树，五十分钟窗口内后到者读到的是前一个的答案——与 L32 一模一样的接缝。
+
+**改法**：
+- 探测抽成导出的 `probePwshVersion(candidates)`（默认真 `spawnSync`，1.5s 超时不变）；
+- 缓存改成 `Map`，键 = `platform + \0 + env.LOCALAPPDATA`——候选列表只读这两样，`pwsh` 本身走进程
+  PATH 解析，`options` 改不了它，所以不进键；
+- `hostPwshVersion` 接受 `options.probe`，测试可以完全绕开真实进程；
+- 保留 TTL、`>32 清空`、`undefined` 也缓存（没装 pwsh 的主机不该每次刷新都探一遍）。
+同步 `lib/shells/pwsh-upgrade.d.ts` 的签名。
+
+**测试**：新增 `test/local/pwsh-version-cache.test.mjs` 14 条：两个环境各得各的答案、同环境命中缓存不再
+探测、TTL 过期重探、非 win32 直接 undefined 且不探测不缓存、无 LOCALAPPDATA 只有一个候选、
+`undefined` 被记住、三条静态闸门（不再是单槽 / 是 Map / probe 可注入）。已注册进 `run-all.sh`。
+
+**证伪**：把缓存键退回 `platform`（等价单槽）→ 4 红（两条「不同环境」、两条连带）；恢复 14 全绿。
+
+**影响面**：生产行为不变；改变的是「缓存按输入分槽」这一性质，以及这条路径第一次可被测试驱动。
