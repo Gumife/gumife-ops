@@ -3185,3 +3185,21 @@ for the next minute」。同一个形状在 `lib/shells/pwsh-upgrade.js:40-47` �
 **证伪**：把 catch 退回 `return fallback();` → 2 红（行为条 `actual: 1`、静态条 `actual: false`）；恢复后 10/10 绿；全套 `bash test/local/run-all.sh` → `=== overall PASS`。
 
 **影响面**：只影响 WSL 校验失败后的回落预算。行为上原来「多给预算」不致命（上层有总超时），但它让 `remainingMs` 这个契约变成谎言——修的是契约，不是补丁。
+
+## 八十九、判「没有缺陷」的纯函数，不该只剩一句口头结论（2026-12-02，第三遍复核）
+
+**背景**：`lib/ptc/shell-file-work.js` 93 行，判断一条 shell 命令是否在读写文件（PTC 用来识别 shell 调用的文件工作）。覆盖率只有 **4.3%**——读代码觉得它守得很严（未识别 flag 一律 `false`、遇反引号/`$` 直接放弃、`grep/rg/sed/awk` 的第一个位置参数当 pattern 不当文件），但「我觉得对」不是证据：没有任何测试锁住这些行为，改一行就可能悄悄放开。
+
+**做法**：不改实现，只补测试，用测试反过来复核阅读。写的过程中有三处期望与实现不符，逐条判明：
+
+1. `ls | grep x` 原以为应判 `false`（grep 在管道后读 stdin）——实现返回 `true`，**实现是对的**：管道前的 `ls` 本身就在读目录，第一个分隔符处 `readsFiles()` 已命中；要测「管道后的过滤器不算」，得用 `echo x | grep foo`。
+2. `ls | rg foo` 同因；改用 `echo x | rg foo` 才测到「rg 无 operand 且在管道后 → 不读文件」，而 `rg foo`（无管道、无 operand）→ `true`，因为 rg 会递归当前目录。
+3. `({command: "cat a.txt"`（大括号未闭合）原以为应 `false`——实现返回 `true`：`literalShellFileWork` 只定位并解码 `command` 属性的字面量，不校验外围对象闭合。**判为合理**（职责是从代码里挑出命令字面量，不是语法检查），用例改成真正该拒绝的「命令字面量本身未闭合」`({command: "cat a.txt})` → `false`。
+
+**用例**：`test/local/ptc-shell-file-work.test.mjs` 6 条——16 条应判文件工作（ls/Get-ChildItem/cat/重定向/grep -n/rg/sed -i/perl -i/find/Select-String -Path/head -n/wc -l/管道前半/`2>&1 >`/`--file`）、14 条不应判（echo/echo|grep/cat -/grep foo/heredoc/反引号/`$HOME`/`--help`/未知命令/`grep -P`/sed 无文件/awk 带 `$`/纯 `2>&1`/`rg --version`）、管道与重定向专项、未知 flag 专项、`literalShellFileWork` 9 条（双引号/单引号/模板/带 description/cwd/含 `${}`/未闭合/无 command/非文件命令）。已注册进 `run-all.sh`。
+
+**证伪**：从 `['ls', 'dir', ...]` 删掉 `'ls'` → 1 红（`ls -la`）；删掉 `|| (name === 'rg' && !piped)` → 2 红（`rg foo`、管道用例）；两次恢复后 6/6 绿；全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+**踩坑**：第一次证伪的恢复脚本把行尾 `    };` 写成 `}`，`old_string` 不匹配，文件停在半改状态（`rg` 分支缺失），靠 `grep` 才发现。另一处：测试文件与 `run-all.sh` 的登记分成两次运行，前一次编译失败导致只写了文件没登记，全套立刻报 `unregistered suite`——仓库有这层守护，别绕过它。
+
+**影响面**：只新增测试，运行时零改动。
