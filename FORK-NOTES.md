@@ -3348,3 +3348,7 @@ registrar 改调它，并按 `failed` 分账：有谓词抛错记 `predicate-fai
 **证伪**：同时短路两道 `inside` → 3 红（穿越/绝对/链接）；只短路第一道不红，因为第二道独立拦得住；`fenceFor` 退回固定三反引号 → 2 红；sweep 守卫改 `if (false)` → 1 红；`taskkillExe()` 退回 `'taskkill'` → 1 红。恢复后 14/14，既有 `delivery-gate.test.mjs` 26 条、`delivery-gate-live.test.mjs` 17 条不回归，`bash test/local/run-all.sh` → `=== overall PASS`。
 
 **没搬的**：上游 `taskkill` 失败后回退 `powershell.exe` 那段。本地已有 WSL 与 `.ps1` 判别，再加一层回退会在 SystemRoot 拼错时把「找不到 taskkill」变成「找不到 powershell」，诊断反而更远；这条留作已知差异。
+
+**端到端复验抓到第五条（同节追加）**：拿真实临时目录、真实 junction、真跑 Git Bash 与 `wsl.exe` 复验，前四条都按预期拦住、升级或跳过，但 `wsl.exe` 那条**没生效**——它输出的是 UTF-16LE，按 UTF-8 解码成替换字符，`没有已安装的分发` 永远匹配不到，交付门会把它当验收失败回灌。修法：`runAcceptance` 收流时同时留一份原始字节尾部（`RAW_KEEP_BYTES = 64 * 1024`），`finish` 里用 `rawTail.toString('utf16le')` 再判一次；命中时把解码后的可读文本放进 `out`，而不是乱码。测试补第 15 条（UTF-16LE 的 wsl 文案 → skipped 且 `out` 含可读中文）。
+
+端到端实测结论（真实文件系统 + 真实 spawn）：`..\outside\verify.sh`、绝对路径、指向区外的 junction 三种候选全部返回 null；正常 `verify.sh` 通过；脚本打印三个反引号时 steer 围栏升到 4 个（`[4,3,4]`）；`wsl.exe` 无发行版记 skipped 且 `out` 是可读中文。
