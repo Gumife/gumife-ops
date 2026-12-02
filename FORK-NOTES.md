@@ -3166,3 +3166,22 @@ for the next minute」。同一个形状在 `lib/shells/pwsh-upgrade.js:40-47` �
 **证伪**：删掉渲染块 → 4 红（第 2/3/6 条及 purity 之外的依赖项）；恢复后单独删 notes 那条 → 1 红；两次恢复后 6/6 绿；全套 `bash test/local/run-all.sh` → `=== overall PASS`。
 
 **影响面**：只改文本报告与 notes。JSON 的 `truncated` 字段一直存在，`totals` 的数值口径不变（本来就是下界），区别只在于现在它被明确声明为下界。真跑一次的截断行数与配额都能复现。
+
+## 八十八、WSL 校验失败后，回落的后端白拿了一份预算（2026-12-02，第三遍复核）
+
+**现象**：`lib/execution/wsl-worker.js` 的 `tryWslRead` 在 WSL 委派前先调 `verifyPackagedWorker` 校验 linux payload。失败时 `catch { return fallback(); }` —— `fallback()` 的默认参数是 `envelope.budget.timeoutMs`，也就是**原始全量预算**。校验本身要读 payload、算 sha256、读两份 JSON，这些时间已经花掉，却没有从回落预算里扣。调用方 `lib/execution/files.js:236-239` 正是用 `delegated.remainingMs` 给 Windows 后端设新预算，于是「WSL 校验花了 300ms」的调用会让 Windows 后端再拿满一整份预算，整体突破原始调用预算。
+
+**根因**：`deadline` 与 `remaining()` 在文件里声明在 verify 之后（原位置在 paths 检查之后），所以 verify 的 catch 拿不到剩余时间，只能写无参 `fallback()`。
+
+**改法**：把 `const deadline = performance.now() + envelope.budget.timeoutMs;` 与 `const remaining = () => ...` 提到 `payload` 定义之前，verify 的 catch 改成 `return fallback(remaining());`。零成本的前置判断（工具不支持、平台不符、开关未开、cursor 非 WSL、root 缺失）仍然用 `fallback()` 全量预算——它们确实没花时间，`wsl-worker-fallback.test.mjs` 里两条用例专门断言这层区别（`remainingMs === 1000`）。
+
+**测试**：新增 `test/local/wsl-worker-fallback.test.mjs` 10 条，全部直接 import 真实模块、用临时 packageRoot 与假 subprocess 注入（该模块此前覆盖率 7.3%，几乎没测过）：
+
+- 不支持的工具 / 非 win32 / 开关未开 / Windows cursor 不跨后端回放 / root 缺失（非 pinned 回落、pinned 报 `SEARCH_STALE`）/ `binaryPath` 与 `DSH_OPS_WORKER_BIN` 优先于打包 worker / 非打包 executable 不委派——八条前置门，且零成本分支断言保留全量预算；
+- **预算结转**：造 4 MiB payload + sha256 故意写错的收据，让 verify 真的读完、hash 完再拒绝；`timeoutMs: 1`，断言 `remainingMs === 0`。退回到 `fallback()` 时实测为 1，能稳定区分；
+- pinned continuation 在 verify 失败时报 `EXECUTOR_UNAVAILABLE`（不静默降级）；
+- 一条静态断言锁住写法：`deadline` 必须在 `verifyPackagedWorker` 之前声明，verify 的 catch 必须写 `return fallback(remaining())`。
+
+**证伪**：把 catch 退回 `return fallback();` → 2 红（行为条 `actual: 1`、静态条 `actual: false`）；恢复后 10/10 绿；全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+**影响面**：只影响 WSL 校验失败后的回落预算。行为上原来「多给预算」不致命（上层有总超时），但它让 `remainingMs` 这个契约变成谎言——修的是契约，不是补丁。
