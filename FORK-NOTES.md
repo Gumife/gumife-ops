@@ -3148,3 +3148,21 @@ for the next minute」。同一个形状在 `lib/shells/pwsh-upgrade.js:40-47` �
 **证伪**：把 `bash-ipc.js` 前缀退回旧格式 → `lease-publication.test.mjs` 立刻 1 红（`the remedy names its stage`），恢复后 6/6 绿；全套 `bash test/local/run-all.sh` → `=== overall PASS`。
 
 **影响面**：只影响「替身运行时不可用」这一条路径的判定与文案，其余出口不变。这类缺陷测试看不出来，除非测试喂的是真实产出——凡是断言某段程序文本，就该从产出它的函数取，而不是手打字符串。
+
+## 八十七、被配额截断的测量，被当成总量报了出来（2026-12-02，第三遍复核）
+
+**现象**：`dsh-ops disk status` 的文本报告把每一行都当完整测量。实测本机 R8（bash-ipc-generations）显示 `236 MB`、`4783 files`，而同一份 JSON 里该行 `truncated: true`、`skippedCount: 1`——它撞上了默认 `disk.status.maxEntries: 5000` 的配额，真实大小只会更大。文本里没有任何一个字提示这一点，`totals` 也照样把下界当总数求和。
+
+**原因**：`lib/disk/status.js` 的 `renderDiskStatus` 只读 `count/files/bytes/ageMs/reclaimableBytes/reclaimBlocked`，从不看 `truncated` 与 `skippedCount`；`notes` 里也没有「截断即下界」这条规则。而 `maxEntries` 默认 5000，宿主的临时目录在正常使用几周后必然超过，所以这不是边角情况，是**默认路径上的静默低估**。该函数此前没有任何测试（覆盖率里 `lib/disk/status.js` 的渲染部分为 0）。
+
+**改法**：
+
+1. `renderDiskStatus` 在 totals/categories 之后统计 `row.truncated === true && row.count > 0` 的行，非空时打印一行 `truncated: N resource(s) hit maxEntries=<配置值>; their bytes, files and counts are lower bounds. Raise status.maxEntries to widen the walk.`——配额值从 `report.config.status.maxEntries` 读，不写死常量；`count === 0` 的行没有数字可低估，不计入；
+2. `diskStatus` 的 `notes` 增加 `each walk stops at status.maxEntries; a truncated row reports lower bounds, not a total`，让 JSON 消费者也能读到这条规则；
+3. `docs/disk-and-cache.md` 的尺寸说明补上同样三句。
+
+**测试**：新增 `test/local/disk-status-render.test.mjs` 6 条——未截断不出该行；截断行带配额值与两条指引；配额值随 config 变化（5000 vs 123）；count 0 的截断行不计；渲染不动入参（JSON 往返相等）；真跑 `diskStatus`（临时目录造 6 个 `dsh-ops-niu-exec-aaaaaN`、`maxEntries: 2`）确认 `truncated` 真的会为真、notes 带规则、渲染含提示行。已注册进 `run-all.sh`（`disk-measure-budget` 之后）。
+
+**证伪**：删掉渲染块 → 4 红（第 2/3/6 条及 purity 之外的依赖项）；恢复后单独删 notes 那条 → 1 红；两次恢复后 6/6 绿；全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+**影响面**：只改文本报告与 notes。JSON 的 `truncated` 字段一直存在，`totals` 的数值口径不变（本来就是下界），区别只在于现在它被明确声明为下界。真跑一次的截断行数与配额都能复现。
