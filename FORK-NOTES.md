@@ -3230,3 +3230,14 @@ for the next minute」。同一个形状在 `lib/shells/pwsh-upgrade.js:40-47` �
 **为什么不是「加个 void 就算了」**：`void attach(agent)` 只是丢弃返回值，监听器本身仍然 resolve；问题在于**监听器要 await 它**（要保证发布完成再让 agent 进下一阶段）。所以修法是「等，但等的是被收敛过的 promise」，而不是不等。
 
 **影响面**：`lib/publication/ptc.js`、`lib/publication/native.js` 的运行时代码；新增 1 个测试文件 + `run-all.sh` 一行。PTC 与 Native 两排工具在启动、新建会话、preset 切换三条路径上都经过这里。
+## 九十二、去重能不能命中，全靠这几条证据判定（2026-12-02，第三遍复核）
+
+`lib/projections/native/read-dedup.js` 只做一件事：同一会话里同一文件、同一 revision、同一份内容被再次读取时，把正文换成一条「已在本轮上下文里」的提示，省 token。它之所以敢这么做，是因为 `requestProof()` 会回到**真实的 provider 请求**里逐条核对：这条读取结果还在不在、role/source/callId/messageId 是否一致、正文是否逐字节相同、对应的 tool-call 参数是否还原后相等；任何一条不符就不算证据。`observeRead()` 再补一层：revision 必须是 64 位十六进制、行号必须为正、路径必须绝对、`lstat` 必须确认是普通文件且 inode/size/dev/mtime/ctime 全部对得上、渲染结果必须与遥测内容完全一致、`truncatedInLine`/`hex`/`output-budget` 一律不算。
+
+这两段此前覆盖率只有 4.55%——也就是说，整个「复用旧内容」的安全性没有任何确定性回归保护。**读完判无缺陷**（层层 fail-closed，宁可不去重），于是按纯函数的规矩补测试，而不是只留一句口头结论。
+
+**9 条断言**：`exactJson` 键序归一与 undefined 表示；`generation` 只信非负安全整数、读表面抛错返回 undefined；`readRecord` 保留 callId/name/args；`requestProof` 命中与五种不命中（正文不同、source.callId 不同、参数不同、同一结果出现两次、没有 messageId）；`unchangedContent` 只在真的更短时给出提示；`observeRead` 正面用例（真实临时文件）；13 种拒绝形状一次跑完（错误结果、被中断、嵌套调用、容器 error/reference/storageError、坏 revision、size 不符、空 items、行被截断、hex 视图、相对路径、行号 0、两个不同文件）；渲染结果被后置策略改写/多出一块/带 output-budget 截断；符号链接文件。
+
+**证伪**：删掉 `lstat` 的 size 比对 → 1 红（`a size mismatch`）；让 `unchangedContent` 无条件返回 → 1 红（`alpha` 那条明明更长却给了提示）；恢复后 9/9 绿，全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+**影响面**：只新增测试（`test/local/native-read-evidence.test.mjs`）与 `run-all.sh` 一行登记，运行时零改动。
