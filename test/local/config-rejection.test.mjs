@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { ConfigError } from '../../lib/config-error.js';
 import { effectiveMode, resolveMergedConfig } from '../../lib/settings/merged.js';
 import { resolveModeConfig } from '../../lib/presets/config.js';
+import { PTC_LOADABLE_TOOLS, parsePtcConfig } from '../../lib/ptc/config.js';
 
 // A rejected row must arrive as a ConfigError, because that is the only class `apply` turns into a
 // notice. Two holes let other exceptions through: a preset envelope whose `options:` body was null
@@ -77,4 +78,44 @@ test('an unvalidatable mode slice is rejected before anything mounts (M8)', asyn
     const written = readFileSync(ledger, 'utf8');
     assert.match(written, /"layer":"config"/);
     assert.match(written, /"reason":"config-invalid"/);
+});
+
+// The PTC validator is reached from two places the entry point treats as configuration: a mode row
+// through resolveModeConfig (lib/index.js:47) and the standalone `ptc` component row. Its own throws
+// were plain Errors, so a mistyped allowedTools sailed past the `instanceof ConfigError` branch and
+// took the whole row down instead of drawing the notice.
+test('a malformed PTC body is a ConfigError, not a bare Error', () => {
+    const cases = [
+        ['not an object', 'text'],
+        ['unknown key', { allowedTool: [] }],
+        ['binaryPath type', { binaryPath: 7 }],
+        ['required type', { required: 'yes' }],
+        ['timeout ceiling', { toolCallTimeoutMs: 600001 }],
+        ['non-array tools', { allowedTools: 'nope' }],
+        ['unsupported api', { allowedTools: ['not-a-real-api'] }],
+    ];
+    for (const [label, raw] of cases) {
+        const error = message(() => parsePtcConfig(raw));
+        assert.ok(error instanceof ConfigError, label + ' must arrive as a ConfigError');
+        assert.match(error.message, /^dsh-ops config: /u, label + ' keeps the shared prefix');
+    }
+});
+
+test('a mode row with a malformed allowedTools is refused before anything mounts', () => {
+    for (const allowedTools of ['nope', ['not-a-real-api'], { files_read: true }]) {
+        const error = message(() => resolveModeConfig({ allowedTools }, 'ptc'));
+        assert.ok(error instanceof ConfigError, 'allowedTools ' + JSON.stringify(allowedTools));
+    }
+});
+
+test('a valid PTC body still resolves, so the check is not blanket', () => {
+    const [api] = PTC_LOADABLE_TOOLS;
+    assert.deepEqual(parsePtcConfig({ allowedTools: [api] }).allowedTools, [api]);
+    assert.deepEqual(parsePtcConfig({}).allowedTools, PTC_LOADABLE_TOOLS);
+});
+
+test('the PTC validator keeps no bare Error behind', () => {
+    const source = readFileSync(new URL('../../lib/ptc/config.js', import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /throw new Error\(/u, 'every rejection must be a ConfigError');
+    assert.ok(source.includes("import { ConfigError } from '../config-error.js'"), 'and be recognised by type');
 });
