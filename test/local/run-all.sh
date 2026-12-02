@@ -39,6 +39,8 @@ run lease-publication     node "$DIR/lease-publication.test.mjs"
 run upstream-rc5-port     node "$DIR/upstream-rc5-port.test.mjs"
 run config-rejection node "$DIR/config-rejection.test.mjs"
 run declaration-drift node "$DIR/declaration-drift.test.mjs"
+run component-manifest node "$DIR/component-manifest.test.mjs"
+run config-guard node "$DIR/config-guard.test.mjs"
 run execution-root-mode node "$DIR/execution-root-mode.test.mjs"
 run result-cache-gc-lock node "$DIR/result-cache-gc-lock.test.mjs"
 run result-cache-gc-win32-owner node "$DIR/result-cache-gc-win32-owner.test.mjs"
@@ -63,5 +65,11 @@ run disk-measure-budget node "$DIR/disk-measure-budget.test.mjs"
 run ptc-outcome-bare-failure node "$DIR/ptc-outcome-bare-failure.test.mjs"
 run worker-cases-replay   bash "$DIR/worker-cases/run-cases.sh"
 run worker-case-asserts   node "$DIR/worker-cases/check-cases.mjs"
+# The list above is written by hand, and it has already fallen behind the directory once:
+# every suite must be named here, or a green `run-all` says nothing about the ones it skipped.
+for suite in "$DIR"/*.test.mjs; do
+    base="$(basename "$suite")"
+    grep -qF "node \"\$DIR/$base\"" "$0" || { echo "--- unregistered suite: $base"; fail=1; }
+done
 if [ "$fail" -eq 0 ]; then echo "=== overall PASS"; else echo "=== overall FAIL"; fi
 exit "$fail"
