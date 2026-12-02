@@ -2959,3 +2959,38 @@ mode row allowedTools bad api -> Error | Error | allowedTools contains unsupport
 
 **影响面**：设置页不走这条路（`schema.js:22` 转换任意异常），所以只影响激活路径；现在这类错误会落进
 「配置被拒」通知并写台账 `"layer":"config"`、`"reason":"config-invalid"`。
+
+## 八十、声明文件里抄的值漂了，没有任何东西比对（2026-12-02，第三遍复核）
+
+来源：第三遍的机械扫描——`lib/` 下每个 `.d.ts` 的字面量常量与同名 `.js` 的实际导出逐个比。
+
+**两处漂移**：
+
+- `lib/ptc/batching-guidance.d.ts:5` 写 `= "3"`，而模块 `lib/ptc/batching-guidance.js:16` 是 `'8'`
+  （`test/local/batching-guidance.test.mjs:255` 断言的就是 `'8'`）。
+- `lib/index.d.ts:5` 写 `= "dsh-ops"`，而模块 `lib/index.js:24` 是 `export const name = IDENTITY.pluginName;`，
+  `lib/local/profile.js:20` 为 `'dsh-ops-local'`。
+
+与 L6（`lib/shells/constants.d.ts:21` 写 `30000`、模块是 `30_000`）是同一类：声明文件把实现里的值抄了一遍，
+实现动了声明没动。区别是 L6 当时只是手改一处值，没过多久又漂了第二处、第三处——所以这次加的是闸门，不是补值。
+
+**改法**：
+
+- `lib/ptc/batching-guidance.d.ts` → `"8"`（模块侧是字面量，留在闸门覆盖内）；
+- `lib/index.d.ts` → `export declare const name: string;`（模块侧是 `IDENTITY.pluginName`，写死只会再漂）。
+
+**闸门**（`test/local/declaration-drift.test.mjs`，已注册进 `test/local/run-all.sh`）：遍历 `lib/**/*.d.ts`，
+只取右侧是纯字面量（数字或带引号字符串）的 `export declare const NAME = <literal>`，与同名 `.js` 的
+`export const NAME = <literal>` 比对；数字先去掉下划线再 `Number()`，所以 `448` 与 `0o700` 判等；
+字符串去引号比。右侧是类型或表达式（`=> string`、`IDENTITY.packageName`、模板串）的一律跳过并计数——
+naive 比对会把函数签名当成值，上一版脚本正是这样报出 43 条假漂移。
+
+**验证**：137 个字面量里能得出结论的有 100+ 条（测试断言 `compared > 60`，另有 `skipped > 0` 证明跳过路径真的走到）。
+证伪：把 revision 改回 `"3"` → `pass 1 / fail 1`，报
+`ptc/batching-guidance.js :: BATCHING_GUIDANCE_REVISION | declaration says "\"3\"" | module exports "'8'"`；
+恢复后 2 全绿，全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+**没覆盖的**：另有 20 个导出在同名 `.d.ts` 里没有声明（`curlArgs`、`reclaimDecision`、`surfaceSegments`、
+`projectSessionResult`、`overviewPanelId`、`onTurnStopping` 等）。对照上游 0.5.5，这些函数在上游同类文件里
+都不是 export——本地是为了让测试能直接调纯函数才导出的，`.d.ts` 只服务编辑器，没有运行时后果，
+故不补声明，也不进闸门。
