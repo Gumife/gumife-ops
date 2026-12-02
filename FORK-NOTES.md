@@ -2994,3 +2994,27 @@ naive 比对会把函数签名当成值，上一版脚本正是这样报出 43 �
 `projectSessionResult`、`overviewPanelId`、`onTurnStopping` 等）。对照上游 0.5.5，这些函数在上游同类文件里
 都不是 export——本地是为了让测试能直接调纯函数才导出的，`.d.ts` 只服务编辑器，没有运行时后果，
 故不补声明，也不进闸门。
+
+## 八十一、测试清单会悄悄落后于目录（2026-12-02，第三遍复核）
+
+来源：第三遍的机械核对——`test/local/*.test.mjs` 与 `test/local/run-all.sh` 的注册行逐个比。
+
+**事实**：目录里有 59 个测试文件，清单只点名 57 个。`component-manifest.test.mjs` 与 `config-guard.test.mjs`
+从未进过清单（单跑分别 74 条、16 条全绿）。它们不是坏测试，只是两条入口的分工不同：
+`run-all.sh` 是手写清单，`scripts/test-local.mjs`（`npm test`）按 `readdirSync` 全跑。于是「run-all 全绿」
+并不等于「所有套件都过了」。
+
+这不是第一次：早先 `run config-rejection` 那行漏了命令，`shift` 之后 `"$@"` 为空，那一套测试从没有真正执行过，
+而输出一直是 PASS。手写清单的失效方向永远是静默的。
+
+**改法**：
+
+- 补两条注册：`run component-manifest`、`run config-guard`；
+- 末尾加自检：遍历 `$DIR/*.test.mjs`，`grep -qF "node \"\$DIR/$base\"" "$0"` 找不到就 `fail=1` 并打印
+  `--- unregistered suite: <file>`。
+
+自检第一版用展开后的绝对路径去 grep，脚本里存的却是 `"$DIR/xxx.test.mjs"` 字面量，于是 57 个已注册的全被
+报成未注册——匹配串必须和脚本原文一致，不能和运行期值一致。
+
+**验证**：证伪放一个 `zz-probe-unregistered.test.mjs` 进去 → 输出
+`--- unregistered suite: zz-probe-unregistered.test.mjs` 且 `=== overall FAIL`；删除后 `=== overall PASS`。
