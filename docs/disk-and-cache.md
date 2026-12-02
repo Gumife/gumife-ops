@@ -26,8 +26,11 @@ The JSON report carries `schema`, `generatedAt`, `platform`, `home`, `tempRoot`,
 
 Sizes are apparent regular-file bytes: symbolic links are never followed and are reported as skips,
 unreadable entries and out-of-root targets degrade to skips instead of failing the report, and a
-traversal stops at `disk.status.maxEntries`. Nested rows (`R3`, `R4`, `R11`) are counted inside their
-parent and excluded from `totals` so nothing is counted twice.
+traversal stops at `disk.status.maxEntries`. When a walk stops there the row's `truncated` is true and
+the text report prints a `truncated:` line: that row's `bytes`, `files` and `count` — and any `totals`
+that add them — are lower bounds, not measurements. Raise `disk.status.maxEntries` to widen the walk.
+Nested rows (`R3`, `R4`, `R11`) are counted inside their parent and excluded from `totals` so nothing
+is counted twice.
 
 ## Categories and default actions
 
