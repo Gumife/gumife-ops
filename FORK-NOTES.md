@@ -3203,3 +3203,15 @@ for the next minute」。同一个形状在 `lib/shells/pwsh-upgrade.js:40-47` �
 **踩坑**：第一次证伪的恢复脚本把行尾 `    };` 写成 `}`，`old_string` 不匹配，文件停在半改状态（`rg` 分支缺失），靠 `grep` 才发现。另一处：测试文件与 `run-all.sh` 的登记分成两次运行，前一次编译失败导致只写了文件没登记，全套立刻报 `unregistered suite`——仓库有这层守护，别绕过它。
 
 **影响面**：只新增测试，运行时零改动。
+
+## 九十、把 MSYS 的导入表改指向自家代理的 48 行，零回归保护（2026-12-02，第三遍复核）
+
+`lib/bash-pe.js` 只有两个导出，48 行，覆盖率 6.25%，却干的是安全关键的事：`patchMsys()` 在受限模式启动 niubash 之前，把 PE 导入表里的 `kernel32.dll` 改成 `opsipc.dll`、`ntdll.dll` 改成 `opsnt.dll`，让命名管道调用落到 OPS 自己的代理上；`proxyDefinition()` 生成代理 DLL 的 `.def`，只覆盖真正被拦截的那几个入口（`CreateNamedPipeA`、`CreateFileW` 之外的透传回原 DLL）。这一层错了不会报错，只会让 IPC 悄悄走回系统实现。而 `test/local/` 里此前没有任何一条测试碰过它。
+
+**做法**：不依赖真实 MSYS 二进制，测试里用 `buildPe()` 现场拼一个最小 x64 PE32+——DOS 头（`e_lfanew=0x80`）、`PE\0\0`、Machine `0x8664`、一个节（RVA `0x1000` / raw `0x200` / size `0x1000`）、Import Directory 放在 `optional+120`，thunk 表、DLL 名、hint/name 各自独立布局。所有偏移都在注释里写死，读的人不用再推一遍 PE 结构。
+
+**9 条断言**：不是 PE → `Expected PE`；32 位镜像 → `Expected x64 PE32+`；双 DLL 改名成功且 `exports` 如实报告导入符号；输入缓冲区不被修改；缺 `CreateNamedPipeA` → `Unexpected MSYS imports`；ordinal 导入 → `Ordinal imports unsupported`；67 个 descriptor → `PE import limit`；白名单外 DLL（`user32.dll`）原样保留且不进 `exports`；`proxyDefinition` 生成的 `.def` 名单与透传规则逐条对齐。
+
+**证伪**：把两个 DLL 都写成 `opsipc.dll` → 1 红（`kernel32 and ntdll imports are redirected`）；`count > 64` 放宽成 `count > 640` → 1 红（`an import table longer than the limit is refused`）；两次恢复后 9/9 绿，全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+**影响面**：只新增测试（`test/local/bash-pe-redirect.test.mjs`）与 `run-all.sh` 一行登记，运行时零改动。
