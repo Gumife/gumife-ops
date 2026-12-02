@@ -3259,3 +3259,27 @@ for the next minute」。同一个形状在 `lib/shells/pwsh-upgrade.js:40-47` �
 **验证**：`grep '25 个测试\|25 test files\|delivery-gate.*关闭'` 两份 README 与两份组件参考 → 无命中；`bash test/local/run-all.sh` → `=== overall PASS`（68 文件 / 70 套件）；插入表格后两处标题前缺空行导致 markdown 粘连，已补 `\n` 并复查。
 
 **影响面**：纯文档（README.md、README.en.md、docs/组件参考.md、docs/component-reference.md），无运行时代码改动，不需要重启。
+
+## 九十四、一次 dispose 失败能让整个进程退出，而 ptc 只补了一半（2026-12-02，第四遍复核）
+
+第四遍只查并发与事件顺序。起点是 0dd48076：它把 ptc/native 的 `agent/created` 监听器补了 catch，但没碰 `agent/disposed`。宿主侧的规则两条都很硬：
+
+- `agent/created` 走 `dsh-agent` 的 serial 派发。`host/dsh-agent/lib/index.js:604` 的文档原文是 'Rejects if the id is already registered or a serial `agent/created` listener fails'，`host/cordis/lib/index.js:874` 的 `async serial(...)` 是 `for (const callback of callbacks) { const result = await Reflect.apply(...) }`，**没有 try/catch**。一个监听器抛出，这个 agent 就建不出来，排在它后面的监听器也收不到事件。
+- `agent/disposed` 是 emit，cordis 不等待监听器返回的 promise。监听器里 `await` 一个会 reject 的函数，结果就是未处理 rejection；`host/dsh-app-boot/lib/index.js:4990-5022` 的 `installFailLoud` 对未处理 rejection 直接 `proc.exit(1)`。
+
+按这两条把 `lib/` 下 17 个注册点全扫了一遍（9 个 created、9 个 disposed，其中一处是 `disposers.push(ctx.on(...))`），**两处是真缺陷**：
+
+- `lib/discovery/controller.js:298/299`：`await attach(agent)` 与 `await detach(agent)` 都裸在监听器里。attach 内部会 `await entry.fiber`、`await entry.runtime.start([])`、`acquireSharedFile`（冲突即抛 `Conflicting shared file runtime configuration`）、`Promise.all([...publicationReady...])`；detach 尾部更直接，写着 `if (errors.length) throw new AggregateError(errors, 'Discovery detach failed')`。同一文件 `refresh()` 的两条后台路径（`:271`、`:277`）都写了 `.catch(...)` + 台账，只有事件监听器没写。
+- `lib/publication/ptc.js:455`：`ctx.on('agent/disposed', async ({ agent }) => { retired.add(agent); await detach(agent); });`，而 detach 会 `throw new AggregateError(errors, 'PTC detach failed')`。同文件 `:448` 的刷新路径写的是 `void detach(agent).catch(error => ctx.logger.warn(...))` —— 三条路径里只有事件这条没兜。
+
+其余 11 处逐个证伪后判安全，不重构成瘾：`legacy/host.js` 的 hide 与处置 lift 各自 try/catch；`official-tool-hiding.js` 的 `reconcile()` 把每个 plan 的异常收敛成 `blocked(...)`，`clear()` 用 `safeDispose()` 逐个兜；`publication/native.js` 的 `ready` 与 `dispose` 各自带 `.catch()`；`publication/replacements.js` 的 `refresh()` 整体 try/catch、`retire()` 包住 `lift()`；`settings/config-guard.js` 的 attach 自己 try/catch；`projections/native/read-dedup.js` 的 `forget()` 只动本地集合；`session-shells.js` 的 disposed 走 `detach()`，而 detach 内部已经 `void retired.finally(...).catch(() => {})` 把 rejection 接走。
+
+**改法**：新增 `lib/lifecycle/contain.js`，导出 `containListener(label, report, listener)` —— `try { return await listener(...args) } catch { report?(error, label, args) }`，report 自己抛也吞掉（日志失败不能复活刚被拦下的 rejection）。四个文件的六个监听器改走它：`discovery` 的 created/disposed、`integration/diagnostics` 的 created/disposed、`session-shells` 的 created、`publication/ptc` 的 disposed。台账字段沿用现有 layer（`discovery`/`shell`/`ptc`），diagnostics 本来零日志，只给 `ctx.logger?.warn?.`，不新造 layer。
+
+**撞上的第二道闸门**：`test/local/publication-ledger.test.mjs` 的「每条台账都要带 layer/site」是按字面量扫的（`call.includes("site: '")`），我第一版写 `site: label` 被判成匿名记录，三条同时红。没有放宽闸门，而是把 site 改回字面量：discovery 拆成 `reportAttachFailure`/`reportDetachFailure` 两个函数（各带 `site: 'discovery:attach'` / `'discovery:detach'`），ptc 写 `'ptc:detach'`，shell 写 `'shell:agent'`。
+
+**测试**：`test/local/lifecycle-listeners.test.mjs` 7 条 —— 助手本身三条（返回值透传含同步 listener、报告收到 error/label/args、report 抛错与字符串抛出都被吞），加静态闸门四条：扫全 `lib/` 的 `ctx.on('agent/created'|'agent/disposed')`，要么含 `containListener(`，要么在 12 条白名单里（每条写明为什么安全）；白名单条目若消失或已改走助手，同样红；一条自检把裸注册喂进同一判定函数。
+
+**证伪**：把 discovery 的 created 改回 `await attach(agent)` → 闸门报该行、测试红；把 ptc 的 disposed 改回裸 `await detach(agent)` → 同样红；恢复后 7/7。`bash test/local/run-all.sh` → `=== overall PASS`。
+
+**影响面**：运行时代码（4 个文件）+ 1 个新模块 + 1 个新测试 + run-all 注册。改的是失败时的行为：以前失败会炸 agent 创建或让进程退出，现在只落一条 warn + 一条台账。需要重启宿主才生效。
