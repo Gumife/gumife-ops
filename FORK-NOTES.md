@@ -3018,3 +3018,24 @@ naive 比对会把函数签名当成值，上一版脚本正是这样报出 43 �
 
 **验证**：证伪放一个 `zz-probe-unregistered.test.mjs` 进去 → 输出
 `--- unregistered suite: zz-probe-unregistered.test.mjs` 且 `=== overall FAIL`；删除后 `=== overall PASS`。
+
+## 八十二、worker 预算这个键，实现认、文档不认（2026-12-02，第三遍复核）
+
+来源：把 `lib/` 下 12 组 `*_KEYS` 数组逐个与 `docs/*.md` 全文比对——「配置接受什么」和「文档告诉你能配什么」
+是同一件事的两处声明，此前没有任何东西要求它们同步。
+
+**唯一实质缺口**：`toolCallTimeoutMs`。四个模块接受它（`lib/config.js` 的 `CORE_CONFIG_KEYS`、
+`lib/presets/config.js` 的 `MODE_CONFIG_KEYS`、`lib/discovery/config.js` 的 `DISCOVERY_CONFIG_KEYS`、
+`lib/components/shell/index.js` 的 `NON_EDITABLE_CONFIG_KEYS`），`docs/` 里一次都没有出现。
+
+它不是一个可以蒙出来的键：默认 30000（`lib/execution/protocol.js:6` 的 `WORKER_TIMEOUT_MS`）、
+上限 600000（`:8` 的 `MAX_WORKER_TIMEOUT_MS`）、bundle 级覆盖行级（`lib/settings/merged.js:222` 的
+`global.toolCallTimeoutMs ?? raw.toolCallTimeoutMs`），而且 `lib/config.js:217` 的注释特意写明它是
+「The worker budget, not a display timer: it reaches the envelope and the per-call deadline」——
+这种语义靠猜必然猜错。设置页也不暴露它（`MODE_SWITCHES` 里没有），YAML 与文档是仅有的两条路。
+
+**改法**：`docs/configuration-reference.md:193` 与 `docs/配置参考.md:131` 各补一段，写清范围、默认值、
+覆盖关系与「量的是 worker 调用不是显示计时器」，并说明它只能写在 YAML 里。
+
+**另两个没写进文档的键不补**：`lib/integration/admission-ledger.js` 的 `unmeasured`、`lib/ptc/latch-log.js` 的
+`queryMs` 是 JSONL 记录字段，不是用户能配的东西，扫描器把它们当成配置键属于同类误报。

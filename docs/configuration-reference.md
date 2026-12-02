@@ -190,6 +190,11 @@ are `maxResults` (1–5, default 3), `allowedTools`, `alwaysLoaded`, `binaryPath
 switch must also be enabled for the selector. Native and PTC selectors do not execute actions;
 activation takes effect on the next model step.
 
+A mode row or the bundle can widen the worker budget with `toolCallTimeoutMs` (1–600000 ms, default 30000).
+It bounds one worker call — the execution envelope and the per-call deadline — not a display timer. It is
+accepted on a core section, a mode row, `discovery` and `ptc`; a bundle-wide `global.toolCallTimeoutMs`
+wins over a mode row's own value. The settings page does not surface it, so it is YAML-only.
+
 ## Credential and execution boundaries
 
 The credential fence protects every direction: a denied path cannot be used as a read source or
