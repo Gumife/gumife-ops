@@ -2,7 +2,7 @@
 import type { Context } from './adapter/dsh/types.js';
 export { Config } from './settings/merged.js';
 export { applyComponent } from './legacy/host.js';
-export declare const name = "dsh-ops";
+export declare const name: string;
 /**
  * Package-root entry: the single row the bundle inserts.
  *
