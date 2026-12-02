@@ -99,7 +99,7 @@ stdin; this avoids the reported MSYS fd-0 device initialization condition
 
 ### `ops_bash` cannot run a custom bashPath or Git for Windows in restricted modes
 
-Symptom, in a read-only or workspace-write session: `EXECUTOR_UNAVAILABLE: ops_bash cannot run the configured bashPath … in restricted modes` (0.3.0 printed `This MSYS version has no verified DSH IPC compatibility build. Rebuild the matching proxies`).
+Symptom, in a read-only or workspace-write session: `EXECUTOR_UNAVAILABLE: bash-runtime-incompatible: ops_bash cannot run the configured bashPath … in restricted modes` (0.3.0 printed `This MSYS version has no verified DSH IPC compatibility build. Rebuild the matching proxies`).
 
 **This is by design.** Under the DSH Windows restricted token, MSYS cannot create its own signal pipe (`couldn't create signal pipe, Win32 error 5` / `0xC0000142`). dsh-ops makes Bash work there with IPC compatibility proxies verified against one pinned `msys-2.0.dll`. Any other MSYS build — your own Git for Windows, a custom `bashPath`, a system bash from `allowSystemShellFallback` — is refused rather than run unconfined. Rebuilding the proxies is not an end-user remedy: `npm run build:bash-ipc` only re-pins the bundled payload.
 

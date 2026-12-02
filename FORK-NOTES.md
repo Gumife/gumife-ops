@@ -3127,3 +3127,24 @@ for the next minute」。同一个形状在 `lib/shells/pwsh-upgrade.js:40-47` �
 
 **影响面**：只改提示语与文档，运行时行为不变。这类漂移行为测试永远看不见——行为是对的，错的是
 描述它的那句话，所以闸门只能读字符串。
+
+## 八十六、会抬升官方兜底的那条判定，被自己的文案绕过了（2026-12-02，第三遍复核）
+
+**现象**：`lib/publication/replacements.js:18-28` 的 `unrecoverableCounterpartRuntime(value)` 负责判「这个替身的运行时故障不可重试」，是 #962 fail-open 的唯一入口——判真才会把官方工具抬回来。它对 `EXECUTOR_UNAVAILABLE: <stage>: …` 取第二段查 `UNRECOVERABLE_BASH_STAGES`；取不到 stage 时退到 `error.includes('bash-runtime-incompatible')`。
+
+**原因**：`bash-runtime-incompatible` 这一支的文本由 `lib/bash-ipc.js` 的 `restrictedRemedy(file, source, why)` 生成，原文 `EXECUTOR_UNAVAILABLE: ops_bash cannot run the …` ——**根本没有 `bash-runtime-incompatible` 这个词**。于是正则取不到 stage，兜底的 `includes` 也永假，整整一支 fail-open 失效：用户的 bashPath 不兼容时，官方工具被永久遮蔽，没有任何回退。
+
+更糟的是测试：`test/local/lease-publication.test.mjs` 原来直接写 `unrecoverableCounterpartRuntime({ error: 'bash-runtime-incompatible' })` 就断言 `true`——用手写裸串喂进去，当然为真。**假输入证明了假结论**，这条断言一直绿着，测试反而成了缺陷的掩护。
+
+**改法**：让产出方把 stage 名写进真文本，消费者不必猜。
+
+1. `lib/bash-ipc.js:53` 的 `restrictedRemedy` 前缀补上 `bash-runtime-incompatible: `，与 `lib/bash-runtime-failure.js` 的 `executorUnavailableMessage` 产出的 `EXECUTOR_UNAVAILABLE: ${code}: ${reason}` 同形；
+2. `lib/publication/replacements.js:8` 的 `UNRECOVERABLE_BASH_STAGES` 补入 `'bash-runtime-incompatible'`（它是配置问题，重试同一调用修不好，符合「无可重试补救」的集合语义）；
+3. 测试改成用真实产出：`restrictedRemedy(...)` → 断言前缀 → `unrecoverableCounterpartRuntime` 为真 → 经 `executorUnavailableMessage` 透传后原样不变（`:114-115` 对该 code 直接 return reason）→ 透传后仍判真；
+4. 文档两处症状原文同步：`docs/troubleshooting.md:102`、`docs/常见问题.md:99`。
+
+**为什么不会改坏别的**：`lib/shells/failure.js:14` 的 code 派生是 `/^([A-Z][A-Z_]+):/.exec(message)?.[1]`，只认全大写段；新加的 `bash-runtime-incompatible` 是小写开头，取到的仍是 `EXECUTOR_UNAVAILABLE`。这条也写进了测试（`bashFailure({ status: 'failed', error: remedy }, 'none').code === 'EXECUTOR_UNAVAILABLE'`）。
+
+**证伪**：把 `bash-ipc.js` 前缀退回旧格式 → `lease-publication.test.mjs` 立刻 1 红（`the remedy names its stage`），恢复后 6/6 绿；全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+**影响面**：只影响「替身运行时不可用」这一条路径的判定与文案，其余出口不变。这类缺陷测试看不出来，除非测试喂的是真实产出——凡是断言某段程序文本，就该从产出它的函数取，而不是手打字符串。
