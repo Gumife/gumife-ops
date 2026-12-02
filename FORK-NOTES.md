@@ -3327,3 +3327,24 @@ registrar 改调它，并按 `failed` 分账：有谓词抛错记 `predicate-fai
 **证伪**：把 registrar 循环退回裸写法 → 静态闸门 1 红；把 helper 的 catch 去掉让异常逃逸 → 4 红；恢复后 11/11。`bash test/local/run-all.sh` → `=== overall PASS`。
 
 **影响面**：运行时代码（registrar + 新 helper）+ 2 个测试 + run-all 注册。以前：一次策略解析失败 → 工具静默消失、零日志、且挡住后面的授予；以后：跳过这个谓词继续问，全部落空时台账写明是谓词失败。需要重启宿主才生效。
+## 九十六、交付门的四个洞：链接逃逸、围栏失守、误杀别人、把没装 WSL 当失败（2026-12-02，第五遍）
+
+**来源**：上游借鉴对象 LarryE135/dsh-flash-presets 12-01 的 `1c52729b fix(runtime): remediate audit-6 P0/P1/P2 issues in delivery-gate, plan-mode-ui, and core`（`lib/delivery-gate.js` +175/−44）。逐条对到本地实现，四条本机都有。
+
+**改前**
+1. `findAcceptanceScript(cwd, names)` 只用 `statSync` 判存在，`path.resolve` 之后不检查是否还在工作区内——脚本名含 `..`、候选名被写成绝对路径、工作区里的同名文件是指向区外的链接，三种都会去跑工作区外的脚本。交付门是唯一会在轮末自动执行东西的地方，这个口子等于让区外文件借它的手跑。
+2. `buildSteerText(run)` 用固定三个反引号包裹脚本尾部输出。被跑的脚本只要打印三个反引号，围栏提前闭合，后半段输出落到围栏外当普通正文——回灌给模型的「这是命令输出」和「这是别的」就分不清了。
+3. `discardTree(child)` 在 win 上无条件 `taskkill /T /F /PID <pid>`。脚本已经退出时那个 PID 可能早被系统复用，`/T` 会连坐杀掉不相干的进程树。
+4. `taskkill` 按裸名 spawn，PATH 里先出现同名程序就被顶替；WSL 启动器没装发行版时 `wsl.exe` 打印报错、exit 非 0，被当成「验收失败」回灌。
+
+**改后**（`lib/delivery-gate/gate.js` 280 行）
+- 发现：`findAcceptanceScript(cwd, names, stat = statSync, real = realpathSync)`。`root = path.resolve(cwd)`、`rootReal = real(root)`（抛错回落 root）；候选名非字符串或空串跳过；`inside(base, target)` 要求 `rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)`；先对 `path.resolve(root, name)` 判 `inside(root, file)`，stat 通过后再 `real(file)` 判 `inside(rootReal, fileReal)`——两道闸串联，第一道挡字面穿越、第二道挡链接逃逸。
+- 围栏：新增导出 `fenceFor(text)`，取文本里最长的一串反引号，用比它多一个（至少 3）作围栏；`buildSteerText` 的开合两处都用它。
+- 收尸：新增导出 `taskkillExe(env)`，从 `SystemRoot` / `SYSTEMROOT` / `windir` / `WINDIR` 拼 `System32\taskkill.exe`，缺省 `C:\Windows`；`discardTree` 先判 `if (win && (child.exitCode !== null || child.signalCode !== null)) return;`。
+- WSL：新增导出 `isWslNoDistroOutput(out)`，抹掉 NUL 后匹配 `Windows Subsystem for Linux has no installed distributions` / `WSL.*no installed distributions` / `没有已安装的分发`；非 `.ps1`、exit 非 0、命中该文案时 `resolve({ ok: true, skipped: true, ... })` 早返回。
+
+**测试**：新建 `test/local/delivery-gate-hardening.test.mjs` 14 条，注册在 `delivery-gate-live` 之后。真临时目录 + `mkdtempSync` 造穿越、绝对路径、向外链接、向内链接、工作区本身是链接五种布局；围栏三条数反引号 run 长度；helper 直接喂四种 SystemRoot 与五种输出；`runAcceptance` 用注入 `spawnFn` 数调用次数，证明已退出不 sweep、存活才 sweep 且走绝对路径、WSL 文案归 skipped。win 专属三条带 `if (!WIN) return;`。
+
+**证伪**：同时短路两道 `inside` → 3 红（穿越/绝对/链接）；只短路第一道不红，因为第二道独立拦得住；`fenceFor` 退回固定三反引号 → 2 红；sweep 守卫改 `if (false)` → 1 红；`taskkillExe()` 退回 `'taskkill'` → 1 红。恢复后 14/14，既有 `delivery-gate.test.mjs` 26 条、`delivery-gate-live.test.mjs` 17 条不回归，`bash test/local/run-all.sh` → `=== overall PASS`。
+
+**没搬的**：上游 `taskkill` 失败后回退 `powershell.exe` 那段。本地已有 WSL 与 `.ps1` 判别，再加一层回退会在 SystemRoot 拼错时把「找不到 taskkill」变成「找不到 powershell」，诊断反而更远；这条留作已知差异。
