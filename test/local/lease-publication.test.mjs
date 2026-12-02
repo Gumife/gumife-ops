@@ -5,6 +5,9 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { publicationLeaseError, publicationLeaseState, publicationOwnerLive } from '../../lib/publication/reentry.js';
 import { unrecoverableCounterpartRuntime } from '../../lib/publication/replacements.js';
+import { restrictedRemedy } from '../../lib/bash-ipc.js';
+import { executorUnavailableMessage } from '../../lib/bash-runtime-failure.js';
+import { bashFailure } from '../../lib/shells/failure.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (name) => readFileSync(path.join(root, 'lib', name), 'utf8');
 test('an owner is live only while it holds a fiber and is not unloading', () => {
@@ -52,7 +55,15 @@ test('an unrecoverable counterpart failure lifts the official fallback for that 
     assert.equal(unrecoverableCounterpartRuntime({ error: 'EXECUTOR_UNAVAILABLE: bash-runtime-missing: nope' }), true);
     assert.equal(unrecoverableCounterpartRuntime({ error: 'EXECUTOR_UNAVAILABLE: bash-ipc-mismatch: x' }), true);
     assert.equal(unrecoverableCounterpartRuntime({ error: 'EXECUTOR_UNAVAILABLE: bash-stage-failed: retry' }), false, 'a staging error is repaired by the next call');
-    assert.equal(unrecoverableCounterpartRuntime({ error: 'bash-runtime-incompatible' }), true);
+    // The real text, not a hand-written stage name: the remedy has to keep its stage segment
+    // through the pass-through, or this classifier silently stops working.
+    const remedy = restrictedRemedy('C:/Program Files/Git/bin/bash.exe', 'config', 'no verified IPC build');
+    assert.ok(remedy.startsWith('EXECUTOR_UNAVAILABLE: bash-runtime-incompatible:'), 'the remedy names its stage');
+    assert.equal(unrecoverableCounterpartRuntime({ error: remedy }), true);
+    const passed = executorUnavailableMessage(Object.assign(new Error(remedy), { code: 'bash-runtime-incompatible' }));
+    assert.equal(passed, remedy, 'the incompatible remedy is passed through unchanged');
+    assert.equal(unrecoverableCounterpartRuntime({ error: passed }), true, 'the pass-through keeps the stage segment');
+    assert.equal(bashFailure({ status: 'failed', error: remedy }, 'none').code, 'EXECUTOR_UNAVAILABLE', 'the lowercase stage segment does not change the derived code');
     assert.equal(unrecoverableCounterpartRuntime({ error: 'boom' }), false);
     assert.equal(unrecoverableCounterpartRuntime(null), false);
 });
