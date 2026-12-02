@@ -3215,3 +3215,18 @@ for the next minute」。同一个形状在 `lib/shells/pwsh-upgrade.js:40-47` �
 **证伪**：把两个 DLL 都写成 `opsipc.dll` → 1 红（`kernel32 and ntdll imports are redirected`）；`count > 64` 放宽成 `count > 640` → 1 红（`an import table longer than the limit is refused`）；两次恢复后 9/9 绿，全套 `bash test/local/run-all.sh` → `=== overall PASS`。
 
 **影响面**：只新增测试（`test/local/bash-pe-redirect.test.mjs`）与 `run-all.sh` 一行登记，运行时零改动。
+## 九十一、一次附件失败，能拖垮整个 agent 的创建（2026-12-02，第三遍复核）
+
+`ctx.on('agent/created', …)` 在宿主里不是「发个通知」：`dsh-agent/lib/index.js:706` 用 `ctx.serial(entry.carrier, "agent/created", …)` 串行派发，`serial` 逐个 await 监听器，任何一个抛错都会让 `announce()` 拒绝——创建这个 agent 的调用方失败，排在后面的监听器也拿不到事件。
+
+而 `lib/publication/ptc.js` 与 `lib/publication/native.js` 的这条监听器都是裸 `await attach(agent)`，attach 内部在 :399 / :126 会把发布失败**重新抛出**（`ptc:attach` / `native:attach` 的台账记录之后 `throw error`）。也就是说：一次共享文件租约冲突、一次 worker 起不来，代价不是「这一排工具没挂上」，而是**这个会话建不出来**。同一文件的另外两处调用点又都做了保护——`refresh()` 里 `.catch()` 分类记日志，native 的 `attach()` 尾部还给 `entry.ready` 挂了 `void … .catch(() => {})`——三处口径不一致，正是漏掉的那两处会炸。
+
+**改法**：`ptc.js` 把 refresh 里的内联 catch 提成 `attachmentFailure(error, site)` + `attachSafely(agent, site)`，三处（reconcile / agent/created / startup）全部改走它，失败日志带上出事的位置；`native.js` 的两处 `await …ready` 补 `.catch(() => { })`（失败原因由 attach 内部已经 `logger.warn` 与台账记录，这里只负责不让它往上冒）。
+
+**测试**：`test/local/publication-attach-contains.test.mjs` 4 条形状闸门——直接读两份源码，禁止 `await attach(agent)`、`.map(attach)`、`await entries.get(agent)?.ready;`、`.map(entry => entry.ready)` 这些裸形状，并要求 ptc 的 `attachSafely` 三处调用与站点化日志同时存在；另有一条自检，把四种裸写法喂进同一个判定函数，确认它真的抓得住。
+
+**证伪**：ptc 的监听器改回裸 `await attach(agent)` → 2 红（入口检查 + 只走 helper 检查）；native 的启动段改回裸 ready → 1 红；两次恢复后 4/4 绿，全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+**为什么不是「加个 void 就算了」**：`void attach(agent)` 只是丢弃返回值，监听器本身仍然 resolve；问题在于**监听器要 await 它**（要保证发布完成再让 agent 进下一阶段）。所以修法是「等，但等的是被收敛过的 promise」，而不是不等。
+
+**影响面**：`lib/publication/ptc.js`、`lib/publication/native.js` 的运行时代码；新增 1 个测试文件 + `run-all.sh` 一行。PTC 与 Native 两排工具在启动、新建会话、preset 切换三条路径上都经过这里。
