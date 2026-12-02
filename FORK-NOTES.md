@@ -3283,3 +3283,47 @@ for the next minute」。同一个形状在 `lib/shells/pwsh-upgrade.js:40-47` �
 **证伪**：把 discovery 的 created 改回 `await attach(agent)` → 闸门报该行、测试红；把 ptc 的 disposed 改回裸 `await detach(agent)` → 同样红；恢复后 7/7。`bash test/local/run-all.sh` → `=== overall PASS`。
 
 **影响面**：运行时代码（4 个文件）+ 1 个新模块 + 1 个新测试 + run-all 注册。改的是失败时的行为：以前失败会炸 agent 创建或让进程退出，现在只落一条 warn + 一条台账。需要重启宿主才生效。
+## 九十五、一个说不话的授予谓词，会让后面的授予永远轮不到（2026-12-02，第四遍复核）
+
+**问题**：`lib/publication/registrar.js` 的 admission 判定里，遍历匹配授予的循环是裸的：
+
+```js
+for (const grant of matching)
+    if (!grant.present || await grant.present(activation))
+        return true;
+```
+
+`present` 由每个发布行自己提供，会去问宿主服务：`publication/ptc.js:196` 经 `permitted()` 调 `ctx.get('sandboxPolicy')?.resolve({ session })`、`discovery/controller.js:90` 同样调 resolve、`publication/native.js:78` 还要 `await activationIsPtc(prompt, activation)`。任何一处抛错，整条 decision promise 变成 rejected，而它已被 `decisions` WeakMap 缓存——该占位符在本会话内**永久**不可用，且不落任何台账。
+
+更糟的是顺序：前面授予判 false、这个抛错、后面本该放行的授予**永远轮不到**。
+
+对照同一文件 `execute()` 对 `advisor.deferred()` 的处理：
+
+```js
+try { const outcome = advisor.deferred(); ... }
+catch { /* an unavailable advisor falls through to the next one */ }
+```
+
+同一个仓库、相邻两段代码，对「说不话的提供者」给了相反的语义。
+
+**改法**：把规则抽成零依赖纯函数 `lib/publication/admission.js`：
+
+```js
+export const admitsAmong = async (matching, activation) => {
+    let failed = 0;
+    for (const grant of matching) {
+        if (!grant.present) return { admitted: true, failed };
+        try { if (await grant.present(activation)) return { admitted: true, failed }; }
+        catch { failed += 1; }
+    }
+    return { admitted: false, failed };
+};
+```
+
+registrar 改调它，并按 `failed` 分账：有谓词抛错记 `predicate-failed`（kind 落 error），全判 false 仍记 `grant-absent`。前者是「策略读不出来」，后者是「这一行不在」，混为一谈会把真正的故障埋进正常未命中里。
+
+**测试**：`test/local/publication-admission.test.mjs` 11 条——无谓词放行、真/假判定、抛错不挡后续、抛错计数与拒绝区分、同步抛、字符串抛、按序短路不再多问、空列表、activation 原样传递，加两条静态闸门（registrar 必须走 admitsAmong、不得残留 `await grant.present(activation)`；只有 `no-match` 是 skip）。`test/local/publication-ledger.test.mjs` 的拒绝原因枚举补上 `predicate-failed`。
+
+**证伪**：把 registrar 循环退回裸写法 → 静态闸门 1 红；把 helper 的 catch 去掉让异常逃逸 → 4 红；恢复后 11/11。`bash test/local/run-all.sh` → `=== overall PASS`。
+
+**影响面**：运行时代码（registrar + 新 helper）+ 2 个测试 + run-all 注册。以前：一次策略解析失败 → 工具静默消失、零日志、且挡住后面的授予；以后：跳过这个谓词继续问，全部落空时台账写明是谓词失败。需要重启宿主才生效。

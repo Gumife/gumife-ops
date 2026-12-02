@@ -199,9 +199,9 @@ test('the failure classes an operator needs are the ones written', () => {
         return found ? found[1] : undefined;
     };
     const registrar = read('publication/registrar.js');
-    // The three refusal branches pass their reason into one helper, so the class is the argument.
+    // Every refusal branch passes its reason into one helper, so the class is the argument.
     assert.ok(registrar.includes("const kind = reason === 'no-match' ? 'skip' : 'error';"), 'the ordinary empty-table answer is a skip, not a fault');
-    for (const reason of ['no-match', 'dispatch-mismatch', 'grant-absent'])
+    for (const reason of ['no-match', 'dispatch-mismatch', 'grant-absent', 'predicate-failed'])
         assert.ok(registrar.includes("noteRefusal('" + reason + "'"), 'the ' + reason + ' branch names its reason');
     assert.equal(reasonOf('discovery/controller.js', "site: 'discovery:worker'"), 'worker-absent');
     assert.equal(reasonOf('execution/monitored.js', "site: 'execution:job'"), 'job-admission');
