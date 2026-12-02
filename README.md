@@ -151,17 +151,18 @@ npx --yes dsh-ops@latest uninstall --profile desktop
 | --- | --- |
 | `global.bash` / `hidePwsh` | `true` / `false`（保留宿主 PowerShell） |
 | `global.hideOfficialTools` / `dynamicTools` | `true` / `true` |
-| 预设 `minimal`/`standard`/`ptc`/`cordis` | 全部 `enabled: true`，`residentTools: true` |
+| 预设 `minimal`/`standard`/`ptc`/`cordis` | 全部 `enabled: true`；`standard`/`ptc`/`cordis` 另有 `residentTools: true`（`minimal` 不常驻，靠动态面） |
 | `unrestricted` 预设 | `profile: native` + `replaceOfficial: true` |
-| `discovery` / `resultCache` | `enabled: true` / `enabled: true`（`maxAgeMs: 3600000`） |
-| `panel` / `tui` / `download-guard` / `delivery-gate` / `disk.retention` | 全部关闭 |
+| `discovery` / `resultCache` | `enabled: true` / `enabled: true`（`maxAgeMs: 3600000`、`sweepEnabled: true`） |
+| `panel` / `tui` / `download-guard` / `disk.retention` | 全部关闭 |
+| `delivery-gate` | **开启**（`enabled: true`，2026-11-29 起）：设置页「其他」卡片开关或 YAML；见[交付门](docs/delivery-gate.zh.md) |
 | `bashPath` | 四个预设都钉在 `C:\Program Files\Git\bin\bash.exe` |
 
 发布面：16 个 Native 文件/文档工具（`inspect_local_file`、`grep`、`glob`、`replace`、`write_file`、
 `edit_file`、`diff`、`stat`、`copy`、`move`、`remove`、`read_files`、`read_table`、`read_docx`、
 `read_pdf`、`result`），加 `ops_bash`、`ops_batch`、`ops_load_sdk`、`ops_discover_tools`，共 20 个。
 
-Niubash 1.5.0 载荷保留随包（`runtime/win32-x64/niubash/`，108 MB），但**默认不启用**：Bash 执行器走上面
+Niubash 1.5.0 载荷保留随包（`runtime/win32-x64/niubash/`，本机实测 103,564,620 字节 ≈ 99 MiB），但**默认不启用**：Bash 执行器走上面
 钉住的系统 Git Bash，设置页只提供 Git Bash 单选。留着载荷的两条理由：不依赖本机 Git 安装；Git for Windows
 升级换掉 `msys-2.0.dll` 后仍有可用路径（受限模式下两条都已实测可用，见 FORK-NOTES 第二十三、二十四节）。
 
@@ -187,12 +188,30 @@ Niubash 1.5.0 载荷保留随包（`runtime/win32-x64/niubash/`，108 MB），�
 | 12 | 引文核对：常驻 section 要求引用只写原话，`todo_write` 的引号内容在会话 surface 里查不到就 block（查不到即放行，不误杀） | `lib/ptc/quote-check.js` | `quote-check.test.mjs` |
 | 13 | `presets/ops-ptc.patch.yml` 由宿主现场派生，`ops-ptc.compatibility.json` 记源 sha256 与上游版本；`npm run preset:check` 报漂移（宿主不存在时跳过）。**注意：本分支已退役该预设**（`RETIRED_MODES`/`RETIRED_COMPONENTS` 均含 ops-ptc，`REGISTER_RETIRED_PRESETS = false`，`cordis.patch.yml` 无该节），文件默认不加载，派生与检查只在 opt-in 时才相关 | `lib/presets/preset-sync.js`、`scripts/sync-preset-ops-ptc.mjs`、`scripts/check-preset-drift.mjs` | `preset-drift.test.mjs`、`local-profile.test.mjs` |
 
+### 2026-11-25 起的后续批次
+
+上面十三项之后，11-25 到 12-02 又落了两批（第二遍全量复核、第三遍换角度复核），逐条记录在
+`FORK-NOTES.md` 第三十六至九十二节。挑用户能感知的十条：
+
+| # | 行为 | 落点 | 测试 |
+| --- | --- | --- | --- |
+| 14 | 交付门（本地独有组件）：失败轮末回灌一次、连续失败有上限、**被中断的轮次不花预算**；取值键（`maxRounds`/`shell`/`timeoutMs`/`minGapMs`/`tailChars`/`scripts`）保存后热改不重载插件，`enabled` 仍整行重载 | `lib/delivery-gate/*`、`lib/components/delivery-gate/index.js` | `delivery-gate.test.mjs` |
+| 15 | 装载校验与发布门共用同一份收据判定：`linux-x64`/`darwin-x64` worker 不再被严格版本比较挡住，WSL 只读委派不再静默失效 | `lib/execution/runtime.js`、`lib/execution/provenance.js` | `runtime-provenance.test.mjs` |
+| 16 | 普通命令失败（exit 1）不再被说成「沙盒运行时故障」，也不会把下一步引向更换沙盒 | `lib/shells/session-execution.js` | `shell-outcome-truth.test.mjs` |
+| 17 | 后台作业按真实退出码记账：`exit 1` 与沙箱拒绝都记 `failed`，不再写 `completed` | `lib/shells/jobs.js` | `shell-outcome-truth.test.mjs` |
+| 18 | 一次附件/发布失败不再拖垮整个 agent 创建（宿主 `agent/created` 串行派发，监听器抛错会让 agent 建不出来） | `lib/publication/ptc.js`、`lib/publication/native.js` | `publication-attach-contains.test.mjs` |
+| 19 | 不可重试的 bash 运行时故障会抬掉工具遮蔽，官方工具不再被永久藏起来 | `lib/bash-ipc.js`、`lib/publication/replacements.js` | `lease-publication.test.mjs` |
+| 20 | 结果缓存回收必须先 `--apply --all-hosts-stopped`（缺则 exit 2）；Windows 上清扫器按平台判定私有性，不再把每个根都判成 foreign-owner | `lib/cli/result-cache.js`、`lib/kernel/result-cache-gc.js` | `result-cache-gc-lock.test.mjs`、`cli-destructive-hints.test.mjs` |
+| 21 | 重复读取同一文件、同一 revision 时给「内容未变」提示；只有能回到真实请求核对 role/callId/正文/参数，且 `lstat` 五项一致时才这么做 | `lib/projections/native/read-dedup.js` | `native-read-evidence.test.mjs` |
+| 22 | 显式 provision 的 shell 版本按数字比较，装了新版不再跑旧版（`1.9.0` vs `1.10.0`） | `lib/shells/paths.js` | `shells-version-order.test.mjs` |
+| 23 | 回收/清理类命令的提示语统一带停止断言，照抄也不会误删正在使用的目录 | `lib/cli/result-cache.js` | `cli-destructive-hints.test.mjs` |
+
 ### 三、验证与回滚
 
 ```console
 npm run test:local                       # 同上，脚本自己找文件（无 shell glob，Windows 更稳）
-node --test test/local/*.test.mjs        # 25 个测试文件，当前全绿
-bash test/local/run-all.sh               # 仓库自带的整合跑法，末行 "=== overall PASS"
+bash test/local/run-all.sh               # 主跑法：68 个测试文件、70 个套件，末行 "=== overall PASS"
+node --test test/local/<名字>.test.mjs   # 只跑一个文件；别写 *.test.mjs，Windows 上 glob 不展开
 npm run preset:check                     # 预设相对宿主是否漂移（同步时 exit 0）
 node --check lib/ptc/lesson-latch.js     # 改动过的文件逐个过一遍
 ```

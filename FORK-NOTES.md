@@ -3241,3 +3241,21 @@ for the next minute」。同一个形状在 `lib/shells/pwsh-upgrade.js:40-47` �
 **证伪**：删掉 `lstat` 的 size 比对 → 1 红（`a size mismatch`）；让 `unchangedContent` 无条件返回 → 1 红（`alpha` 那条明明更长却给了提示）；恢复后 9/9 绿，全套 `bash test/local/run-all.sh` → `=== overall PASS`。
 
 **影响面**：只新增测试（`test/local/native-read-evidence.test.mjs`）与 `run-all.sh` 一行登记，运行时零改动。
+## 九十三、README 与组件参考跟上实测状态（2026-12-02）
+
+用户问「readme 需要更新吗」。核对结果：中英两份 README 的「本地分支现状」三节停在 11-24，已经有三处**写错**、一处**空缺**，组件参考则完全没有 `delivery-gate`。
+
+**三处失真**：
+- `README.md:157` / `README.en.md:188` 把 `delivery-gate` 列进「全部关闭」，实际 `cordis.patch.yml:2950-2951` 是 `delivery-gate: enabled: true`（2026-11-29 用户亲手打开）。改为单独一行「开启」，并补设置页 Other 卡片与 YAML 两条入口。
+- 同一张表写「四个预设全部 `residentTools: true`」，实际 `minimal` 段没有该键（它只 `enabled: true`，靠动态面发布）；改成只对 `standard`/`ptc`/`cordis` 断言。
+- `README.md:194` / `README.en.md:246` 写 `node --test test/local/*.test.mjs  # 25 个测试文件`，实际 `test/local/*.test.mjs` 有 **68 个文件**、`run-all.sh` 注册 **70 个套件**；而且 `*.test.mjs` 这个 glob 在 Windows 上不展开。主跑法改为 `bash test/local/run-all.sh`，单文件跑法写成 `node --test test/local/<名字>.test.mjs`。
+
+**一处空缺**：差异表最后一行是「本轮（2026-11-24）新增十三项」，11-25 到 12-02 的两批（第二遍全量复核、第三遍换角度复核，FORK-NOTES 第三十六至九十二节）一条没写。新增「2026-11-25 起的后续批次」表，挑十条用户能感知的：#14 交付门（状态机 + 热改）、#15 装载收据统一、#16 普通失败不被说成沙盒故障、#17 后台作业真实退出码、#18 附件失败不拖垮 agent 创建、#19 不可重试故障抬掉遮蔽、#20 结果缓存回收闸门与 win32 私有性、#21 重复读取去重证据、#22 shell 版本数字排序、#23 回收提示语停止断言。每条都写了落点与测试名，并逐个用 `[ -f ]` 核过文件存在。
+
+**组件参考**：`docs/组件参考.md` 与 `docs/component-reference.md` 的「组件总览」表各加一行 `dsh-ops-local/delivery-gate`（默认关、发布无工具、链到 `delivery-gate.zh.md` / `delivery-gate.md`），因为上一轮刚把它的六件套与四条 exports 补齐，文档清单却没跟上。
+
+**顺手订正**：Niubash 载荷大小原写「108 MB」，本机 `du -sb` 实测 103,564,620 字节（≈ 99 MiB），中英各改一处。
+
+**验证**：`grep '25 个测试\|25 test files\|delivery-gate.*关闭'` 两份 README 与两份组件参考 → 无命中；`bash test/local/run-all.sh` → `=== overall PASS`（68 文件 / 70 套件）；插入表格后两处标题前缺空行导致 markdown 粘连，已补 `\n` 并复查。
+
+**影响面**：纯文档（README.md、README.en.md、docs/组件参考.md、docs/component-reference.md），无运行时代码改动，不需要重启。
