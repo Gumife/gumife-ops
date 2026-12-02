@@ -3095,3 +3095,35 @@ for the next minute」。同一个形状在 `lib/shells/pwsh-upgrade.js:40-47` �
 **证伪**：把缓存键退回 `platform`（等价单槽）→ 4 红（两条「不同环境」、两条连带）；恢复 14 全绿。
 
 **影响面**：生产行为不变；改变的是「缓存按输入分槽」这一性质，以及这条路径第一次可被测试驱动。
+
+## 八十五、提示语没跟着闸门走（2026-12-02，第三遍复核）
+
+前两遍都是读代码加单元测试，这一遍从用户能碰到的入口往回看：把 `bin/dsh-ops.mjs` 的只读子命令逐个跑
+（`status --profile desktop`、`ladder`、`disk status`、`bash-runtime status|git|niubash|spill-report`、
+`result-cache status`、`cache status`），全部 exit 0、输出自洽。问题出在最后一条的输出里：
+
+    Status only: no root was removed. Use `dsh-ops result-cache reclaim --apply` to reclaim them.
+
+上一轮给这条命令加了闸门——`--apply` 必须配 `--all-hosts-stopped`，否则 exit 2 并打印
+`dsh-ops: stop every OPS host and Bash job, then confirm with --apply --all-hosts-stopped.`。闸门加了，
+但同一个文件里两行提示只改了一行：`lib/cli/result-cache.js:61`（reclaim 预览分支）已经写成
+「Stop every OPS host, then pass --apply --all-hosts-stopped」，`:64`（status 分支）还是旧话术。
+用户照它做，拿到的是拒绝执行。
+
+同一类检查面还有两处：`docs/native-kernel.md:112` 与 `docs/原生内核.md:89` 把这条命令写成可照抄的
+样子，同样缺断言。CHANGELOG 与配置参考里的 `status|reclaim [--apply]` 是能力描述（带 `|`、`[]`），
+不是命令，不改。
+
+**改法**：
+- `lib/cli/result-cache.js:64` 改成与 `:61` 一致的措辞，命令写全；
+- 两份文档的内联命令补上 `--all-hosts-stopped`；
+- 新增静态闸门 `test/local/cli-destructive-hints.test.mjs`（4 条）：扫 `lib/cli/**/*.js` 与 `bin/*.mjs`
+  的每一行、以及 `docs/*.md`（排除 `.bak-`）里的 dsh-ops 命令行，凡「含 `dsh-ops … reclaim` 且含
+  `--apply`/`--yes`」的行都必须含 `all-hosts-stopped`；带 `|`、`[]`、`<>`、`…` 的语法速写按能力描述
+  放过；另有一条自检确认速写不会被误判、真命令会被抓住。
+
+**证伪**：把 `:64` 退回旧串 → 2 红；把 `native-kernel.md` 的断言删掉 → 1 红；恢复后 4 全绿。
+已注册进 `run-all.sh`（config-guard 之后），全套 **74** 个套件 `=== overall PASS`。
+
+**影响面**：只改提示语与文档，运行时行为不变。这类漂移行为测试永远看不见——行为是对的，错的是
+描述它的那句话，所以闸门只能读字符串。
