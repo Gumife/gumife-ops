@@ -2921,3 +2921,41 @@ if (rounds > config.maxRounds) { ... return; }
 
 - 运行时组件，要重启宿主生效。
 - 语义变化只有一处：中断不再消耗回灌次数；诊断日志与 `last` 记录保持不变（多一个 `cancelled` 字段）。
+
+## 七十九、配置校验器的错误分类漏了它自己（2026-12-02，第三遍复核）
+
+来源：第三遍复核换角度扫「同一份事实是否被两处分别判定」——机械比对 `lib/` 下每个 `export` 与同名 `.d.ts`、
+以及配置模块里的 `throw new Error(`。
+
+**发现**：`lib/ptc/config.js` 的 `parsePtcConfig` 七处拒绝全是裸 `Error`。M8 当时把 `lib/presets/config.js`
+自己那三处换成了 `ConfigError`，但那个文件的 `:58` 又调 `parsePtcConfig(ptc)`，用户填的
+`allowedTools`/`alwaysLoaded` 正是从这里进校验器。于是：
+
+- `lib/index.js:47` 的 `resolveModeConfig(...)` 抛出普通 `Error`；
+- `:53` 的 `if (!(error instanceof ConfigError))` 直接 rethrow；
+- 整行加载失败，`recordConfigFailure` 与 `mountConfigFailureNotice` 都不走，运维看到的是「插件装不上」，
+  而不是「哪一段配置写错了」。
+
+改前实测：
+
+```
+ptc non-array -> Error | Error | allowedTools must be an array of raw API names
+mode row allowedTools string -> Error | Error | allowedTools must be an array of raw API names
+mode row allowedTools bad api -> Error | Error | allowedTools contains unsupported API: not-a-real-api
+```
+
+**改法**：`lib/ptc/config.js` 七处 `throw new Error(` → `throw new ConfigError(`，并加
+`import { ConfigError } from '../config-error.js';`。文案不动，`ConfigError` 只加 `dsh-ops config: ` 前缀
+（`lib/config-error.js:4`）。
+
+**为什么只改这一处**：`configObject`（`lib/settings/schema.js:33`）的裸 `Error` 走不到这条链——它的调用点
+都在 `settingsConfig` 的 `validate` 里，而 `schema.js:22` 把任何异常转成 `issues`，类型无关；
+`presets/preset-sync.js` 的两处是运维同步路径，不是行配置；`shells/resolve.js:184` 是运行时能力检查。
+
+**验证**：`test/local/config-rejection.test.mjs` 7 → 11 条（七类非法 PTC 体逐个断言 `instanceof ConfigError`
+且保留前缀、mode 行 `allowedTools` 三条可达路径、合法值仍解析、静态闸门「该文件不许再有 `throw new Error`」）。
+证伪：把 `binaryPath must be a string` 那一处单独改回裸 `Error` → `pass 9 / fail 2`（用例与静态闸门同时红）；
+恢复后 11 全绿，全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+**影响面**：设置页不走这条路（`schema.js:22` 转换任意异常），所以只影响激活路径；现在这类错误会落进
+「配置被拒」通知并写台账 `"layer":"config"`、`"reason":"config-invalid"`。
