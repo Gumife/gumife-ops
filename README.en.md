@@ -182,15 +182,18 @@ profile. The source is the running code — restart the host after editing it.
 
 ### Tool surface (live row configuration)
 
-`minimal`, `standard`, `ptc` and `cordis` presets are all enabled with `residentTools: true`; the
-`unrestricted` preset is `profile: native` with `replaceOfficial: true`. `global.bash` is on,
+`minimal`, `standard`, `ptc` and `cordis` presets are all enabled; `standard`, `ptc` and `cordis`
+also set `residentTools: true` (`minimal` serves from the dynamic surface and keeps nothing resident).
+The `unrestricted` preset is `profile: native` with `replaceOfficial: true`. `global.bash` is on,
 `hidePwsh` off (host PowerShell stays), `hideOfficialTools` and `dynamicTools` on. `discovery` and
-`resultCache` (`maxAgeMs: 3600000`) are on; `panel`, `tui`, `download-guard`, `delivery-gate` and `disk.retention`
-are off. All four presets pin `bashPath` to `C:\Program Files\Git\bin\bash.exe`.
+`resultCache` (`maxAgeMs: 3600000`, `sweepEnabled: true`) are on; `panel`, `tui`, `download-guard`
+and `disk.retention` are off; `delivery-gate` is **on** (`enabled: true` since 2026-11-29 — the Other
+card on the settings page, or YAML; see [Delivery gate](delivery-gate.md)). All four presets pin
+`bashPath` to `C:\Program Files\Git\bin\bash.exe`.
 
 Published surface: 16 native file/document tools plus `ops_bash`, `ops_batch`, `ops_load_sdk` and
 `ops_discover_tools` — 20 tools in total. The Niubash 1.5.0 payload (`runtime/win32-x64/niubash/`,
-108 MB) still ships but is not used by default; see the preset note above.
+103,564,620 bytes ≈ 99 MiB measured locally) still ships but is not used by default; see the preset note above.
 
 ### Behavioural deltas from upstream
 
@@ -239,11 +242,31 @@ Added in this round (2026-11-24), each with a test:
     list it, `REGISTER_RETIRED_PRESETS = false`, and `cordis.patch.yml` has no such section), so the
     file is never loaded by default and deriving and checking only matter on opt-in.
 
+### Newer batches (2026-11-25 to 2026-12-02)
+
+After the thirteen items above, two more review passes landed (a full second pass and a
+change-the-angle third pass); they are recorded in `FORK-NOTES.md` sections 36–92. Ten the user can
+feel:
+
+| # | Behaviour | Where | Test |
+| --- | --- | --- | --- |
+| 14 | Delivery gate (local-only component): one re-steer at the end of a failed turn, a cap on consecutive failures, and **an interrupted turn spends no budget**; value keys (`maxRounds`/`shell`/`timeoutMs`/`minGapMs`/`tailChars`/`scripts`) are adopted live on save, while `enabled` still reloads the row | `lib/delivery-gate/*`, `lib/components/delivery-gate/index.js` | `delivery-gate.test.mjs` |
+| 15 | Load verification and the publication gate share one receipt verdict: `linux-x64`/`darwin-x64` workers are no longer blocked by a strict version compare, and WSL read-only delegation stops failing silently | `lib/execution/runtime.js`, `lib/execution/provenance.js` | `runtime-provenance.test.mjs` |
+| 16 | An ordinary command failure (exit 1) is no longer reported as a sandbox runtime failure, and no longer points the next step at changing the sandbox | `lib/shells/session-execution.js` | `shell-outcome-truth.test.mjs` |
+| 17 | Background jobs record the real exit: `exit 1` and a sandbox denial both read `failed`, never `completed` | `lib/shells/jobs.js` | `shell-outcome-truth.test.mjs` |
+| 18 | One failed attachment no longer takes down agent creation (the host dispatches `agent/created` serially, so a throwing listener stops the agent from being built at all) | `lib/publication/ptc.js`, `lib/publication/native.js` | `publication-attach-contains.test.mjs` |
+| 19 | An unrecoverable bash runtime failure lifts the tool mask instead of hiding the official tools for good | `lib/bash-ipc.js`, `lib/publication/replacements.js` | `lease-publication.test.mjs` |
+| 20 | Result-cache reclaim requires `--apply --all-hosts-stopped` (exit 2 without it); on Windows the sweeper decides private ownership per platform instead of calling every root foreign-owned | `lib/cli/result-cache.js`, `lib/kernel/result-cache-gc.js` | `result-cache-gc-lock.test.mjs`, `cli-destructive-hints.test.mjs` |
+| 21 | Re-reading the same file at the same revision gets an "unchanged" notice, but only after checking role/callId/content/args against the real request and five `lstat` fields | `lib/projections/native/read-dedup.js` | `native-read-evidence.test.mjs` |
+| 22 | Explicitly provisioned shells are ordered numerically, so a newer build is no longer shadowed by an old one (`1.9.0` vs `1.10.0`) | `lib/shells/paths.js` | `shells-version-order.test.mjs` |
+| 23 | Reclaim and cleanup hints always carry the stop assertion, so copying one cannot delete a directory that is still in use | `lib/cli/result-cache.js` | `cli-destructive-hints.test.mjs` |
+
 ### Verification and rollback
 
 ```console
 npm run test:local                       # same suites, resolved by the script (no shell glob)
-node --test test/local/*.test.mjs        # 25 test files, currently green
+bash test/local/run-all.sh               # primary run: 68 test files, 70 suites, ends with "=== overall PASS"
+node --test test/local/<name>.test.mjs   # one file only; a *.test.mjs glob does not expand on Windows
 bash test/local/run-all.sh               # the harness the repo ships: ends with "=== overall PASS"
 npm run preset:check                     # preset drift against the installed host (exit 0 when in sync)
 node --check lib/ptc/lesson-latch.js     # run per edited file
