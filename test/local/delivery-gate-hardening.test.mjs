@@ -127,6 +127,17 @@ check('a wsl launcher without a distro is skipped, not failed', async () => {
     assert.equal(result.ok, true);
 });
 
+check('a UTF-16LE wsl message is still recognised', async () => {
+    if (!WIN) return;
+    const child = fakeChild();
+    const pending = runAcceptance({ script: '/w/verify.sh', cwd: '/w', signal: undefined, spawnFn: () => child, timeoutMs: 5000 });
+    child.stderr.emit('data', Buffer.from('适用于 Linux 的 Windows 子系统没有已安装的分发。\r\n', 'utf16le'));
+    child.emit('exit', 1);
+    const result = await pending;
+    assert.equal(result.skipped, true);
+    assert.ok(result.out.includes('没有已安装的分发'), 'the skip note reports readable text');
+});
+
 let failed = 0;
 for (const { name, fn } of checks) {
     try {
