@@ -3352,3 +3352,17 @@ registrar 改调它，并按 `failed` 分账：有谓词抛错记 `predicate-fai
 **端到端复验抓到第五条（同节追加）**：拿真实临时目录、真实 junction、真跑 Git Bash 与 `wsl.exe` 复验，前四条都按预期拦住、升级或跳过，但 `wsl.exe` 那条**没生效**——它输出的是 UTF-16LE，按 UTF-8 解码成替换字符，`没有已安装的分发` 永远匹配不到，交付门会把它当验收失败回灌。修法：`runAcceptance` 收流时同时留一份原始字节尾部（`RAW_KEEP_BYTES = 64 * 1024`），`finish` 里用 `rawTail.toString('utf16le')` 再判一次；命中时把解码后的可读文本放进 `out`，而不是乱码。测试补第 15 条（UTF-16LE 的 wsl 文案 → skipped 且 `out` 含可读中文）。
 
 端到端实测结论（真实文件系统 + 真实 spawn）：`..\outside\verify.sh`、绝对路径、指向区外的 junction 三种候选全部返回 null；正常 `verify.sh` 通过；脚本打印三个反引号时 steer 围栏升到 4 个（`[4,3,4]`）；`wsl.exe` 无发行版记 skipped 且 `out` 是可读中文。
+
+## 九十七、PTC 呈现下隐藏官方工具，从「按开关猜」改成「问发布器」（2026-12-03，第六遍）
+
+**来源**：上游 `29db05c5 fix(ptc): hide replaced official file tools under PTC presets`（0.5.5）。
+
+**本地原来的两套行为**：内置 mode 行由 `lib/presets/builtin.js:22` 的 `modeReplacementTargets` 静态推导——`plan.ptc` 时把 `ptcFileTargets(...)` 并进 targets，判据只有两个开关；外部 preset 由 `lib/integration/index.js:27` 拼 targets，条件里带着 `config.presentation === 'native'`，于是 PTC 呈现时 targets 里根本没有文件工具。同一件事，两条路径两个答案。
+
+**静态版的三个洞**：①`ptcFileTargets` 不看 `permitted(agent, api)`（`lib/publication/ptc.js:61`），运行时缺 `ptcRuntime`/`subprocess` 或 `sandboxPolicy.resolve()` 抛错时，官方工具已藏、OPS 那边却不准入，两边都没有；②targets 是整行静态 map，不区分 agent；③presentation 探测没有 fail-open。
+
+**改法**：把「该不该藏」交给发布器在激活时回答。`mountPtc` 现在返回 `{ servable, isPtc }`（`lib/publication/ptc.js:41` 的闭包变量，`:95` 组装、`:105` 探测、`:576` 导出，两个访问器都是可选的，异步挂载完成前一律回答「unknown」）；`lib/publication/replacements.js` 新增导出纯函数 `ptcVisibility({ probeFailed, isPtc, served, raw, published, admitted })`，四态 `unattached | not-servable | hidden | counterpart-missing`，只有 `served.has(raw) && published !== undefined && admitted === true` 才藏；`decide()` 在 gate 之后插入这条分支，`ptc.isPtc` 抛错记 `probe-failed` 并每个 agent 只 warn 一次，`ptcRecord` 每个 (agent, 名字, 状态) 只打一行日志。`lib/consumer/mount.js` 把 `mountPtc` 的返回值以 `ptc:` 传给 `mountReplacements`，`lib/integration/index.js` 去掉 `presentation === 'native'` 的限制，静态名单退化成「候选」。`servable` 故意不看 `selected`：隐藏不能取决于模型是否已经 load 过 SDK，否则加载一次官方工具就复活。
+
+**验证**：`test/local/ptc-servability.test.mjs` 17 条——`ptcVisibility` 八种输入（probe 失败优先于一切、native 呈现返回 undefined、未挂载、不在池内、无 counterpart、无租约、三条件齐备才 hidden、`'true'`/`1`/`{}` 这类真值不算准入）+ 七条形状闸门（早退返回 unknown、`servable` 体内不出现 `selected`、两个访问器可选、替换层调用点用 `Object.hasOwn(RAW_OFFICIAL_REPLACEMENTS, official)`、probe 每激活只跑一次、`mount.js` 传参、`integration` 那行不再带 `presentation`）。反证三处逐个改坏——删 fail-open 分支、删 `ptc: ptcPublication`、把 `presentation === 'native'` 加回去——三次均 `EXIT=1`，恢复后 `EXIT=0`；全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+**影响面**：内置 mode 行的行为与之前一致（静态名单仍在，只是现在只是候选）；外部 PTC 预设从「两套工具并存」变成「藏掉可服务的官方文件工具」。唯一裂缝与上游相同：OPS 工具注册成功但执行抛错时官方工具已藏，属响亮失败。`lib/ptc/batching-guidance.js` 的 REVISION 8 vs 9 是另一处有意分叉，不在本次范围。

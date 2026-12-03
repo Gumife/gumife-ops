@@ -7,6 +7,7 @@ run() { name="$1"; shift; echo "=== $name"; "$@" || { echo "--- $name FAILED"; f
 run batching-guidance-latch node "$DIR/batching-guidance.test.mjs"
 run ptc-outcome-contract  node "$DIR/outcome-contract.test.mjs"
 run hide-official-targets node "$DIR/hide-official.test.mjs"
+run ptc-servability     node "$DIR/ptc-servability.test.mjs"
 run local-profile-seams node "$DIR/local-profile.test.mjs"
 run client-seams node "$DIR/client-seam.test.mjs"
 run ptc-outcome-guidance node "$DIR/outcome-guidance.test.mjs"
