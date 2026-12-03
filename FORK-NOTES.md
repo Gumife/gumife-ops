@@ -3366,3 +3366,15 @@ registrar 改调它，并按 `failed` 分账：有谓词抛错记 `predicate-fai
 **验证**：`test/local/ptc-servability.test.mjs` 17 条——`ptcVisibility` 八种输入（probe 失败优先于一切、native 呈现返回 undefined、未挂载、不在池内、无 counterpart、无租约、三条件齐备才 hidden、`'true'`/`1`/`{}` 这类真值不算准入）+ 七条形状闸门（早退返回 unknown、`servable` 体内不出现 `selected`、两个访问器可选、替换层调用点用 `Object.hasOwn(RAW_OFFICIAL_REPLACEMENTS, official)`、probe 每激活只跑一次、`mount.js` 传参、`integration` 那行不再带 `presentation`）。反证三处逐个改坏——删 fail-open 分支、删 `ptc: ptcPublication`、把 `presentation === 'native'` 加回去——三次均 `EXIT=1`，恢复后 `EXIT=0`；全套 `bash test/local/run-all.sh` → `=== overall PASS`。
 
 **影响面**：内置 mode 行的行为与之前一致（静态名单仍在，只是现在只是候选）；外部 PTC 预设从「两套工具并存」变成「藏掉可服务的官方文件工具」。唯一裂缝与上游相同：OPS 工具注册成功但执行抛错时官方工具已藏，属响亮失败。`lib/ptc/batching-guidance.js` 的 REVISION 8 vs 9 是另一处有意分叉，不在本次范围。
+
+## 九十八、内置预设的会话也能问 `ops_status` 了（2026-12-03，第六遍）
+
+**来源**：上游 `41f572d9 fix(integration): answer ops_status on built-in preset sessions`（#753，0.5.6）。
+
+**症状**：`mountDiagnostics` 只在外部 preset 行里挂（`lib/integration/index.js` 的 `mountIntegration`），内置 mode 循环（`lib/index.js` 的 `for (const [mode, effective] of effectiveModes)`）只挂消费者。于是宿主用内置预设跑的会话，对自己的发布范围**一句命名的话都问不出来**——而 `lib/integration/diagnostics.js` 里的 `diagnose` 早就认识 mode 会话（`selected = Boolean(config || mode && enabledModes(ctx).has(mode))`），只是没人给它开这个口。
+
+**改法**：`lib/integration/index.js` 新增 `mountModeDiagnostics(ctx, mode)`，gate 是 `admitsMode(mode, integrationFor(ctx, agent), modeOf(ctx, agent))`——外部 preset 行先答，只有本 mode 自己的会话落到这条 gate，两处发布不重叠；`watch` 复用 `lib/presets/registry.js:52` 的 `onModesChange`。函数体第一行 `await Promise.resolve()` 不是装饰：同步解析的 fiber 收不到它自己那次 `inject` 注册的 `agent/created` 派发，外部 preset 行是靠 `await joinIntegration` 天然异步才躲过这一点的。`lib/index.js` 的 mode 循环改 `async apply(ctx)`，在 `applyResolvedMode` 之后 `await mountModeDiagnostics(ctx, mode)`；本地 `MODE_IDS` 是 minimal/standard/ptc/ops-ptc/cordis，没有上游那个要跳过的 `lean-ptc`。
+
+**验证**：`test/local/mode-status-diagnostics.test.mjs` 8 条——`admitsMode` 四组（本 mode 的裸会话收、别的内置 mode 不收、外部 preset 行在时让位、没有 mode 不收），加四条形状闸门（`await Promise.resolve()` 必在 `mountDiagnostics` 之前、内置循环必须 `async apply` 且 `await`、消费者先于诊断挂载、外部行仍挂自己的 `mountDiagnostics(ctx, gate)`）。反证三处——删异步结算、把 `async apply` 改回同步、`admitsMode` 只判 mode——三次均 `EXIT=1`，恢复 `EXIT=0`；全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+**影响面**：每个内置 mode 行多一个只读工具 `ops_status`，不对会话做任何动作；外部 preset 行的行为不变。工具面成本是一份 schema（`parameters` 为空对象）。
