@@ -77,6 +77,7 @@ run publication-attach-contains node "$DIR/publication-attach-contains.test.mjs"
 run native-read-evidence node "$DIR/native-read-evidence.test.mjs"
 run lifecycle-listeners node "$DIR/lifecycle-listeners.test.mjs"
 run ptc-outcome-bare-failure node "$DIR/ptc-outcome-bare-failure.test.mjs"
+run missing-api-guidance node "$DIR/missing-api-guidance.test.mjs"
 run worker-cases-replay   bash "$DIR/worker-cases/run-cases.sh"
 run worker-case-asserts   node "$DIR/worker-cases/check-cases.mjs"
 # The list above is written by hand, and it has already fallen behind the directory once:

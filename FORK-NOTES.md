@@ -3378,3 +3378,30 @@ registrar 改调它，并按 `failed` 分账：有谓词抛错记 `predicate-fai
 **验证**：`test/local/mode-status-diagnostics.test.mjs` 8 条——`admitsMode` 四组（本 mode 的裸会话收、别的内置 mode 不收、外部 preset 行在时让位、没有 mode 不收），加四条形状闸门（`await Promise.resolve()` 必在 `mountDiagnostics` 之前、内置循环必须 `async apply` 且 `await`、消费者先于诊断挂载、外部行仍挂自己的 `mountDiagnostics(ctx, gate)`）。反证三处——删异步结算、把 `async apply` 改回同步、`admitsMode` 只判 mode——三次均 `EXIT=1`，恢复 `EXIT=0`；全套 `bash test/local/run-all.sh` → `=== overall PASS`。
 
 **影响面**：每个内置 mode 行多一个只读工具 `ops_status`，不对会话做任何动作；外部 preset 行的行为不变。工具面成本是一份 schema（`parameters` 为空对象）。
+
+## 九十九、调用一个没加载的 API，模型现在会被告知该怎么加载（2026-12-03，第七遍）
+
+**来源**：工具使用率盘点。扫完 `~/.dsh/sessions` 全部 833 个会话，`TypeError: tools.X is not a function` 出现 224 次（65 个会话、28 个名字），是仅次于普通报错的浪费来源。
+
+**为什么以前查不到**：这条错误不在 OPS 的任何日志里。它发生在 `run_code` 的程序内部——`tools` 是宿主 `dsh-tool-executor-ptc` 用 `Object.defineProperty` 逐个名字装出来的**普通对象**（`dsh-tool-executor-ptc/lib/index.js:579`），读一个不存在的属性就是 `undefined`，调用即抛。所以：
+
+- 模型写的 `.catch(e => ...)` 接不到它——抛在属性读取上，不在 `Promise` 里；
+- `lib/publication/ptc.js:159-160` 那段写好的 `SDK_NOT_LOADED` 可读回执**几乎不可达**，因为 `:388` 的 `when` 带着 `selected(entry, api)`：没加载的 API 压根不注册，回调根本轮不到执行。
+
+**数据**（三次不同口径，第三次才稳）：224 次里 135 次是 OPS 自己的名字（`ops_glob` 36、`ops_read_files` 32、`ops_grep` 31、`ops_stat` 16…），71 次是被替换掉的官方名（`read` 38、`grep` 17、`read_files` 8、`glob` 7）。224 个能对上原始程序的案例里，20 次在**同一程序内**调用过 `ops_load_sdk`——其中 15 次加载的名字完全正确、18/20 前缀正确，纯粹因为「加载在下一步才生效」而失败。
+
+**为什么不做 stub**：宿主 `dsh-tools/lib/index.js:386` 的 `NamedEntries` 在同一层遇见重名直接抛 `tool "X" is already registered`，所以「stub + 真实定义同名双注册」走不通；跨层可以（`:428` 的 `Scoped tools shadow globals`），代价是全局工具面多一层 stub，且要判 PTC，不划算。
+
+**改法**：`lib/ptc/missing-api.js` 新增纯函数 `missingApiName`（从结果文本里读失败的名字）、`loadedInProgram`（从程序文本里读 `ops_load_sdk({ tools: [...] })` 的名单，多行/两种引号/多次调用都认）、`missingApiNotice`（判三种情况）、`withNotice`（把提示追加成一个 text 块）、`resultText`（拼结果的可读文本）。`lib/publication/ptc.js` 的 post-execute 钩子新增局部 `explainMissingApi`，读宿主递过来的 `result`（`dsh-tools/lib/pipeline.js:668` 的第二个参数就是完整结果），三种话：
+
+- 没加载：`tools.ops_glob is not loaded for this step, so the call throws before the program can catch it. Load it in an earlier program with tools.ops_load_sdk({ tools: ["glob"] }); the selection takes effect on the next model step.` 并补一句 `.catch()` 看不到它；
+- 同程序内刚加载：直说「this same program is too late」，要求把 load 和 call 拆到两个程序；
+- 官方名（`read`/`write`/`edit`/`ls`/`list`）：指出 OPS 发布的名字；目标若是常驻的 `inspect_local_file`，直接说不用加载。
+
+三条 `return decision` 改成 `return explained`，让形状提示也建立在带解释的决策上；`catch` 里仍回落原决策（fail-open）。不注册任何工具、不改 schema、不碰权限、不判 PTC。
+
+**验证**：`test/local/missing-api-guidance.test.mjs` 54 条——名字读取（首条优先、堆栈干扰、括号形式不误判）、名单读取（单行/多行/两种引号/两次调用）、三种话的必含措辞、`withNotice` 不覆盖原有块也不丢别的处理器的 content、`resultText` 的四类形状，加 9 条源码形状闸门（import、读 result、`known: pool, resident`、两处出口都带解释、catch 回落、只观察 root run_code、随 entry 释放）。三向证伪：早退改回 `return decision` → 红 1；`late` 分支返回 undefined → 红 3；`REPLACED_HOST_TOOLS` 删掉 read → 红 3；恢复后 54/54，全套 76 个入口 `=== overall PASS`。
+
+**影响面**：只在 PTC 会话、只在 `run_code` 失败且错误文本点名 OPS 认识的 API 时追加一段文本；不认识的名字、常驻 API、非 run_code 调用、非 PTC 会话一律原样返回。真机效果要重启宿主后由一个「没加载就调用」的会话才能看到。
+
+**文件**：`lib/ptc/missing-api.js`（新）、`lib/ptc/missing-api.d.ts`（新）、`lib/publication/ptc.js`、`test/local/missing-api-guidance.test.mjs`（新）、`test/local/run-all.sh`、`FORK-NOTES.md`。
