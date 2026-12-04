@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { commandUninstall, contentsOf, formatBytes, listDirectory, measure, reportDirectory } from '../../lib/cli/uninstall.js';
+import { commandUninstall, contentsOf, formatBytes, listDirectory, measure, presenceOf, reportDirectory } from '../../lib/cli/uninstall.js';
 
 let passed = 0;
 const failures = [];
@@ -142,6 +142,33 @@ const readable = tree();
 }
 
 ok('29 formatBytes keeps its shape', formatBytes(2048) === '2.0 kB' && formatBytes(512) === '512 B', formatBytes(2048) + '/' + formatBytes(512));
+
+// --- present but unreadable is not the same as absent ----------------------
+{
+    const present = fs.mkdtempSync(path.join(os.tmpdir(), 'uninstall-unreadable-'));
+    const readableKind = presenceOf(present).kind;
+    const original = fs.statSync;
+    fs.statSync = function throwing(target, ...rest) {
+        if (path.resolve(String(target)) === path.resolve(present))
+            throw Object.assign(new Error('EACCES: permission denied, stat ' + String(present)), { code: 'EACCES' });
+        return original.call(fs, target, ...rest);
+    };
+    try {
+        ok('30 a readable path is a directory', readableKind === 'directory', String(readableKind));
+        const report = capture(() => reportDirectory('probe', present));
+        ok('31 an unreadable directory is named as unreadable', report.text.includes('(not readable: EACCES'), report.text);
+        ok('32 it is not claimed absent', !report.text.includes('does not exist'), report.text);
+        ok('33 it still counts as present, so a removal is attempted', report.value.missing === false && report.value.unreadable === true, JSON.stringify(report.value));
+        ok('34 presenceOf names the unreadable case', presenceOf(present).kind === 'unreadable');
+    }
+    finally {
+        fs.statSync = original;
+        fs.rmSync(present, { recursive: true, force: true });
+    }
+}
+ok('35 a file is not a directory', presenceOf(path.join(ROOT, 'package.json')).kind === 'other');
+ok('36 an absent path is missing', presenceOf(path.join(ROOT, 'no-such-entry-for-this-check')).kind === 'missing');
+ok('37 the report asks whether it is present, not whether it "exists"', !source.includes('if (!fs.existsSync(dir))') && source.includes('const presence = presenceOf(dir);'));
 
 fs.rmSync(readable, { recursive: true, force: true });
 console.log('=== ' + passed + ' passed, ' + failures.length + ' failed');

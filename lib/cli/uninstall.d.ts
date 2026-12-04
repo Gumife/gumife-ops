@@ -37,6 +37,12 @@ export declare function contentsOf(dir: string): {
  * @param {string} dir - the directory to describe.
  * @returns {{missing: boolean, rows: {name: string, bytes: number}[], bytes: number}} the report.
  */
+export declare function presenceOf(target: string): {
+    kind: 'directory' | 'missing' | 'other';
+} | {
+    kind: 'unreadable';
+    error: unknown;
+};
 export declare function reportDirectory(label: string, dir: string): {
     missing: boolean;
     rows: {
@@ -44,6 +50,7 @@ export declare function reportDirectory(label: string, dir: string): {
         bytes: number;
     }[];
     bytes: number;
+    unreadable?: boolean;
 };
 /**
  * `uninstall`: remove what this plugin (and older versions of it) installed
