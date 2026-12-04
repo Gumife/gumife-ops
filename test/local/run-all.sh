@@ -96,6 +96,7 @@ run ptc-lazy-publication  node "$DIR/ptc-lazy-publication.test.mjs"
 run tools-change-batch    node "$DIR/tools-change-batch.test.mjs"
 run prompt-dead-pointer    node "$DIR/prompt-dead-pointer.test.mjs"
 run missing-api-guidance node "$DIR/missing-api-guidance.test.mjs"
+run executor-failure-detail node "$DIR/executor-failure-detail.test.mjs"
 run worker-cases-replay   bash "$DIR/worker-cases/run-cases.sh"
 run worker-case-asserts   node "$DIR/worker-cases/check-cases.mjs"
 # The list above is written by hand, and it has already fallen behind the directory once:
