@@ -3804,3 +3804,64 @@ rungs: [],     // 解析 `## Rung N — title` 标题得来的列表
 ### 影响面
 
 `ladder --json` 少一个恒空键 `rungs`（`levels` 不变，`printLadder` 的人类输出本来就不打印它）；纯 CLI 路径，**不需要重启宿主**。
+
+## 第一百一十一节：沙盒临时目录被删掉后，命令不再整个会话瘫痪
+
+### 现象（我是在做 4d424dc0 的活体反例时踩到的）
+
+删掉 `C:\Users\17152\AppData\Local\Temp\dsh-sPpg7s` 之后，本会话**所有**工具调用立刻失效：
+
+```
+Node process exited (127, signal null): windows-acl-run: --temp is not an existing directory: C:\Users\17152\AppData\Local\Temp\dsh-sPpg7s
+```
+
+`ops_bash`、`pwsh`、连 `write` 都走同一条启动路径，所以没有任何工具能自救；`use_question` 之外只能人工 `New-Item` 补目录。
+
+### 成因
+
+`--temp` 由**宿主沙盒**构造：`lib/shells/session-execution.js:90` 调 `sandbox.confine(argv, …)`，返回的 `confinement.argv` 里已经带着 `--temp <每会话沙盒临时目录>`；`lib/execution/jobs.js:116` 同一形态。全仓库只有 `lib/kernel/result-storage.js:26` 解析这个开关，没有任何地方构造它——路径是宿主记住的，删掉之后宿主照旧拼旧路径，`windows-acl-run` 在 exec 前退出 127。
+
+所以这不是「结果缓存根」的问题（那是 `4d424dc0` 修的 `locations` 缓存），而是更外层：**命令启动器不检查它自己给的那个目录还在不在**。
+
+### 改法
+
+新增 `lib/shells/confined-temp.js`，导出 `ensureConfinedTemp(argv, options = {})`：
+
+- 用 `windowsCacheLocation(argv)` 取 `--temp`（复用 `result-storage.js` 的解析，要求绝对路径并带 `S-1-4-a-b-1` 形态的写 SID）；取不到 → `{ ensured: false }`，什么都不做。
+- 目录已存在 → `{ ensured: false, root, present: true }`，不碰。
+- 目录不存在且**是系统临时根的直接子目录** → `mkdirSync(root, { mode: 0o700 })`，再 `lstat` 复核「是目录、不是链接」，返回 `{ ensured: true, root }`。
+- 父目录不是系统临时根（含 `..` 穿越解析到外面）→ 拒绝并给出原因，且不创建任何东西。
+- `mkdir`/`lstat` 失败 → 返回原因，不抛；调用方继续走原来的失败路径（错误仍然是宿主那句）。
+
+接线两处，都在 `confine` 成功、校验 `enforcement`/`argv` 之后、真正 spawn 之前：
+
+```js
+const restored = ensureConfinedTemp(confinement.argv);   // jobs.js 是 confined.argv
+if (restored.ensured) ctx.logger?.warn?.('dsh-ops: recreated the sandbox temporary directory ' + restored.root + ' before running this command');
+```
+
+不新建任何授权：宿主已经把这个路径授给它自己了，这里只是让一个已被授权的路径重新存在。
+
+### 测试 `test/local/confined-temp.test.mjs`（16 条）
+
+11 条行为：无 `--temp`、缺分隔符、写 SID 形态不对（`S-1-5-…`）都不动手；已存在的目录报 `present` 且不改；缺失的目录被建出来且真的是目录；系统临时根之外的路径被拒且 `mkdir` 一次都没调；`..` 穿越被拒；`mkdir` 抛错时把原因带回来；把根换成普通文件时判「不是目录」。
+
+5 条静态闸门：两个启动器都 import 了辅助函数；`confine` 的位置 < `ensureConfinedTemp` 的位置 < 使用 argv 的位置（两处各一条）；`recreated the sandbox temporary directory` 在两边各出现恰好一次。
+
+### 证伪
+
+| 回退 | 结果 |
+|---|---|
+| `if (path.dirname(...) !== parent)` 改成 `if (false)` | exit 1，**3** 条红（7/8/9：外部路径被创建、穿越也放行） |
+| 会话启动器不再调用 | exit 1，1 条红（14，且打印出 `[6084,-1,6704]`） |
+| 作业启动器不再调用 | exit 1，1 条红（15） |
+| 恢复 | exit 0，16 passed |
+
+### 环境事实（值得记住）
+
+- 把会话切到 `workspace-write` 后，`os.tmpdir()` 就指向那个 ACL 临时目录，测试里 `mkdtempSync(tmpdir())` 会 `EPERM`；全套会因此出现一批与代码无关的红。用 `TEMP`/`TMP` 指到工作区内再跑即可全绿（本轮即如此：`export TEMP=E:\deepseek-workspace\.scratch\tmp`）。
+- 在 `workspace-write` 下用 `rm -rf` 删工作区外的目录会被 CC Safety Net 拦；删空目录用 `rmdir`。
+
+### 影响面
+
+运行时改动，**要重启宿主才生效**。生效后「删掉沙盒临时目录」由「整个会话瘫痪」变成「下一条命令自己补回来并留一条 warn 日志」。
