@@ -299,6 +299,41 @@ check('batching stays the stronger reason, whatever the tools are', () => {
   assert.equal(violationsOf(analyzeProgram(code)).shape, false, 'a batched program never earns a shape notice');
 });
 
+// 11b. a load-only program cannot be batched with what it loads: the load lands next program
+const LOAD_ONLY = "await tools.ops_load_sdk({ tools: ['grep'] });";
+const LOAD_PLANNED = '// plan: load grep' + String.fromCharCode(10) + LOAD_ONLY;
+check('a load-only program earns no shape notice', () => {
+  const shape = analyzeProgram(LOAD_ONLY);
+  assert.equal(shape.dispatchSites, 1);
+  assert.equal(shape.terminalOnly, true, 'the loader is the whole program: nothing in it could have used the load');
+  assert.equal(violationsOf(shape).shape, false, 'the load lands on the next program, so one round trip is the right shape');
+});
+check('a load-only program still owes its plan line', () => {
+  assert.equal(violationsOf(analyzeProgram(LOAD_ONLY)).plan, true);
+  assert.equal(violationsOf(analyzeProgram(LOAD_PLANNED)).plan, false);
+});
+check('a release-only program is exempt the same way', () => {
+  const code = "await tools.ops_load_sdk({ tools: ['grep'], unload: true });";
+  assert.equal(analyzeProgram(code).terminalOnly, true);
+  assert.equal(violationsOf(analyzeProgram(code)).shape, false);
+});
+check('pairing the loader with a resident call still counts as batching', () => {
+  const code = '// plan: load glob; read the manifest head' + String.fromCharCode(10) + "const [load, head] = await Promise.all([tools.ops_load_sdk({ tools: ['glob'] }), tools.ops_inspect_local_file({ path: 'package.json', limit: 30 })]);";
+  const shape = analyzeProgram(code);
+  assert.equal(shape.terminalOnly, false, 'a resident call sits in the same program');
+  assert.equal(violationsOf(shape).shape, false);
+});
+check('the exemption cannot be used to dodge a thin real call', () => {
+  const code = '// plan: load grep; search once' + String.fromCharCode(10) + "await tools.ops_load_sdk({ tools: ['grep'] });" + String.fromCharCode(10) + "await tools.ops_grep({ query: 'x' });";
+  const shape = analyzeProgram(code);
+  assert.equal(shape.terminalOnly, false);
+  assert.equal(violationsOf(shape).shape, true, 'one real call in the program means the program had work to batch');
+});
+check('the loader is named in the terminal set', () => {
+  const source = readFileSync(fileURLToPath(new URL('../../lib/ptc/batching-guidance.js', import.meta.url)), 'utf8');
+  assert.match(source, /const TERMINAL_TOOL = \/\^\(\?:present\|todo_write\|ask_user_question\|ops_load_sdk\)\$\/u;/);
+});
+
 // 12. after a restart the latch reads its own history instead of re-arming
 const surfaceSession = (texts, options = {}) => {
   const entries = texts.map((text) => ({ data: { source: { kind: 'dsh-ops:step-tail', contributor: options.contributor ?? 'batching-guidance' }, content: [{ type: 'text', text }] } }));
