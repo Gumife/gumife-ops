@@ -4163,3 +4163,54 @@ const terms = [...new Set(query.match(/[a-z0-9_]+/gu) ?? [])];
 ### 影响面
 
 只影响 native 呈现层 `discover_tools` 的零命中回执与代码组织；`ptc` 预设不注册该工具，本会话行为不变。回执文案变化，无需重启即对**新进程**有效，但 `lib/` 改动要重启宿主才加载。
+
+## 第一百一十七节：同一个 pin 失败两次，两份被留下的目录各有一条记录
+
+### 缺陷
+
+`lib/cli/pending-scratch.js` 的记录文件名只由 kind 与 pin 决定：
+
+```js
+return path.join(root, kind + '-' + pinSha256.slice(0, 12) + '.json');
+```
+
+而 `lib/cli/provision-shells.js` 每次失败都用 `fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ops-' + pin.name + '-'))` 新建一个目录。同一个 pin 失败两次 → 两条记录同名 → 第二条覆盖第一条，**第一个目录从此没有任何记录指向它**：`planPendingSweep` 只读记录、不扫临时目录，于是它既不出现在 `cache status` 里，也永远不会被回收，只能人工删。
+
+同一条链路上还有两处连带问题：
+
+- `discardPendingRecord(root, kind, pinSha256)` 按名字删，天然只能删「这个 pin 的那一条」；一旦允许一个 pin 多条记录，它会把别的目录的记录一起删掉，那些目录就失去了所有权证据。
+- rename 成功、remove 失败时（:302 的改写路径），代码写了指向 `.reclaim-<ts>` 的新记录，却没有撤掉指向旧名的那条。下一轮 `planPendingSweep` 会把旧名判成 `gone` 并丢掉记录，而真正占着字节的 aside 只剩一条记录——虽然能自愈，但每失败一次就多一条「目录已经不在了」的假记录。
+
+### 改法
+
+`lib/cli/pending-scratch.js`：
+
+- `recordFile(root, kind, pinSha256, scratch)` 多要求一个目录，名字里带该目录路径的 sha256 前十位：`<kind>-<pin12>-<tag10>.json`；缺少目录直接抛错，不写无名记录。
+- `writeRecord` 传 `record.scratch`。
+- `discardPendingRecord(root, record)` 改成**按内容匹配**：读 `*.json`，只删 `kind`、`pinSha256`、`scratch` 三者都相等的那一条。旧版「一个 pin 一条」命名的记录同样会被内容匹配到并删掉，不需要迁移。
+- 改写 aside 记录成功后，撤掉指向旧名的那条。
+
+`lib/cli/provision-shells.js`：
+
+- `keepForDiagnosis` 的「没有留下字节」分支改成 `discardPendingRecord(pending, record)`（传刚写的记录，而不是 pin）。
+- 成功路径末尾**不再** `discardPendingRecord(pending, pin.name, pin.sha256)`：这次尝试没写过记录，而同一个 pin 上一次失败留下的目录仍然在盘上、它的记录必须留着让清扫按预算回收。
+- `lib/cli/pending-scratch.d.ts` 同步签名。
+
+### 测试 `test/local/pending-scratch-records.test.mjs`（25 条）
+
+真实临时目录 + 真实记录文件，断言：同一 pin 两次失败留两条记录、两个文件名不同、两条记录各指自己的目录、字节分别计量；丢掉其中一条后另一条还在、它指的目录也还在；旧版命名的记录仍能被内容匹配删掉；`planPendingSweep` 看得到两个目录、预算收紧时按条数判；`sweepPendingScratch` 归零预算时两个都删、记录都清；注入一个必失败的 `remove` 后，两份目录都被改记成 aside 名、旧名不再被登记、丢掉另一条记录不会碰到 aside 记录。另有 5 条静态闸门（记录名含目录摘要、`writeRecord` 传 scratch、按内容匹配、成功路径不再删 pin 级记录、空下载分支传记录）。
+
+### 证伪（逐条回退）
+
+| 回退 | 结果 |
+|---|---|
+| 记录名退回只由 kind + pin 决定 | exit 1，**13** 条红（第 1/4/5/6… 条：只剩一条记录、只有一个目录可寻） |
+| `discardPendingRecord` 退回按 pin 匹配 | exit 1，**10** 条红（7/9/10/12…：丢一条把另一条也删了） |
+| 改写 aside 后不撤旧记录 | exit 1，2 条红（19/20：旧名仍被登记） |
+| 恢复 | exit 0，25 passed |
+
+全套 `bash test/local/run-all.sh` → `=== overall PASS`（新增入口 `run pending-scratch-records`）。
+
+### 影响面
+
+记录文件名多了一段摘要，目录里可能同时存在新旧两种命名的记录——读取按内容、删除按内容，两种都能正常参与清扫；`provision-shells` 成功安装后不再删 pin 级记录，于是**此前被静默放弃的、同一 pin 早先失败留下的目录会重新出现在 `cache status` 里**并按预算回收。纯 CLI 路径，不需要重启宿主。

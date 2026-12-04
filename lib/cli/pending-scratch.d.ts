@@ -98,8 +98,16 @@ export declare function readPendingRecords(root: string): {
     records: PendingRecord[];
     invalid: string[];
 };
-/** Drop one record file; absent is success. */
-export declare function discardPendingRecord(root: string, kind: PendingKind, pinSha256: string): void;
+/**
+ * Drop the record that names one kept directory; absent is success.
+ *
+ * Matched by the record's own contents rather than by a file name, so a record written by an
+ * older build (one file per pin) is still dropped, and a second kept directory for the same pin
+ * keeps its record. Dropping every record for a pin would strand the directories it named.
+ * @param root - the pending directory.
+ * @param record - the record to drop; needs kind, pinSha256 and the canonical scratch path.
+ */
+export declare function discardPendingRecord(root: string, record: Pick<PendingRecord, 'kind' | 'pinSha256' | 'scratch'>): void;
 /**
  * Plan a sweep without touching the filesystem.
  *
