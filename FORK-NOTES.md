@@ -4104,3 +4104,62 @@ const TERMINAL_TOOL = /^(?:present|todo_write|ask_user_question|ops_load_sdk)$/u
 ### 影响面
 
 纯运行时判定，**要重启宿主才生效**。生效后：新会话里「只加载」的第一步不再消耗 `shape` 名额，也不再收到一句无法执行的建议（「放进 `Promise.all`」——那个程序里没有可以并行的事）。
+
+## 第一百一十六节：查询里一个英文词都没有时，发现工具不再只说「换句话再问」
+
+### 缺陷
+
+native 呈现层把官方工具换成本地实现后，`discover_tools` 是唯一入口，它按关键词匹配**英文**元数据（`lib/capabilities/discovery.js` 的 `DISCOVERY_TERMS`：`table`、`pdf`、`grep`、`glob`、`diff` …）。匹配本身在 `lib/discovery/ranking.js`：
+
+```js
+const terms = [...new Set(query.match(/[a-z0-9_]+/gu) ?? [])];
+```
+
+`parseRequest` 先把查询 `toLowerCase()`，所以 `読み PDF` 这类带英文词的查询能匹配；**一个 ASCII 词都没有的查询（纯中文）得到空数组**，`filter(row => row.score > 0)` 全灭。实测（探针脚本已删）：
+
+| 查询 | 结果 |
+|---|---|
+| `读表格` | `[]` |
+| `读取 PDF` | `["read_pdf"]` |
+| `table` | `["read_table"]` |
+| `file paths` | `["glob","inspect_local_file","write_file"]` |
+
+而零命中的回执只有一句 `No allowed, implemented capability matched. Refine the query; unavailable formats cannot be activated.`——它把「没有这个词」说成「没有这个能力」，也没说关键词是英文。用中文提问的人会一直换句式，永远换不出结果。工具描述 `DISCOVERY_DESCRIPTION` 同样没提这件事。
+
+### 改法
+
+不造中文同义词表（那是词库工程、且元数据仍只有英文），只把回执说准：
+
+- `lib/discovery/ranking.js`：把词提取抽成 `export function queryTerms(query)`，`ranked()` 改用它（一处定义，两处使用）。
+- `lib/discovery/prompt.js` 新增 `export function missMessage(query)`：
+  - `select:<名字>` 找不到 → `No selectable capability is named "<名字>" in this scope; discover_tools lists the ones it allows.`
+  - `queryTerms(query).length === 0` → `No capability matched "<查询>": capability metadata is English, so a query needs an English word. Retry with one such as pdf, table, grep, read, write, diff, or "select:exact_tool_name".`
+  - 其余（有英文词但确实没命中）→ 原文案不变。
+- `lib/discovery/controller.js:161`：空命中分支改成 `missMessage(request.query)`，删掉内联旧句。
+
+没改 `DISCOVERY_DESCRIPTION`：工具描述每回合都在上下文里，回执只在真出错时付一次；把关键词语言写进描述是常驻成本，写进回执是当场成本。
+
+### 测试 `test/local/discovery-query-language.test.mjs`（19 条）
+
+真调 `parseRequest` / `search` / `ranked` / `missMessage`：
+
+- 纯中文查询仍然零命中（这是被解释的事实，不是被消灭的事实）；加一个英文词就命中 `read_pdf`；纯英文排序不变。
+- 中文回执必须点名查询、说出「metadata is English」、给出至少两个真能命中的词（`table`/`pdf`），且不得再出现 `Refine the query`；英文回执仍是旧文案（不夸大）。
+- `select:` 找不到时点名作用域与工具名，且不谈语言。
+- `queryTerms` 去重、纯中文为空；`ranked` 与 `search` 同查询同结果。
+- 五条静态闸门：controller 用 `missMessage(request.query)` 且不再含旧句、prompt 以 `queryTerms(query).length === 0` 判语言、全仓库只有一处 `query.match(`（`ranked` 不得再内联一份）。
+
+### 证伪（逐条回退）
+
+| 回退 | 结果 |
+|---|---|
+| `missMessage` 开头无条件返回旧句 | exit 1，**5** 条红（5/6/7/8 及 select 用例） |
+| controller 换回内联旧句 | exit 1，**2** 条红（15/16） |
+| `ranked` 重新内联 `query.match(...)` | exit 1，1 条红（18，计数 2） |
+| 恢复 | exit 0，19 passed |
+
+全套 `bash test/local/run-all.sh` → `=== overall PASS`（新增入口 `run discovery-query-language`）。
+
+### 影响面
+
+只影响 native 呈现层 `discover_tools` 的零命中回执与代码组织；`ptc` 预设不注册该工具，本会话行为不变。回执文案变化，无需重启即对**新进程**有效，但 `lib/` 改动要重启宿主才加载。
