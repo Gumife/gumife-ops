@@ -144,3 +144,37 @@ test('a quote that merely reflowed inside one message still passes', () => {
     assert.deepEqual(unfoundQuotes(['「ship it」'], ['the task is 「ship it」 today']), []);
     assert.deepEqual(unfoundQuotes(['「ship it」'], ['the task is 「ship \n it」 today']), []);
 });
+
+test('a quoted name is a reference, not a restatement', () => {
+    assert.deepEqual(quotedSpans('修改 "lib/ptc/quote-check.js" 的判定'), []);
+    assert.deepEqual(quotedSpans('把 "delivery-gate.enabled" 拨成 true'), []);
+    assert.deepEqual(quotedSpans('更新 "package.json" 的 scripts'), []);
+    assert.deepEqual(quotedSpans('把 "maxRounds" 调到 3'), []);
+    assert.deepEqual(quotedSpans('跑 "run-all.sh"'), []);
+});
+
+test('prose and bare words are still checked', () => {
+    assert.deepEqual(quotedSpans('用户说 "ship it tonight"'), ['ship it tonight']);
+    assert.deepEqual(quotedSpans('「重启 dsh」'), ['重启 dsh']);
+    assert.deepEqual(quotedSpans('「重启dsh」'), ['重启dsh']);
+    assert.deepEqual(quotedSpans('"invented"'), ['invented']);
+});
+
+test('a todo that names a path passes, a fabricated requirement does not', () => {
+    const session = sessionOf(['请看一下交付门的实现']);
+    assert.equal(quoteCheck(session, { todos: [{ content: '修改 "lib/ptc/quote-check.js" 的判定', status: 'pending' }] }), undefined);
+    assert.equal(quoteCheck(session, { todos: [{ content: '把 "maxRounds" 调到 3', status: 'pending' }] }), undefined);
+    const blocked = quoteCheck(session, { todos: [{ content: 'the operator asked for 「部署到生产」', status: 'pending' }] });
+    assert.equal(blocked.kind, 'block');
+    assert.deepEqual(blocked.info.quotes, ['部署到生产']);
+});
+
+test('the exemption is a shape, not a list of files', async () => {
+    const source = await readFile(new URL('../../lib/ptc/quote-check.js', import.meta.url), 'utf8');
+    assert.match(source, /export const restatedQuote = /);
+    assert.match(source, /const NAMES_SOMETHING = /);
+    assert.match(source, /\|\| !NAMES_SOMETHING\.test\(span\)/);
+    assert.match(source, /if \(span\.length >= MIN_QUOTE_CHARS && restatedQuote\(span\)\)/);
+    assert.match(source, /checks quoted prose against this/);
+    assert.doesNotMatch(source, /checks every quoted span against this/);
+});
