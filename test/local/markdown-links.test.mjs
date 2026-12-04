@@ -13,10 +13,18 @@ const LINK = /\[[^\]]*\]\(([^)\s]+)\)/gu;
 // Syntax sketches such as `result-cache reclaim [--apply]` are not links.
 const SKETCH = /[|<>{}*$\\]/u;
 
+// Prose that quotes a link inside code (to explain a gate, for instance) renders as
+// text, not as a link; strip fenced blocks and inline code before scanning.
+export function stripCode(text) {
+  return text
+    .replace(/^[ \t]*```[^\n]*\n[\s\S]*?^[ \t]*```[ \t]*$/gmu, '')
+    .replace(/`[^`\n]*`/gu, '');
+}
+
 export function deadLinks(files, readFile, exists) {
   const dead = [];
   for (const file of files) {
-    const text = readFile(file);
+    const text = stripCode(readFile(file));
     LINK.lastIndex = 0;
     let match;
     while ((match = LINK.exec(text)) !== null) {
@@ -76,6 +84,17 @@ check('a fragment is stripped before resolving', () => {
   const seen = [];
   deadLinks(['/repo/docs/a.md'], () => '[x](b.md#section)', abs => { seen.push(abs); return true; });
   assert.deepEqual(seen.map(abs => abs.split(/[\\/]/u).pop()), ['b.md']);
+});
+
+check('a link quoted inside code is not a link', () => {
+  const found = deadLinks(['/repo/a.md'], () => 'Use `[x](gone.md)` and\n\n```md\n[y](also-gone.md)\n```\n', () => false);
+  assert.deepEqual(found, []);
+});
+
+check('a real link beside a code quote is still caught', () => {
+  const found = deadLinks(['/repo/a.md'], () => 'See [x](gone.md) and `[y](fine.md)`', () => false);
+  assert.equal(found.length, 1);
+  assert.ok(found[0].endsWith('-> gone.md'), found[0]);
 });
 
 check('a command sketch is not treated as a link', () => {
