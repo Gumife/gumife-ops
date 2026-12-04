@@ -4570,3 +4570,16 @@ cordis, discovery, download-guard, delivery-gate, resultCache, panel, tui, disk,
 ### 影响面
 
 纯文档 + 测试，无运行时改动，不需要重启宿主。行为没变：合并单行仍然不接受这两个键，仍然靠 `hidePwsh` 替换官方 shell。
+## 第一百二十五节：执行器失败不再被压成一句「不可用」
+
+两个执行入口的 `invoke` 外层 `catch` 只区分 `CallBudgetError`，其余任何异常一律返回 `EXECUTOR_UNAVAILABLE` 和一句固定文案，既不记日志也不带 `errorText(error)`。实证后果：`policy.additionalWritableRoots` 写一个不存在的目录，`additionalWriteRoots()` 抛 ENOENT，该会话此后每个文件工具都只报「执行器不可用」，而「授权根配错」「沙盒准备坏了」「宿主服务真不在」三种情形在这条消息里完全相同。
+
+改法：`lib/execution/boundary.js` 新增导出 `errorDetail(error, limit = 400)`（折叠空白、去首尾、超长截断加 `…`）；`lib/execution/files.js` 与 `lib/execution/jobs.js` 的 catch 改成记一条 `ctx.logger?.warn?.(`dsh-ops: ${tool} failed before the worker ran: ${detail}`)` 并在消息末尾附 `Cause: ${detail}`。拒绝语义不变：仍然不回退、仍然 `effectState: 'none'`、仍然不带绝对路径的凭据拒绝优先返回。
+
+同批修掉 `lib/execution/wsl-worker.js` 的静默降级：`verifyPackagedWorker` 失败原本 `catch {}` 直接 `fallback(remaining())`，WSL 读被悄悄换成 Windows 读，工具结果里看不出区别。改成 `catch (error)` + `warn(...)`，`options.warn` 默认空函数，由 `files.js` 传入 `message => ctx.logger?.warn?.(message)`。预算语义不变：仍只给 `remaining()`。
+
+测试：新增 `test/local/executor-failure-detail.test.mjs` 17 条（`errorDetail` 七条；`files.invoke`/`jobs.invoke` 真调并断言消息含 `Cause:`、warn 恰好一条、无 logger 时不抛；`tryWslRead` 用空 packageRoot 造「没有 linux 载荷」的拒绝，断言 warn 一条、pinned 续页仍报 `EXECUTOR_UNAVAILABLE`、随包载荷验证通过时零 warn；三条静态闸门）。已注册 `run executor-failure-detail`。
+
+顺带修正既有闸门：`test/local/wsl-worker-fallback.test.mjs` 里「验证失败路径必须交出剩余预算」那条原来找 `catch {`，catch 改成带参后落到文件后面另一个 `catch {`，测试变红；改为找 `catch (error) {` 并补一条「必须 warn」的断言。
+
+证伪：抽掉 files 的 `Cause: ${detail}` → 2 红；抽掉 jobs 的 → 2 红；把 wsl 的 warn 改回 `void errorDetail` → 3 红；恢复后 17 绿。全套 95 入口 `=== overall PASS`。两处都是运行时改动，要重启宿主才生效。

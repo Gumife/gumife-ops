@@ -118,8 +118,9 @@ test('the verification failure path is written to carry the remaining budget, no
     assert.ok(verifyAt > 0, 'the verification call is present');
     const deadlineAt = SOURCE.indexOf('const deadline = performance.now()');
     assert.ok(deadlineAt > 0 && deadlineAt < verifyAt, 'the deadline is set before verification can spend time');
-    const catchAt = SOURCE.indexOf('catch {', verifyAt);
+    const catchAt = SOURCE.indexOf('catch (error) {', verifyAt);
     assert.ok(catchAt > verifyAt, 'the verification failure is caught right there');
-    const tail = SOURCE.slice(catchAt, catchAt + 400);
+    const tail = SOURCE.slice(catchAt, catchAt + 600);
     assert.ok(tail.includes('return fallback(remaining());'), 'the fallback receives the remaining budget');
+    assert.ok(tail.includes('warn('), 'and the refusal is logged instead of silent');
 });
