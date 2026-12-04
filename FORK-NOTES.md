@@ -3405,3 +3405,5 @@ registrar 改调它，并按 `failed` 分账：有谓词抛错记 `predicate-fai
 **影响面**：只在 PTC 会话、只在 `run_code` 失败且错误文本点名 OPS 认识的 API 时追加一段文本；不认识的名字、常驻 API、非 run_code 调用、非 PTC 会话一律原样返回。真机效果要重启宿主后由一个「没加载就调用」的会话才能看到。
 
 **文件**：`lib/ptc/missing-api.js`（新）、`lib/ptc/missing-api.d.ts`（新）、`lib/publication/ptc.js`、`test/local/missing-api-guidance.test.mjs`（新）、`test/local/run-all.sh`、`FORK-NOTES.md`。
+
+**真机验证（2026-12-04 10:13，当前会话本身就是 PTC 会话）**：`tools.ops_glob({…})` 与 `tools.read({…})` 各故意调用一次，宿主返回的失败结果末尾分别自动带上 `tools.ops_glob is not loaded for this step, so the call throws before the program can catch it. Load it in an earlier program with tools.ops_load_sdk({ tools: ["glob"] }); the selection takes effect on the next model step.` 与 `There is no tools.read in this step: the OPS projection publishes that file API as tools.ops_inspect_local_file, which is resident and needs no loading.` 两种文案；`Object.keys(tools)` 当时 89 个名字，OPS 只加载了 `ops_bash`/`ops_inspect_local_file`/`ops_load_sdk`/`ops_status` 四个。第三种「同一程序内加载后再调用」（late）**未做活体验证**——它会真的改变下一步的工具面，只由单测覆盖。
