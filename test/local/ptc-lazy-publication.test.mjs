@@ -27,10 +27,10 @@ function lazyIssues(text) {
         issues.push('load_sdk cannot carry a release');
     if (!/for \(const \[api, loading\] of entry\.pending\)/u.test(text))
         issues.push('step/end cannot tell a load from a release');
-    if (!/entry\.selected\.delete\(api\);\n\s+unpublish\(entry, api\);/u.test(text))
-        issues.push('a release does not leave the selection');
-    if (!/entry\.selected\.add\(api\);\n\s+activate\(entry, api\);/u.test(text))
-        issues.push('a load does not register the API');
+    if (!/entry\.selected\.delete\(api\);\n\s+unpublish\(entry, api\);\n\s+publicationRecord\(\{ kind: 'publish', layer: 'ptc', site: 'ptc:unload', session: sessionIdOf\(agent\), api: String\(api\), published,/u.test(text))
+        issues.push('a release leaves the selection but no ledger line');
+    if (!/entry\.selected\.add\(api\);\n\s+publicationRecord\(\{ kind: 'publish', layer: 'ptc', site: 'ptc:load', session: sessionIdOf\(agent\), api: String\(api\), published: activate\(entry, api\) === true,/u.test(text))
+        issues.push('a load registers the API but leaves no ledger line');
     return issues;
 }
 
@@ -43,6 +43,23 @@ test('the lazy shape gate catches the eager shape it bans', () => {
         .replace("if (residentNow(api))", 'if (true)')
         .replace('entry.published.set(api, dispose);', 'void dispose;')
     assert.ok(lazyIssues(eager).length >= 2, 'an eager registration must be caught');
+});
+
+test('a release is recorded once, by the caller', () => {
+    const body = ptc.slice(ptc.indexOf('const unpublish = (entry, api) => {'));
+    const close = body.indexOf('\n        };');
+    const record = body.indexOf('publicationRecord');
+    assert.ok(close > 0, 'the release path must still be there');
+    assert.ok(record === -1 || record > close, 'unpublish must not write its own ledger line');
+});
+
+test('the ledger gate catches a missing line in either direction', () => {
+    const noLoad = ptc.replace(/publicationRecord\(\{ kind: 'publish', layer: 'ptc', site: 'ptc:load'[^\n]*\n/u, '\n');
+    const noRelease = ptc.replace(/publicationRecord\(\{ kind: 'publish', layer: 'ptc', site: 'ptc:unload'[^\n]*\n/u, '\n');
+    assert.notEqual(noLoad, ptc, 'the load line must exist to be removed');
+    assert.notEqual(noRelease, ptc, 'the release line must exist to be removed');
+    assert.ok(lazyIssues(noLoad).length >= 1, 'a load without a ledger line must be caught');
+    assert.ok(lazyIssues(noRelease).length >= 1, 'a release without a ledger line must be caught');
 });
 
 test('a release does not wait on the shell slot', () => {

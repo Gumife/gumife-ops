@@ -27,6 +27,8 @@ Two costs follow from the earlier shape and are absent here. An API that was nev
 
 A release of a name that was never loaded is a no-op rather than an error. Resident names are rejected by the same pool check that rejects them for loading: `inspect_local_file` cannot be selected or released, and `result` stays loadable on demand. The release receipt keeps the same shape as a load, with `costChars: 0` because nothing was added.
 
+Both directions write one line to the publication ledger: `site: "ptc:load"` when a selection lands, `site: "ptc:unload"` when it is handed back. `published` separates the two release shapes: `true` means a registration went back to the host, `false` means the name is lease-backed and only its grant was rotated, which unregisters nothing. Without that flag a file API's release would leave no trace, because `unpublish()` returns early for a name that was never registered.
+
 Read Outcome status before data. A partial result retains coverage and a continuation; failures retain code, effect state and retry policy. The loader performs no file work and grants no filesystem permission. No token benchmark or IO speedup is claimed here.
 
 ## Compact loader guidance
