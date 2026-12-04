@@ -4262,3 +4262,49 @@ export const exitCodeFor = (report) => (report.errors.length === 0 ? 0 : 1);
 ### 影响面
 
 `result-cache reclaim --apply --dry-run` 从「真删」变成「只报告」；`--json` 在删除失败时退出 1。都是 CLI 行为，不需要重启宿主。
+
+## 第一百一十九节：Niubash 目录删不掉时说删掉了，`cache reclaim` 还退出 0
+
+### 缺陷
+
+`lib/cli/cache-reclaim.js` 的 niubash 分支按 sibling 自己的路径去匹配清扫结果：
+
+```js
+const decision = decisions.find((candidate) => candidate.path === item.path);
+item.action = decision === undefined ? 'kept' : decision.action === 'removed' ? 'deleted' : 'kept';
+```
+
+而 `lib/cli/niubash-payload.js` 的 `moveAsideAndRemove` 在「改名成功、删除失败」时返回的是**改名后的位置**：
+
+```js
+return { action: 'kept', path: aside, bytes, detail: 'could not remove it: ' + … };
+```
+
+于是 `find` 按旧路径找不到、`item.action` 落进 `kept`，`detail` 被丢弃，`result.errors` 不增 —— 一次什么都没删掉的回收退出 0，报告上「保持不变」。同一函数里 rename 失败、restore 失败、reuse 失败三条路径同样只有一句 detail，没有任何可被判失败的标记。
+
+### 改法
+
+让失败在数据里存在，而不是靠文案猜：
+
+- `moveAsideAndRemove` 的四条失败路径都加 `failed: true`，且**返回原路径**（`path: full, aside, bytes,`），改名后的位置单独放 `aside`。调用方按原路径匹配的约定不变。
+- `lib/cli/cache-reclaim.js` 抽出 `export function siblingOutcome(item, decision)`：无 decision → `{ action: 'kept' }`；`removed → deleted`，`reused`/`restored` 原样；`detail`/`aside`/`failed` 三者按存在与否带上。niubash 分支改成用它，并在 `outcome.failed === true` 时 `result.errors += 1`（退出码由此变 1），`item.detail` 有则写、无则 `delete`。
+- `lib/cli/niubash-payload.d.ts` 的 `NiubashSiblingDecision` 补 `aside?: string;` 与 `failed?: boolean;`。
+
+### 测试 `test/local/niubash-sibling-failure.test.mjs`（21 条）
+
+- `siblingOutcome` 七例：无 decision、`removed→deleted`、`reused`、`restored`、失败仍是 `kept` 但带 `failed/detail`、`aside` 透传、干净结论不带 `failed`。
+- 真目录 + 注入 `verify`/`rename`/`remove`：remove 抛 EBUSY → decision 仍以 sibling 原路径为 key、`aside` 指向旁边的新名、`detail` 含 `could not remove it`；rename 抛 EACCES → `aside` undefined、文案 `could not move it aside`；target 缺失时 `could not restore it` / `could not reuse it`；健康删除仍 `removed` 且目录真的不在。
+- 四条静态闸门：`return { action: 'kept', path: full, aside, bytes,` 的形状、`failed: true` 恰好 4 处、`siblingOutcome` 的接线、`if (outcome.failed === true)\n result.errors += 1;`。
+
+### 证伪
+
+| 回退 | 结果 |
+|---|---|
+| 失败返回改回 `path: aside` | exit 1，**5** 条红（8/9/10/11 + 侧面） |
+| 四处 `failed: true` 全去掉 | exit 1，**5** 条红（9/12/14/15/19） |
+| `result.errors += 1` 改成 `void 0` | exit 1，1 条红（21） |
+| 恢复 | 21 passed，全套 **90** 入口 `=== overall PASS` |
+
+### 影响面
+
+`dsh-ops cache reclaim` 报告里，删不掉的 Niubash 目录现在是 `kept` + 原因 + 非零退出码（此前与「本来就不留」无法区分）；旁边的新名出现在 `aside` 而没有取代行本身。纯 CLI 路径，**不需要重启宿主**。

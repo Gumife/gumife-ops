@@ -379,6 +379,10 @@ export interface NiubashSiblingDecision {
     bytes: number;
     /** Why it was kept; absent for a decision that changed the filesystem. */
     detail?: string;
+    /** Where the sibling's bytes are now, when a failed removal moved it aside. */
+    aside?: string;
+    /** Whether a requested change failed; the sibling is still on disk and still occupies bytes. */
+    failed?: boolean;
 }
 /**
  * Reclaim the siblings an interrupted or failed Niubash install left beside the
