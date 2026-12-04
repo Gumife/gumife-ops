@@ -3986,3 +3986,61 @@ const database = () => {
 ### 影响面
 
 运行时改动，**要重启宿主才生效**。生效后：折叠库晚到/被换掉，下一次判定（最多一分钟）就能看见；真机上 `BILI_SESSIONS_DIR=E:\.billion-context\sessions` 的库本来就存在，所以本机行为不变，改动的是「库不在时不再永久瞎掉」。
+
+## 第一百一十四节：引用一个名字不等于编造一条要求
+
+### 缺陷
+
+`lib/ptc/quote-check.js` 的规则文本只针对「重述要求」：
+
+> When a task card, plan line, or todo restates a requirement, put the original words in quotes…
+
+但执行端 `quotedSpans()` 收下**任意**引号片段，`unfoundQuotes()` 再逐个要求它出现在会话历史里，找不到就 `block` 掉 `todo_write`。于是把名字写进引号——日常写法——会被当成编造的要求。实测（历史只有「请把交付门的开关补进设置页，再走 GUI 验证」）：
+
+| todo 内容 | 结果 |
+|---|---|
+| `修改 "lib/ptc/quote-check.js" 的判定` | 拦下，理由「会话没说过 lib/ptc/quote-check.js」 |
+| `把 "delivery-gate.enabled" 拨成 true` | 拦下 |
+| `读 {"maxRounds": 3} 这个键` | 拦下（`maxRounds`） |
+
+代价是实打实的一轮：`block` 会把已经写入的列表变成错误结果，模型得重发一次。而「引号里的路径」跟操作者说过什么没有任何关系。
+
+### 改法
+
+只放行**没有台词感的名字**，不放宽整个检查：
+
+```js
+const NAMES_SOMETHING = /[/\\:._=-]|[a-z][A-Z]/u;
+export const restatedQuote = (span) => /[^\x20-\x7e]/u.test(span)   // 有非 ASCII：中文、日文等散文
+    || /\s/u.test(span)                                            // 有空格：一句话
+    || !NAMES_SOMETHING.test(span);                               // 纯 ASCII 又没有分隔/内部大写：一个词
+```
+
+`quotedSpans()` 加 `&& restatedQuote(span)`。因此：
+
+- `"lib/ptc/quote-check.js"`、`"delivery-gate.enabled"`、`"package.json"`、`"run-all.sh"`、`"maxRounds"` 放行——它们带路径/键分隔符或内部大写，是在指名字；
+- `"ship it tonight"`（有空格）、`「重启 dsh」`、`「重启dsh」`（中文）、`"invented"`（纯 ASCII 又指不出任何东西）仍然检查——编造的要求照样被拦。
+
+规则文本同步改一处：`The plugin checks every quoted span against this` → `The plugin checks quoted prose against this`，让提示词与执行一致（字数不变，不增上下文成本）。
+
+### 测试 `test/local/quote-check.test.mjs`（19 → 23 条）
+
+新增四组：五种名字写法都必须**不**被当成引文；散文与单词必须仍被检查（含 `"invented"`）；`quoteCheck` 端到端——名字的 todo 放行、编造的中文要求仍 `block` 且 `info.quotes` 正确；静态闸门——`restatedQuote`、`NAMES_SOMETHING`、`!NAMES_SOMETHING.test(span)` 三处都在，规则文本已换成 `quoted prose`。
+
+### 证伪
+
+| 回退 | 结果 |
+|---|---|
+| 去掉 `&& restatedQuote(span)`（每个引号都检查） | exit 1，3 条失败 |
+| `restatedQuote = () => true`（什么都不放行） | exit 1，同样 3 条失败（名字被拦） |
+| 恢复 | 23 pass / 0 fail |
+
+全套 `bash test/local/run-all.sh` → `=== overall PASS`（86 入口）。
+
+### 取舍与退路
+
+放行的是「形状」而不是文件白名单：任何带分隔符或内部大写的纯 ASCII 片段都按名字处理，所以 `package-lock.json`、`S-1-4-1234`、`maxRounds` 都不必逐个登记。代价是**编造一个纯 ASCII 标识符**（`"totally-made-up-key"`）不会再被拦——它指不出「操作者要求了什么」，不在这个检查的射程内。若判定该更严，把 `NAMES_SOMETHING` 收窄即可，一处改动。
+
+### 影响面
+
+运行时 + 提示词文本，**要重启宿主才生效**。生效后：todo 里引用路径/键名不再被判编造；编造的一句要求仍然被拦。
