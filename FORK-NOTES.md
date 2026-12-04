@@ -3924,3 +3924,65 @@ export function failureText(result) {
 ### 影响面
 
 `lib/ptc/missing-api.js` + `lib/publication/ptc.js`，运行时改动，**要重启宿主才生效**。生效后：读任何引用该报错的文件不再被塞一条假指令；真死在未加载名字上的程序照旧拿到指引。
+
+## 第一百一十三节：折叠库晚到一步，也要在下一步被看见
+
+### 缺陷
+
+`lib/ptc/compression-fold.js` 用 `database()` 探 bili 的 `index.db`，第一次调用就把结论钉死：
+
+```js
+const database = () => {
+    if (opened)
+        return handle;
+    opened = true;            // 先记账，再去看
+    try {
+        ...
+        if (!existsSync(file))
+            return undefined;  // 文件还不存在，但进程此后不再重试
+```
+
+`index.db` 由 bili 在**第一次折叠**时创建。所以「进程启动时库还不存在」这一种情况（全新安装、库被挪走、清理过 sessions）会让此后的每一次判定都返回 `folded: false`，直到进程重启。
+
+后果正是这个模块存在的理由被抹掉：压缩把教学片段折出模型视野后，`lib/publication/ptc.js:360` 的 `foldState(session, seq)` 说「没被折走」，于是补发分支不走——模型静默失去那段指导，而台账里连一条 `fold` 记录都没有。
+
+### 复现（确定性）
+
+把 `BILI_SESSIONS_DIR` 指到一个空目录 → 调 `lessonFoldedAway('sess-1', 5)` 得 `false`（正常）；随后在该目录里建出 `index.db` 并插入 `('sess-1', 1, 9, active=1)` → 等过一分钟缓存再问：
+
+- 改前：`folded = false`（永远）。
+- 改后：`folded = true`。
+
+### 改法
+
+把「记住」移到一个重试也改不了的结论之后：文件不存在 → 直接返回且**不**记 `opened`；拿到句柄、或者驱动缺失/打开失败进了 `catch` → 才记。
+
+```js
+        if (!existsSync(file))
+            return undefined;   // 这不是结论：bili 会在第一次折叠时把它建出来
+        handle = new (require('node:sqlite').DatabaseSync)(file, { readOnly: true });
+    }
+    catch (error) {
+        handle = undefined;
+    }
+    opened = true;
+    return handle;
+```
+
+按会话一分钟的 `activeRanges` 缓存不变，所以重探最多一分钟一次、每会话一次，不会变成每步一次查询（原有设计目标保持）。
+
+另加 `export const forgetFoldStore = ()`：关掉句柄、清掉打开标志与缓存。真机不需要它；测试需要，因为 Windows 上句柄还开着时目录删不掉（第一版测试就撞了 `EPERM`），而且这类「只供诊断与测试」的出口在本仓库已有先例（`lib/kernel/result-lifecycle.js:81` 的 `deferredCleanupCount`）。
+
+### 测试 `test/local/compression-fold-retry.test.mjs`（12 条）
+
+真跑：临时目录（`os.tmpdir()` 不可写时回落到仓库内的临时目录）→ 空目录先问一次 → 用 `node:sqlite` 现建 `index.db` 并写入一段 `active = 1` 的区间 → 一分钟内仍 `false`（缓存）→ 缓存过期后 `true` → 不在库里的会话仍 `false` → 区间本身可读、区间内外的 `coversSeq` 判定正确。
+
+静态闸门四条：`existsSync` 的缺席检查在 `opened = true` 之前；`opened = true` 在 `catch` 之后；注释写明了「库还不存在不是结论」；旧顺序（`opened = true` 紧跟 `if (opened)`）不得复现。
+
+### 证伪
+
+把 `opened = true;` 移回 `try` 之前（即原来的顺序）→ exit 1，**4** 条红（4 缓存过期后仍找不到、6 区间读不到、8 区间内不判折叠、12 静态闸门）；恢复后 12 passed。全套 `bash test/local/run-all.sh` → `=== overall PASS`（新增入口 `run compression-fold-retry`）。
+
+### 影响面
+
+运行时改动，**要重启宿主才生效**。生效后：折叠库晚到/被换掉，下一次判定（最多一分钟）就能看见；真机上 `BILI_SESSIONS_DIR=E:\.billion-context\sessions` 的库本来就存在，所以本机行为不变，改动的是「库不在时不再永久瞎掉」。
