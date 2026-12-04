@@ -3634,3 +3634,66 @@ const SELF = IDENTITY.packageName;
 ### 影响面
 
 `status` 从「恒假」变成真实读数；`install`/`uninstall` 从此动本包那一行。**这一条属运行时改动，要重启宿主才生效**（`bin/dsh-ops.mjs` 走的是同一份 `lib/profile-install.js`）。
+
+## 第一百零八节：`uninstall` 读不到目录时报告能读到的，不再整份崩掉
+
+### 缺陷
+
+`lib/cli/uninstall.js` 的函数注释写着「an unreadable entry reports zero rather than failing the report」，但只有 `lstatSync` 有守卫：
+
+```js
+// 改前（:39-54 measure）
+try { stat = fs.lstatSync(entry); } catch { return 0; }
+if (!stat.isDirectory()) return stat.size;
+for (const child of fs.readdirSync(entry, { withFileTypes: true })) { ... }   // 裸调用
+// 改前（:61-71 contentsOf）
+const rows = fs.readdirSync(dir, { withFileTypes: true }).map(...)            // 裸调用
+```
+
+只要有一个子目录列不出来（EACCES、被别的进程占住），`measure()` / `contentsOf()` 直接把异常抛穿 `reportDirectory()` 和 `commandUninstall()`：`dsh-ops uninstall` 连「要删什么、多大」都报不出来，退出码也不是 1 而是未捕获异常。
+
+实测（把 `fs.readdirSync` 打桩成对某个路径抛 `EACCES`）：`measure()` 与 `contentsOf()` 都抛 `EACCES: permission denied, scandir …`。
+
+### 改法
+
+单一入口 + 诚实措辞：
+
+```js
+export function listDirectory(dir) {
+    try { return { entries: fs.readdirSync(dir, { withFileTypes: true }) }; }
+    catch (error) { return { entries: [], error }; }
+}
+```
+
+- `measure()` 走 `listDirectory(entry).entries`：一个目录读不到就算零，兄弟目录照算。
+- `contentsOf(dir)` 返回类型从数组改成 `{ rows, error }`（`rows` 仍是目录优先排序）。
+- `reportDirectory()` 有 error 时打印 `contents:  (not readable: <reason>)` 与 `total:     at least <bytes> in the entries that could be read`，返回体加 `unreadable: true`。**绝不把读不到说成 `(empty)`**——那是替一个没检查的事实背书。
+- `commandUninstall()` 的两处 dry-run 文案在 `unreadable` 时改说 `action:    would remove this directory; its full size is unknown`。
+
+### 测试 `test/local/uninstall-report.test.mjs`（29 条）
+
+- 可读树的回归：`rows` 目录在前、字节含子树（2048）、`measure` 求和 2148、`formatBytes(2048) === '2.0 kB'`。
+- `denyListing(target, run)`：替换 `fs.readdirSync`，只对某一个路径抛 `Object.assign(new Error('EACCES: permission denied, scandir …'), { code: 'EACCES' })`，其余调用透传。四个入口（`contentsOf` / `measure` / `reportDirectory` / `commandUninstall`）都不许抛。
+- 措辞诚实：报告含 `(not readable: EACCES`、含 `at least 0 B`、**不含 `(empty)`**、`unreadable === true`。
+- 混合树：锁住的子目录计 0、兄弟照报，父级 listing 本身没失败。
+- 源码闸门：`fs.readdirSync(` 全文件只出现 **1** 次，且那一处必须在 `listDirectory` 的 try/catch 里。
+- 可读时 dry-run 仍打印 `would remove this directory and its`；不存在的目录仍报 `does not exist`。
+
+### 证伪（逐条回退，只看那一条）
+
+| 回退 | 结果 |
+|---|---|
+| `listDirectory` 去掉 try/catch（回到原缺陷） | exit 1，未捕获 `EACCES` 从 `contentsOf` 抛穿（栈顶 `lib/cli/uninstall.js:76`） |
+| `reportDirectory` 把 error 置为 undefined | exit 1，**6** 条红（13/14/15 与三处措辞） |
+| dry-run 的 `unreadable` 分支改成恒 `false` | exit 1，1 条红（25） |
+| 恢复 | exit 0，29 passed |
+
+全套 `bash test/local/run-all.sh` → `=== overall PASS`（新增入口 `run uninstall-report`）。
+
+### 没做的
+
+没有在真机上制造一个 ACL 读不到的目录（本机当前账户对自己建的目录总有读权限，构造这个状态要改 ACL，风险大于收益）。缺陷与修复都由打桩的确定性测试钉住：打桩替换的是 `fs.readdirSync` 这个真实调用点，不是模块内部的伪函数。
+
+### 影响面
+
+`lib/cli/uninstall.js`（一个新增导出 `listDirectory`、`contentsOf` 返回类型变化、两处文案）；`contentsOf` 全仓库无其他调用方。纯 CLI 路径（`bin/dsh-ops.mjs uninstall`），**不需要重启宿主**。
