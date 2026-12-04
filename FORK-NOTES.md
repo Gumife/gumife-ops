@@ -3554,3 +3554,28 @@ registrar 改调它，并按 `failed` 分账：有谓词抛错记 `predicate-fai
 **没做到的**：没有在活体宿主上量改前/改后的 CPU 曲线（需要制造一次真实挂载风暴），这里只证明「一 tick 一遍」的语义与闸门；#1104 的 88.5% 是否随之消失，等下次重启后看 `registrar:refresh` 的 `timing` 台账行数变化。
 
 **影响面**：`lib/publication/registrar.js`、`lib/official-tool-hiding.js`、`lib/publication/change-batch.js`（新）、`test/local/tools-change-batch.test.mjs`（新）、`test/local/run-all.sh`。运行时改动，**要重启宿主才生效**。
+## 第一百零六节：被遮蔽工具留在提示词里的死指针
+
+**问题（上游 #1102 / #1101 / #1085，本地同一症状）**：宿主从「注册可见性」渲染 `tool:<name>` 指导段落，而替换层的影子注册让 `read`/`glob`/`grep` 这些名字**始终可解析**，于是段落照发，模型照着提示词去调一个调不通的工具——每个新会话第一次读文件都要白花一轮，报 `Error: unknown tool "read"`。`read_image` 又因为名字像「读文件的」，成了列表里最后一个 `read*`，被误当成文本读取器。
+
+**本地原本一行都没有**：`grep -rn 'tool:\${' lib/` 零命中。这不是遗漏——`FORK-NOTES.md:1018` 当初明写「不搬上游 `replacements.ts` 里依赖 PTC 呈现层的部分（`PtcServability`、`hiddenByPtc`/`notePtc`、`system-prompt/assemble`）」。所以上游那份清理瀑布（`src/publication/replacements.ts:265-299`）在本地是不存在的，native / PTC 两种呈现一起犯病。
+
+**与上游的关键差别**：上游那段以 `if (stopped || !ptc) return` 开头，只在 PTC 呈现生效；本地 `lib/consumer/mount.js` 只在 `presentation !== 'native'` 时传 `ptc`，所以 native 预设（standard / cordis）永远进不去。这正是 #1102 的成因，不能照抄。
+
+**改法**（`lib/publication/replacements.js`）：
+
+- 新增导出纯函数 `retireToolSections(sections, hidden, note, name)`：把 `tool:<hidden>` 段落退休，注记**占据第一个被退休段落的位置**（保留原来的顺序与相邻文本），一个装配只放一条注记，没有命中就原样返回 `placed: false`。
+- 新增导出纯函数 `replacementNote({ hidden, counterparts, readImageVisible })`：一条话把三件事说清——哪些官方工具被藏、该改调哪个、提示词里说到 `read`/`glob`/`grep` 的地方指的是替换名；`read` 在集合里且 `read_image` 仍可见时，再补一句「`read_image` 只读图像，文本用 X」（#1085）。
+- 在 `apply` 里注册 `ctx.on('system-prompt/assemble', …)`（本地已有 4 处用这个钩子：`lib/discovery/controller.js:306`、`lib/official-tool-hiding.js:224`、`lib/publication/native.js:168`、`lib/publication/ptc.js:549`），**不按呈现层判定**，而是问这一回合：`tools.executable(name, agent, context.toolSet) !== undefined` 说明这个名字本回合真能调，段落是准确的，留着；只有影子已注册（租约非 `cancelled`/`failed`）**且**该名字本回合不可执行，才算隐藏。`isPresentationProbe(context)` 的探测装配不动。
+
+**为什么不照抄上游的 `crossReferences`**：那段是给「保留的官方段落里交叉提到被藏名字」准备的（上游注释举 pinned host 的 grep 文本引用 read）。本地要藏的固定是 read/glob/grep 三个，三者同时被藏，交叉引用只可能在部分配置下出现；write/edit 里那句「先 Read」在**它们自己的段落内部**，删段落会连带删掉有用的写文件指导。所以这里不删、只在注记里点名（这就是 #1101 的解）。
+
+**测试**：新增 `test/local/prompt-dead-pointer.test.mjs` 26 条——`retireToolSections` 的退休/保序/单条注记/无命中不动/注记 `interpolate: false`；`replacementNote` 的指名、单复数、`read_image` 只在「可见且 read 在集合里」时出现、空集不出注记；以及静态闸门：钩子存在、**不得出现 `if (stopped || !ptc)`**（那就是上游 bug 的形状）、必须过 `isPresentationProbe` 与 `gate.allows`/`broken`、必须问 `tools.executable`、必须跳过 `cancelled`/`failed` 租约、必须经 `retireToolSections` + `replacementNote`。已注册进 `test/local/run-all.sh`（`tools-change-batch` 之后）。
+
+**证伪三向**：① `if (callable(official)) continue;` → `if (false)` → 1 红；② 守卫换成 `if (stopped || !ptc)` → 2 红；③ 退休函数不再放注记 → 4 红。恢复后全绿，全套 `bash test/local/run-all.sh` → `=== overall PASS`（81 入口）。
+
+**没做到的**：没有在活体上验（要重启宿主）。可观测的验证点是：重启后我这个会话的系统提示词里 `Use the read tool — not shell commands like cat, sed, head, or tail` 这一段**消失**，取而代之是 `Official read, glob, grep are hidden in this scope; call ops_inspect_local_file, ops_glob, ops_grep instead.`；native 预设（standard/cordis）另需单独开一个会话看。
+
+**代价**：每轮提示词多约 300 字符（注记），省下一轮误调；注记只在真的藏了工具时出现。
+
+**影响面**：`lib/publication/replacements.js`（新增两个导出函数与一个装配钩子）、`test/local/prompt-dead-pointer.test.mjs`（新）、`test/local/run-all.sh`。运行时改动，**要重启宿主才生效**。
