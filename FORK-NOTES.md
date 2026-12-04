@@ -4356,3 +4356,39 @@ return { action: 'kept', path: aside, bytes, detail: 'could not remove it: ' + �
 ### 影响面
 
 `cache status` 多出 `ipc-generation` 行；`cache reclaim --yes --all-hosts-stopped` 的 `deletedBytes` 现在包含代际字节，退出码在「计划可回收但没删掉」时为 1；`--kind` 只给一族时两族都保持不动并给出原因。纯 CLI 路径，**不需要重启宿主**。
+## 第一百二十一节：`uninstall` 不再把「读不到」说成「不存在」
+
+### 缺陷
+
+`lib/cli/uninstall.js` 的 `reportDirectory` 先问一句 `fs.existsSync(dir)`：
+
+```js
+if (!fs.existsSync(dir)) {
+    console.log('  contents:  (does not exist)');
+    return { missing: true, rows: [], bytes: 0 };
+}
+```
+
+`existsSync` 在 `stat` 报 EACCES 时也返回 `false`。于是一个**存在但读不到**的目录会被说成「不存在」，返回 `missing: true`，`commandUninstall` 据此打印 `action: nothing to remove` 并以 0 退出 —— 操作者以为没东西可删，`--yes` 也什么都没删。同文件的 `contentsOf` / `reportDirectory` 早就特意区分「读不了」与「空」（`(not readable: …)`、`at least N B`），只有这一句没有。
+
+顺带修掉一个同处的小谎：路径存在但是个文件时，旧代码会把它当目录去 `readdir`，报 `(not readable: ENOTDIR …)`；现在直接说 `(not a directory)`。
+
+### 改法
+
+- 新增导出 `presenceOf(target)`：`statSync` 成功 → `{ kind: 'directory' }` 或 `{ kind: 'other' }`；`ENOENT`/`ENOTDIR` → `{ kind: 'missing' }`；其余错误 → `{ kind: 'unreadable', error }`。
+- `reportDirectory` 用它的四个分支：missing → `(does not exist)` + `missing: true`；other → `(not a directory)` + `missing: true`；unreadable → `(not readable: …)` + `missing: false, unreadable: true`（**存在**，所以 `--yes` 照样尝试删除，删不掉就按失败退出 1）；其余走原来的 `contentsOf` 流程。
+- `lib/cli/uninstall.d.ts` 补 `presenceOf` 与 `unreadable?: boolean`。
+
+### 测试（`test/local/uninstall-report.test.mjs` 29 → 37 条）
+
+新增八条：可读路径是目录、`statSync` 抛 EACCES 时报告写 `(not readable: EACCES…)` 而不是「不存在」、该情形 `missing === false && unreadable === true`、`presenceOf` 三种正常判定（目录 / 文件 / 不存在）、以及一条静态闸门（源码里不再有 `if (!fs.existsSync(dir))`、必须有 `const presence = presenceOf(dir);`）。
+
+### 证伪
+
+把 `reportDirectory` 的判定换回 `fs.existsSync(dir) ? … : …`：exit 1，**3** 条红（31 文案、33 `missing` 与 `unreadable`、37 静态闸门）。恢复 37 passed，全套 91 入口 `=== overall PASS`。
+
+第 32 条（「不许说成不存在」）在这一向没有变红，原因是 `existsSync` 走的是 Node 内建绑定而不是 `fs.statSync`，测试桩拦不到它 —— 也就是说旧代码在这条路径上的文案恰好是对的，错的是**返回值**（`missing: true`）和由此跳过的删除。这一点写在这里，免得下次把「没变红」读成「没问题」。
+
+### 影响面
+
+`dsh-ops uninstall` 的报告多出 `(not a directory)` 一种说法；读不到的目录不再被算成「没有东西可删」，`--yes` 会尝试删除并按结果给出退出码。纯 CLI 路径，**不需要重启宿主**。
