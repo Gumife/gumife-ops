@@ -1,5 +1,5 @@
 /** The resource classes this command knows, and the only ones it may print or touch. */
-export type CacheKind = 'pending-scratch' | 'niubash-sibling' | 'ipc-quarantine' | 'audit-tmp' | 'exec-tree';
+export type CacheKind = 'pending-scratch' | 'niubash-sibling' | 'ipc-quarantine' | 'ipc-generation' | 'audit-tmp' | 'exec-tree';
 /** Every kind, in report order. */
 export declare const CACHE_KINDS: readonly CacheKind[];
 /** One inventory row: what is there, who owns it, and what a reclaim may do. */
@@ -75,6 +75,20 @@ export declare function cacheReclaim({ apply, allHostsStopped, kinds, ...options
     kinds?: readonly CacheKind[];
 }): CacheReclaimResult;
 /** The inventory for one row, as one printable line. */
+/** The names the Bash IPC sweep would remove, from a dry run of that same sweep. */
+export declare function ipcPlan(inventory: { root: string; entries: readonly { name: string; kind: string; bytes: number; files: number; current?: boolean }[] }): {
+    removed: string[];
+    kept: string[];
+    bytes: number;
+};
+/** One row per Bash IPC directory the sweep considers, decided by that plan. */
+export declare function ipcRows(inventory: { root: string; entries: readonly { name: string; kind: string; bytes: number; files: number; current?: boolean }[] }, plan: {
+    removed: string[];
+}): CacheItem[];
+/** Why a run that asked for only one of the two IPC families changed neither. */
+export declare const IPC_TOGETHER: string;
+/** Byte totals for a set of rows. */
+export declare function sumTotals(items: readonly CacheItem[]): CacheInventory['totals'];
 export declare function formatCacheItem(item: CacheItem): string;
 /**
  * "dsh-ops cache": report what OPS can reproduce on disk, and with --yes reclaim it.

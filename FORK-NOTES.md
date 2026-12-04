@@ -4308,3 +4308,51 @@ return { action: 'kept', path: aside, bytes, detail: 'could not remove it: ' + �
 ### 影响面
 
 `dsh-ops cache reclaim` 报告里，删不掉的 Niubash 目录现在是 `kept` + 原因 + 非零退出码（此前与「本来就不留」无法区分）；旁边的新名出现在 `aside` 而没有取代行本身。纯 CLI 路径，**不需要重启宿主**。
+## 第一百二十节：`cache reclaim` 的预览与执行不再各说各话（IPC 两族共用一个计划）
+
+### 缺陷（同一处代码上的四件事）
+
+1. **代际被删了却不在报告里。** `lib/cli/cache-reclaim.js` 只把 `bashIpcInventory` 里的 `quarantine` 行做成条目；`generation` / `retired` / `staging` 一个都不列。而 apply 时那句 `reclaimBashGenerations(path.join(home,'dsh-ops','bash-ipc'), currentBashIpcIdentity(undefined) ?? '', …)` 会把这三种一起扫掉 —— 于是可能出现「报 reclaimable 0 B、deletedBytes 0，实际释放几百 MB」。
+2. **预览与执行保留的不是同一份。** `quarantineItems` 用「未过滤列表的下标 `index >= QUARANTINE_RETAIN`」判可回收，`reclaimBashGenerations` 用「`plainTree && !hasLiveLease` 过滤后再 `slice(retain)`」。两处对「保留哪两个」的定义不同，`--kind` 又把两份顺序不同的列表混在一起。
+3. **`--kind` 只过滤明细，汇总仍全量。** `commandCache` 用 `report.items` 过滤出行，却直接打印 `report.totals` 与 JSON 的 `totals: report.totals` —— 只看 `ipc-generation` 的预览，把别的族的字节也算进三行汇总。
+4. **gone 记录在 apply 下永远 kept。** 丢弃「目录已不在」的 pending 记录只发生在 `sweepPendingScratch` 里，而它原本只在「某条 pending 行被判可回收」时才惰性触发；一条记录对应目录消失、又没有任何行可回收时，记录永远留着。
+
+### 改法
+
+- 新增 `export function ipcPlan(inventory)`：对 `inventory.root` 跑一次 `reclaimBashGenerations(..., { dryRun: true, confirmedStopped: true, retainQuarantine: QUARANTINE_RETAIN, log: () => {} })`。这一份 dry run 就是「扫哪些」的唯一判定。
+- 新增 `export function ipcRows(inventory, plan)` 取代 `quarantineItems`：`quarantine` → `ipc-quarantine`，`generation`/`retired`/`staging` → 新 kind `ipc-generation`（已加进 `CACHE_KINDS`，`--kind` 与 usage 自动带上）；`decision` 只由 `plan.removed` 与 `entry.current` 决定；`plainTree` 不成立则 `unverified`；保留原因按族给出（quarantine 有活租约时说租约，代际说「为上一部署保留」等）。
+- `cacheInventory` 改 `items.push(...ipcRows(ipc, ipcPlan(ipc)))`。
+- `cacheReclaim` 的 per-item 循环在设置 action 后**跳过**这两个族（`if (item.kind === 'ipc-quarantine' || item.kind === 'ipc-generation') continue;`）—— 原先 quarantine 会落进通用 `else` 被 `removeAsAside` 就地删掉，而 sweep 的保留规则是按位置算的，先删一个会让存活者位移。
+- 循环之后统一处理：`requested = ['ipc-quarantine','ipc-generation'].filter(k => wanted.has(k))`。只请求一族时**什么都不删**，可回收行的 `detail` 说明 `IPC_TOGETHER`（两族由同一次清扫按同一条规则保留与回收）；两族都请求时才真跑 sweep，并只按返回的 `removed` 名字给行落 `deleted` + 计入 `deletedBytes`（每行一次，不重复计）；计划说可回收但实际没删的行落 `kept` + 原因并 `errors += 1`。
+- `commandCache` 新增 `export function sumTotals(items)`，JSON 与三行汇总都改成打印**当前要打印的行**的合计（`const totals = sumTotals(items);`）。
+- apply 且 `wanted.has('pending-scratch')` 时在循环前无条件 `sweepOnce()`。
+
+### 测试 `test/local/cache-reclaim-ipc.test.mjs`（33 条）
+
+- `ipcRows` 七条：计划命名的变可回收、未命名的代际带原因保留、`current` 即便被计划点名也保留、`other` 类不产行、`kind === evidence`、两族的 kind 不同、非普通目录 `unverified`、可回收行不带残留 detail。
+- `sumTotals` 一条（三档字节 + 文件数）。
+- 真 IPC 根：两个代际 + 三个 quarantine（mtime 明确）→ 旧代际可回收、新代际保留、只有第三个 quarantine 可回收、代际字节合计 ≥ 写入量。
+- apply 两族：旧代际真的消失、新代际还在、最旧 quarantine 消失、保留的两个还在、`deletedBytes ≥ 9000`、`errors === 0`。
+- 只请求一族：两族都没被删、可回收行的 `detail === IPC_TOGETHER`、没有任何行声称 `deleted`。
+- pending：写一条真记录（`recordPendingScratch`）后删掉目录，apply 只请求 `pending-scratch` → 记录文件被丢弃（此前会留）。
+- 汇总：`commandCache('status', { kinds: ['ipc-generation'], json: true })` 的 `totals` 与 `sumTotals(该次打印的 items)` 一致。
+- 六条静态闸门：新 kind、`ipcRows(ipc, ipcPlan(ipc))` 调用、循环跳过两族、`requested` 两族判定、汇总来自行、pending 先扫。
+
+### 证伪（逐条回退）
+
+| 回退 | 结果 |
+|---|---|
+| `plan.removed` 恒为空 | exit 1，**5** 条红（1/8/11/13/23） |
+| 去掉循环里跳过两族的那两行 | exit 1，2 条红（22/30：只请求一族时另一个族被误删） |
+| `requested.length === 1` 分支恒假（一族也去扫） | exit 1，2 条红（23/31） |
+| 汇总改回 `report.totals` | exit 1，2 条红（26/32） |
+| 去掉循环前的 `sweepOnce()` | exit 1，2 条红（25/33） |
+| 恢复 | 33 passed，全套 **91** 入口 `=== overall PASS` |
+
+### 活体观察（本机，修复后）
+
+`dsh-ops cache status` 现在列出两个各 **410 MiB** 的旧代际（`b234ba04…`、`12ac90d…`），标 `kept` 并说明「a newer generation is retained for the previous deployment」。修复前这两个目录在整个报告里根本不出现；它们不可回收的原因是 `eligible()` 判不出 `idleGeneration`（没有 `.ops-lifecycle.json`），不是被 retain 挡住 —— 这正是「报告要说清为什么留着」的意义。
+
+### 影响面
+
+`cache status` 多出 `ipc-generation` 行；`cache reclaim --yes --all-hosts-stopped` 的 `deletedBytes` 现在包含代际字节，退出码在「计划可回收但没删掉」时为 1；`--kind` 只给一族时两族都保持不动并给出原因。纯 CLI 路径，**不需要重启宿主**。
