@@ -4044,3 +4044,63 @@ export const restatedQuote = (span) => /[^\x20-\x7e]/u.test(span)   // 有非 AS
 ### 影响面
 
 运行时 + 提示词文本，**要重启宿主才生效**。生效后：todo 里引用路径/键名不再被判编造；编造的一句要求仍然被拦。
+
+## 第一百一十五节：只加载 API 的程序不再被判「浪费了一个来回」
+
+### 缺陷
+
+`lib/ptc/batching-guidance.js` 的 `TERMINAL_TOOL`（第 126 行）原为：
+
+```js
+const TERMINAL_TOOL = /^(?:present|todo_write|ask_user_question)$/u;
+```
+
+它决定 `shape` 这条提示发不发：「一个来回只干一件事」。三个终结工具豁免，因为它们的程序干完就结束了。`ops_load_sdk` 不在其中，于是一个**只加载 API 的程序**会被判成浪费：
+
+| 程序 | 改前 `violationsOf` |
+|---|---|
+| `await tools.ops_load_sdk({ tools: ['grep'] });` | `{ plan: true, bypass: false, shape: true }` |
+| 同上加 `// plan: load grep` | `{ plan: false, bypass: false, shape: true }` |
+| `await tools.present({ files: [] });`（对照，已是终结工具） | `{ plan: true, bypass: false, shape: false }` |
+
+为什么这是错的，而不是口味问题：
+
+1. **加载的生效点是下一程序。** 引导文本 `prompts/batching-guidance.md` 的 Step 3 明写「the load takes effect on the NEXT program, never in the one that requested it」。所以「只加载」的那个程序里**不存在**能与它并行的后续调用——它没有可批的东西。
+2. **这个提示一整个会话只发一次。** `createProgramLatch` 的 `commit()` 把分类永久关掉（设计如此：重复说同一件事边际价值为零）。于是新会话第一个程序——常常正是那个只加载的程序——会消耗掉会话唯一的 `shape` 名额，之后真正只调一次的薄程序再也收不到提示。**花在错的那一步上**，比不发更糟。
+
+### 改法
+
+把 `ops_load_sdk` 加进终结集，并把「为什么它也算」写进注释（它与前三个的豁免理由不同，注释里分开说）：
+
+```js
+const TERMINAL_TOOL = /^(?:present|todo_write|ask_user_question|ops_load_sdk)$/u;
+```
+
+只影响 `shape`，不影响 `plan`：只加载的程序仍然欠一个 plan 行（一行注释的成本，规则对每个有调用点的程序都成立，与 `present` 的处理保持一致）。
+
+### 测试 `test/local/batching-guidance.test.mjs`（36 → 42 条）
+
+新增六条，含两条反向：
+
+- 只加载 → `terminalOnly: true`、`shape: false`；释放（`unload: true`）同理。
+- 只加载仍欠 plan 行（有/无 plan 各一断言）。
+- **加载 + 常驻读取（`Promise.all`）仍是批处理**，`terminalOnly: false`——引导文本 Step 3 的示例就是这个形状，不能因为加载在场就被当成「只有一件事」。
+- **加载 + 一次真实调用 → `shape: true`**：证明这个豁免不能被用来给薄程序开脱（`terminalOnly` 要求**每一个**调用点都是终结工具）。
+- 静态闸门：正则里必须有 `ops_load_sdk`。
+
+### 证伪
+
+| 回退 | 结果 |
+|---|---|
+| 正则退回三个工具 | exit 1，**3** 条失败（只加载、只释放、静态闸门） |
+| 恢复 | 42/42 passed |
+
+全套 `bash test/local/run-all.sh` → `=== overall PASS`（86 入口）。
+
+### 没做的
+
+没有改 `prompts/batching-guidance.md` 的措辞，也没有 bump `BATCHING_GUIDANCE_REVISION`：教学文本本来就对——它教的是「加载单独一个程序、生效在下一个」，只是代码此前不认这个形状。改文本会同时动 first-request 片段的预算，属于另一件事。
+
+### 影响面
+
+纯运行时判定，**要重启宿主才生效**。生效后：新会话里「只加载」的第一步不再消耗 `shape` 名额，也不再收到一句无法执行的建议（「放进 `Promise.all`」——那个程序里没有可以并行的事）。
