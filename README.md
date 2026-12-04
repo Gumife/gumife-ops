@@ -166,7 +166,21 @@ Niubash 1.5.0 载荷保留随包（`runtime/win32-x64/niubash/`，本机实测 1
 钉住的系统 Git Bash，设置页只提供 Git Bash 单选。留着载荷的两条理由：不依赖本机 Git 安装；Git for Windows
 升级换掉 `msys-2.0.dll` 后仍有可用路径（受限模式下两条都已实测可用，见 FORK-NOTES 第二十三、二十四节）。
 
-### 二、相对上游的行为差异
+### 二、上游与借鉴对象
+
+这一份是**五个来源拼起来的**，不是一个上游的分叉。第 1 个是真上游（它的代码可以合并进来）；第 2–5 个只借机制，不合代码、也不安装。
+
+| # | 来源 | 仓库 | 本地从它拿走了什么 | 落在哪 |
+| --- | --- | --- | --- | --- |
+| 1 | dsh-ops（主上游） | [T-Auto/dsh-ops](https://github.com/T-Auto/dsh-ops) | 整个 fork 的基线；0.5.5/0.5.6/0.5.7 已挑搬 6 个补丁 | `FORK-NOTES.md` 第三十五/四十七/四十九节 |
+| 2 | Deep PTC | [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) | 长 `sleep` 拒绝（≥5 秒）、常驻文案进 system prompt 等 A1–A8 | `FORK-NOTES.md` 第三十六节 |
+| 3 | claude-preset | [killher1/dsh-claude-preset](https://github.com/killher1/dsh-claude-preset) | 全局规则启发（"Turns are the cost" 一类） | 借鉴清单文档 |
+| 4 | dsh-flash-presets | [LarryE135/dsh-flash-presets](https://github.com/LarryE135/dsh-flash-presets) | 交付门 `lib/delivery-gate.js`（0.3.4 那版） | `FORK-NOTES.md` 第四十八节 |
+| 5 | dsh-live-compact | [Tranquillitatis-Lab/dsh-live-compact](https://github.com/Tranquillitatis-Lab/dsh-live-compact) | 只做横评对照，结论「不装、抄机制」 | 横评文档 |
+
+名单出自 2026-11-27 的会话口述（「四个插件加上主上游五个」）；巡检记录、逐条复查命令和最近一次的实测结果在 `dsh-ops-local-review/UPSTREAM-WATCH.md`（最近一次 2026-12-04）。**动这些代码前先看那份巡检**：2–5 是灵感来源，它们的提交不构成待办，任何情况下都不合并进本地。
+
+### 三、相对上游的行为差异
 
 早前已提交的部分（上游 issue 在本地 JS 层闭合：#973 #909 #1045 #871、#954、#976，以及 #794 的按步准入
 台账、`lib/local/` 与客户端接缝分层、契约审计与失败回执），逐项记录在 `FORK-NOTES.md` 第三十二至三十五节。
@@ -191,7 +205,7 @@ Niubash 1.5.0 载荷保留随包（`runtime/win32-x64/niubash/`，本机实测 1
 ### 2026-11-25 起的后续批次
 
 上面十三项之后，11-25 到 12-02 又落了两批（第二遍全量复核、第三遍换角度复核），逐条记录在
-`FORK-NOTES.md` 第三十六至九十二节。挑用户能感知的十条：
+`FORK-NOTES.md` 第三十六至九十九节。挑用户能感知的十条：
 
 | # | 行为 | 落点 | 测试 |
 | --- | --- | --- | --- |
@@ -206,11 +220,11 @@ Niubash 1.5.0 载荷保留随包（`runtime/win32-x64/niubash/`，本机实测 1
 | 22 | 显式 provision 的 shell 版本按数字比较，装了新版不再跑旧版（`1.9.0` vs `1.10.0`） | `lib/shells/paths.js` | `shells-version-order.test.mjs` |
 | 23 | 回收/清理类命令的提示语统一带停止断言，照抄也不会误删正在使用的目录 | `lib/cli/result-cache.js` | `cli-destructive-hints.test.mjs` |
 
-### 三、验证与回滚
+### 四、验证与回滚
 
 ```console
 npm run test:local                       # 同上，脚本自己找文件（无 shell glob，Windows 更稳）
-bash test/local/run-all.sh               # 主跑法：68 个测试文件、70 个套件，末行 "=== overall PASS"
+bash test/local/run-all.sh               # 主跑法：74 个测试文件、76 个套件，末行 "=== overall PASS"
 node --test test/local/<名字>.test.mjs   # 只跑一个文件；别写 *.test.mjs，Windows 上 glob 不展开
 npm run preset:check                     # 预设相对宿主是否漂移（同步时 exit 0）
 node --check lib/ptc/lesson-latch.js     # 改动过的文件逐个过一遍

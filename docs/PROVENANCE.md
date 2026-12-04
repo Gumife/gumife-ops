@@ -62,7 +62,7 @@ FastCtx, `vendor/fastctx/`, the background component, or the FastCtx payload
 package, they describe those releases, not this one; those files remain in the
 repository history and in the published tarballs of the versions that carried them.
 
-## Current target matrix (0.4.x)
+## Current target matrix (0.5.x)
 
 The current package declares `win32-x64`, `linux-x64`, `darwin-arm64` and `darwin-x64`.
 The 0.3.1 record below is historical: it shipped Apple Silicon only and did not include
