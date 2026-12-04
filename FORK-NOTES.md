@@ -4214,3 +4214,51 @@ return path.join(root, kind + '-' + pinSha256.slice(0, 12) + '.json');
 ### 影响面
 
 记录文件名多了一段摘要，目录里可能同时存在新旧两种命名的记录——读取按内容、删除按内容，两种都能正常参与清扫；`provision-shells` 成功安装后不再删 pin 级记录，于是**此前被静默放弃的、同一 pin 早先失败留下的目录会重新出现在 `cache status` 里**并按预算回收。纯 CLI 路径，不需要重启宿主。
+
+## 第一百一十八节：`result-cache` 的两种输出对同一个问题给出同一个答案，`--dry-run` 生效
+
+### 缺陷
+
+`lib/cli/result-cache.js` 有两处与「说清楚」相反的地方：
+
+1. **`--json` 把失败回报成 0。** 人类可读分支末尾是 `return report.errors.length === 0 ? 0 : 1;`，而 JSON 分支在 `process.stdout.write(...)` 之后直接 `return 0`。`bin/dsh-ops.mjs` 是 `process.exitCode = await main()`，所以这个 0 就是进程退出码：任一候选根删除失败（Windows 上句柄没释放 → EPERM/EBUSY）时，`reclaim --apply --all-hosts-stopped --json` 依然退出 0，脚本据此判定清理成功，实际 `removed: 0`、`failed: N`。同一条命令去掉 `--json` 退出码却变成 1。
+2. **`--dry-run` 在本命令被静默丢弃。** `--dry-run` 是 `parseArgs` 里的全局布尔，`bash-runtime`（`apply = sweepRequested && yes && options.dryRun !== true`）、`install`、`provision-shells`、`uninstall`、`upgrade-host-pwsh`、`cache` 都把它算进闸门；`commandResultCache` 既不读它，`bin/dsh-ops.mjs` 的 `case 'result-cache'` 也不转发，于是 `reclaim --apply --dry-run` **会真删**，输出与真跑一样，没有任何「dry-run 被忽略」的提示。
+
+### 改法
+
+`lib/cli/result-cache.js`：
+
+```js
+export const reclaimApplied = (action, options = {}) => action === 'reclaim' && options.apply === true && options.dryRun !== true;
+export const exitCodeFor = (report) => (report.errors.length === 0 ? 0 : 1);
+```
+
+- `const applied = reclaimApplied(action, options);` 取代原来的 `action === 'reclaim' && options.apply === true`。
+- 两个分支都 `return exitCodeFor(report);`，JSON 里多带一个 `applied` 字段，让调用方不必从 `action` 反推这次到底动没动手。
+
+`bin/dsh-ops.mjs`：`case 'result-cache'` 补 `dryRun: values['dry-run'] === true`。`lib/cli/result-cache.d.ts` 补 `dryRun`/`allHostsStopped` 两个选项与两个新导出。
+
+### 测试 `test/local/result-cache-cli.test.mjs`（22 条）
+
+- `reclaimApplied` 六个用例：`apply` 无 `dryRun` 可删；`apply + dryRun` 只报告；显式 `dryRun: false` 仍可删；`status` 永不删；缺 `apply`；选项对象缺省。
+- `exitCodeFor` 两条 + 静态闸门：`return exitCodeFor(report);` 恰好出现两次（两种输出共用一个答案）、JSON 分支不再出现 `return 0;`、删除决定来自 helper、`applied` 进了 JSON。
+- 真实调用：`status --json` 退出 0 且 `applied: false`、带 budget 与 pendingRecords；`reclaim --json` 不带 `apply` 是预览；`reclaim --apply` 缺停止断言退出 **2** 并点名缺哪个旗标；`reclaim --apply --dry-run --all-hosts-stopped` 退出 0、`applied: false`、`removed: 0`；未知子命令抛错。
+
+### 证伪（逐条回退）
+
+| 回退 | 结果 |
+|---|---|
+| `reclaimApplied` 不认 `dryRun` | exit 1，**2** 条红（2 与 20：dry-run 变成真删） |
+| JSON 分支退回 `return 0;` | exit 1，**2** 条红（9 与 10） |
+| 分派器不再转发 `--dry-run` | exit 1，1 条红（12） |
+| 恢复 | exit 0，22 passed |
+
+全套 `bash test/local/run-all.sh` → `=== overall PASS`（新增入口 `run result-cache-cli`，89 个入口）。
+
+### 没做到的
+
+退出码那条只有静态闸门与共用 helper，没有「真有一次删除失败」的端到端用例：制造一次只伤到某个根的 EPERM，需要占住该根下的文件句柄，而用例会因此在别的平台上不稳定。行为面能保证的是「两个分支读同一个 helper」，helper 本身两条断言直接覆盖。
+
+### 影响面
+
+`result-cache reclaim --apply --dry-run` 从「真删」变成「只报告」；`--json` 在删除失败时退出 1。都是 CLI 行为，不需要重启宿主。
