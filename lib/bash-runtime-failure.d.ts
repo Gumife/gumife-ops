@@ -38,8 +38,10 @@ export type BashRuntimeFailureCode =
  | 'bash-staging-failed'
 /** An unverifiable generation exists but could not be moved aside. */
  | 'bash-generation-quarantine-failed'
-/** The cache lifecycle lock is held, or was left by an interrupted process. */
+/** The cache lifecycle lock was left by a process that died; an operator must clear it. */
  | 'bash-lifecycle-lock-busy'
+/** A running process holds the cache lifecycle lock; it releases it when the copy is ready. */
+ | 'bash-lifecycle-lock-contended'
 /** The cache path itself is unusable (a link, or not a directory). */
  | 'bash-cache-unusable';
 /** One classified preparation failure: an `Error` carrying its stage. */
