@@ -4583,3 +4583,9 @@ cordis, discovery, download-guard, delivery-gate, resultCache, panel, tui, disk,
 顺带修正既有闸门：`test/local/wsl-worker-fallback.test.mjs` 里「验证失败路径必须交出剩余预算」那条原来找 `catch {`，catch 改成带参后落到文件后面另一个 `catch {`，测试变红；改为找 `catch (error) {` 并补一条「必须 warn」的断言。
 
 证伪：抽掉 files 的 `Cause: ${detail}` → 2 红；抽掉 jobs 的 → 2 红；把 wsl 的 warn 改回 `void errorDetail` → 3 红；恢复后 17 绿。全套 95 入口 `=== overall PASS`。两处都是运行时改动，要重启宿主才生效。
+
+## 第一百二十六节：删掉无人引用的 `searchProviders`
+
+`lib/discovery/provider-search.js`（4 行）与它的 `.d.ts` 全仓库零引用：没有 import、`package.json` 的 exports 没有入口、测试与文档都不提。它做的是把 `ranked()` 用 `definition.name` / `description + search` 两个投影包一层，而 `lib/discovery/controller.js` 自己直接调 `ranked()`。
+
+删除两文件，`bash test/local/run-all.sh` 95 入口 `=== overall PASS`，无任何行为变化（纯死代码）。
