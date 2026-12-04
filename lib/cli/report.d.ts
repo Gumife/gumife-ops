@@ -133,15 +133,6 @@ export declare function ladderFor({ worker, shells, config }: {
     pwsh: boolean;
 };
 /**
- * The `## Rung …` headings of a rendered ladder, as numbered titles.
- * @param {string} text - the rendered tooling section.
- * @returns {{number: number, title: string}[]} one entry per rendered rung, in render order.
- */
-export declare function renderedRungs(text: string): {
-    number: number;
-    title: string;
-}[];
-/**
  * Print one ladder report for a human.
  * @param {object} report - the report value `commandLadder` assembled.
  * @returns {void}
