@@ -3434,3 +3434,11 @@ registrar 改调它，并按 `failed` 分账：有谓词抛错记 `predicate-fai
 **影响面**：纯文档与巡检记录，无运行时代码改动，不需要重启宿主。
 
 **文件**：`README.md`、`README.en.md`、`FORK-NOTES.md`、`docs/PROVENANCE.md`、`E:/deepseek-workspace/dsh-ops-local-review/UPSTREAM-WATCH.md`（后者不在本仓库）。
+**第二轮（同一轮里继续换角度扫出的六处）**：把文档里所有「dsh-ops/」旧包名与「载荷」陈述过一遍，发现两类：
+
+- `dsh-ops/tui` 行名出现在 `README.md`、`README.en.md`、`docs/tui-panel.md`、`docs/tui-panel.zh.md`、`docs/component-reference.md`、`docs/组件参考.md` 共 8 处。本地包名是 `dsh-ops-local`，`componentEntry('tui')` 解析成 `dsh-ops-local/tui`（`test/local/component-manifest.test.mjs` 已用 `require.resolve` 钉住），照抄旧名找不到行。改成 `dsh-ops-local/tui`，并在旧 profile 语境里保留 `dsh-ops/tui` 的括注。
+- `docs/plugin-detail.zh.md:5` 与 `.en.md:5` 写「不再随包携带 Niubash 载荷」，但 `runtime/win32-x64/niubash/` 实测在盘上（`du -sh` 100M，README 记 103,564,620 字节 ≈ 99 MiB），FORK-NOTES 第二节记的是「删除后又恢复（2026-11-17）」，这份插件详情页没跟上。改成「载荷随包保留、默认不启用，Bash 执行器走系统 Git Bash」。
+
+**验证**：两轮改完各跑一次全套 `bash test/local/run-all.sh` → `=== overall PASS`；载荷存在性与组件行名都有可复跑命令（`ls runtime/win32-x64/niubash`、`node -e` 调 `componentEntry`）。
+
+**文件（第二轮）**：`README.md`、`README.en.md`、`docs/tui-panel.md`、`docs/tui-panel.zh.md`、`docs/component-reference.md`、`docs/组件参考.md`、`docs/plugin-detail.zh.md`、`docs/plugin-detail.en.md`。
