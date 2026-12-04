@@ -3805,63 +3805,56 @@ rungs: [],     // 解析 `## Rung N — title` 标题得来的列表
 
 `ladder --json` 少一个恒空键 `rungs`（`levels` 不变，`printLadder` 的人类输出本来就不打印它）；纯 CLI 路径，**不需要重启宿主**。
 
-## 第一百一十一节：沙盒临时目录被删掉后，命令不再整个会话瘫痪
 
-### 现象（我是在做 4d424dc0 的活体反例时踩到的）
+## 第一百一十一节：沙盒临时目录是宿主的资产，删掉只能人工重建
 
-删掉 `C:\Users\17152\AppData\Local\Temp\dsh-sPpg7s` 之后，本会话**所有**工具调用立刻失效：
+> 这一节记录一次**已回滚**的尝试。曾经提交过 `865ce552`「沙盒临时目录被删掉后，下一条命令自己补回来」，真机核对证明它修不了它声称要修的那个故障，代码已撤回，只留下结论。
+
+### 现象
+
+宿主给每个会话一个沙盒临时目录，例如 `C:\Users\17152\AppData\Local\Temp\dsh-YzcxIL`。把它删掉之后，该会话**所有**需要启动子进程的工具立刻失效：
 
 ```
-Node process exited (127, signal null): windows-acl-run: --temp is not an existing directory: C:\Users\17152\AppData\Local\Temp\dsh-sPpg7s
+Node process exited (127, signal null): windows-acl-run: --temp is not an existing directory: C:\Users\17152\AppData\Local\Temp\dsh-YzcxIL
 ```
 
-`ops_bash`、`pwsh`、连 `write` 都走同一条启动路径，所以没有任何工具能自救；`use_question` 之外只能人工 `New-Item` 补目录。
+`ops_bash`、`pwsh`、`run_code`、`write` 全部报同一句，因为它们都在同一条受限启动路径上。宿主本身还活着（界面能用、会话记录还在），但任何要起子进程的事都做不了。
 
-### 成因
+### 这个目录是谁的
 
-`--temp` 由**宿主沙盒**构造：`lib/shells/session-execution.js:90` 调 `sandbox.confine(argv, …)`，返回的 `confinement.argv` 里已经带着 `--temp <每会话沙盒临时目录>`；`lib/execution/jobs.js:116` 同一形态。全仓库只有 `lib/kernel/result-storage.js:26` 解析这个开关，没有任何地方构造它——路径是宿主记住的，删掉之后宿主照旧拼旧路径，`windows-acl-run` 在 exec 前退出 127。
+README 里容易误会成插件的缓存目录，其实不是：
 
-所以这不是「结果缓存根」的问题（那是 `4d424dc0` 修的 `locations` 缓存），而是更外层：**命令启动器不检查它自己给的那个目录还在不在**。
+- `--temp` 是**宿主沙盒**在会话建立时建好的，并在每次 `sandbox.confine()` 返回的 argv 里带过来（本仓库 `lib/shells/session-execution.js:91`、`lib/execution/jobs.js:117` 只是接收方）。
+- 本仓库只有 `lib/kernel/result-storage.js:17` 的 `windowsCacheLocation(argv)` **解析** `--temp`／`--temp-write-sid`，没有任何地方构造或登记这个目录。
+- 插件自己的临时目录前缀是 `dsh-ops-session-`（`lib/session-temp.js:31`），与 `dsh-XXXXXX` 不是一回事。
+- 宿主侧的启动器是 `windows-acl-run`，参数解析与校验在 DSH 本体里（`app.asar` 内 `parseArgs` → `requireDirectory("--temp", parsed.temp)`），**不检查目录是否还在就直接失败**，退出码 127。
 
-### 改法
+### 为什么插件补不了
 
-新增 `lib/shells/confined-temp.js`，导出 `ensureConfinedTemp(argv, options = {})`：
+第一版的想法是：既然 argv 里带着 `--temp`，那就在 spawn 之前把目录 mkdir 回来。真机核对发现这条路走不通，原因是**失败发生在插件之前**：
 
-- 用 `windowsCacheLocation(argv)` 取 `--temp`（复用 `result-storage.js` 的解析，要求绝对路径并带 `S-1-4-a-b-1` 形态的写 SID）；取不到 → `{ ensured: false }`，什么都不做。
-- 目录已存在 → `{ ensured: false, root, present: true }`，不碰。
-- 目录不存在且**是系统临时根的直接子目录** → `mkdirSync(root, { mode: 0o700 })`，再 `lstat` 复核「是目录、不是链接」，返回 `{ ensured: true, root }`。
-- 父目录不是系统临时根（含 `..` 穿越解析到外面）→ 拒绝并给出原因，且不创建任何东西。
-- `mkdir`/`lstat` 失败 → 返回原因，不抛；调用方继续走原来的失败路径（错误仍然是宿主那句）。
+1. `run_code`、`write`、`read` 这些是**宿主自己** spawn 的子进程，不经过本插件的任何代码；目录一缺，它们先死。
+2. 本插件里能补的只有自己 spawn 的两处（会话命令、后台作业）。它们要靠 `sandbox.confine()` 先返回 argv——而 `confine()` 在这个环境下是否会因为目录缺失而先失败，无法验证：一旦目录缺失，唯一能触发这条路径的手（`run_code`）已经不可用。
+3. 人工把目录建回去（下节）之后一切恢复，说明故障点始终在宿主那一层，插件既没有也不是修它的地方。
 
-接线两处，都在 `confine` 成功、校验 `enforcement`/`argv` 之后、真正 spawn 之前：
+结论：**这是宿主资产的一项隐含前提取（目录必须存在），插件无法代为维护。** 删掉它等于给这个会话截肢，唯一恢复办法是人工重建。
 
-```js
-const restored = ensureConfinedTemp(confinement.argv);   // jobs.js 是 confined.argv
-if (restored.ensured) ctx.logger?.warn?.('dsh-ops: recreated the sandbox temporary directory ' + restored.root + ' before running this command');
+### 恢复办法（唯一有效的一条）
+
+在 PowerShell 里把报错里那个路径建回来即可，命令立刻恢复，不用重启：
+
+```powershell
+New-Item -ItemType Directory -Force -Path 'C:\Users\17152\AppData\Local\Temp\dsh-YzcxIL'
 ```
 
-不新建任何授权：宿主已经把这个路径授给它自己了，这里只是让一个已被授权的路径重新存在。
+实测副产品：人工建出来的目录**没有**原来那套 ACL——原目录带 `Everyone:(CI)(DENY)(DC)`、`S-1-4-<a>-<b>-1:(OI)(CI)(W,D,DC)` 和 `Mandatory Label\Low Mandatory Level:(OI)(CI)(NW)`，新建的只有 SYSTEM/Administrators/当前用户三条继承 ACE——但普通命令照样跑通。那些 ACE 只影响沙箱内部的语义，不影响可用性。
 
-### 测试 `test/local/confined-temp.test.mjs`（16 条）
+### 回滚了什么
 
-11 条行为：无 `--temp`、缺分隔符、写 SID 形态不对（`S-1-5-…`）都不动手；已存在的目录报 `present` 且不改；缺失的目录被建出来且真的是目录；系统临时根之外的路径被拒且 `mkdir` 一次都没调；`..` 穿越被拒；`mkdir` 抛错时把原因带回来；把根换成普通文件时判「不是目录」。
+- 删掉 `lib/shells/confined-temp.js` 与 `test/local/confined-temp.test.mjs`。
+- `lib/shells/session-execution.js`、`lib/execution/jobs.js` 恢复到 `865ce552^` 的形态（不再在 spawn 前调用恢复函数、不再打那条 warn）。
+- `test/local/run-all.sh` 去掉 `run confined-temp` 入口（回到 84 个）。
 
-5 条静态闸门：两个启动器都 import 了辅助函数；`confine` 的位置 < `ensureConfinedTemp` 的位置 < 使用 argv 的位置（两处各一条）；`recreated the sandbox temporary directory` 在两边各出现恰好一次。
+### 留下的判据（下次别重犯）
 
-### 证伪
-
-| 回退 | 结果 |
-|---|---|
-| `if (path.dirname(...) !== parent)` 改成 `if (false)` | exit 1，**3** 条红（7/8/9：外部路径被创建、穿越也放行） |
-| 会话启动器不再调用 | exit 1，1 条红（14，且打印出 `[6084,-1,6704]`） |
-| 作业启动器不再调用 | exit 1，1 条红（15） |
-| 恢复 | exit 0，16 passed |
-
-### 环境事实（值得记住）
-
-- 把会话切到 `workspace-write` 后，`os.tmpdir()` 就指向那个 ACL 临时目录，测试里 `mkdtempSync(tmpdir())` 会 `EPERM`；全套会因此出现一批与代码无关的红。用 `TEMP`/`TMP` 指到工作区内再跑即可全绿（本轮即如此：`export TEMP=E:\deepseek-workspace\.scratch\tmp`）。
-- 在 `workspace-write` 下用 `rm -rf` 删工作区外的目录会被 CC Safety Net 拦；删空目录用 `rmdir`。
-
-### 影响面
-
-运行时改动，**要重启宿主才生效**。生效后「删掉沙盒临时目录」由「整个会话瘫痪」变成「下一条命令自己补回来并留一条 warn 日志」。
+写「某个东西坏了会自动修好」之前，先确认**修的那段代码在故障发生时到底有没有被执行的机会**。这次是：故障点在上游，修复点在下游，下游的一切（包括诊断）都在上游失败后不可达——这类修复天然无法证伪，就不该提交。
