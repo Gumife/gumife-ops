@@ -4,13 +4,13 @@
 
 ## Enable
 
-In the dsh-TUI profile, enable the existing `dsh-ops/tui` bundle row and restart dsh-TUI. It is disabled by default. This uses experimental `tuiPanels` API v1 and needs a TUI build that admits exported subcomponents using their own nearest package manifest. Older builds that inspect only the outer manifest cannot provide reliable component identity.
+In the dsh-TUI profile, enable the existing `dsh-ops-local/tui` bundle row (older profiles name it `dsh-ops/tui`) and restart dsh-TUI. It is disabled by default. This uses experimental `tuiPanels` API v1 and needs a TUI build that admits exported subcomponents using their own nearest package manifest. Older builds that inspect only the outer manifest cannot provide reliable component identity.
 
 Edit the existing row rather than adding a duplicate:
 
 ```yaml
 id: dsh-ops-tui
-name: dsh-ops/tui
+name: dsh-ops-local/tui
 disabled: false
 config:
   maxSessions: 32
