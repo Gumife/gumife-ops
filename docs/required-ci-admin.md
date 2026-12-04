@@ -1,6 +1,6 @@
 # Enforce required CI (#303)
 
-The workflow now accepts every pull-request target, including stacked feature branches. A workflow run and a local check cannot enable repository enforcement. An administrator must apply the separately reviewed [ruleset payload](../.github/required-ci-ruleset.json).
+The workflow now accepts every pull-request target, including stacked feature branches. A workflow run and a local check cannot enable repository enforcement. An administrator must apply the separately reviewed ruleset payload (`.github/required-ci-ruleset.json` in the upstream repository; this fork ships no `.github/` directory).
 
 The payload targets `main`, `0.3.2` and `release/0.4.0`, requires a PR and the current-base `CI required` check from GitHub Actions, and forbids force pushes. It grants no bypass and adds no review-count or merge-method restriction. The GitHub Actions app ID `15368` was verified from this repository's successful `CI required` check metadata. The account used for the 2026-10-25 audit had push/triage rights but no admin rights; the ruleset listing was empty. These observations are dated evidence, not a claim about future settings.
 

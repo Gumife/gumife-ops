@@ -512,10 +512,10 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 **问题**：第二十节那笔实现（7519c583）在活体上暴露两处输出契约不一致，两处都让宿主把**整条回执**判成 invalid output 丢弃（`tool "ops_xxx" returned invalid output: "value" must match exactly one oneOf branch (matched 0)`），比字段缺失严重得多：
 
-1. `coverage` 里加了 `matchedFrom`、又按需省略 `scannedFiles`，而 [schema.js](dsh-ops-local/lib/projections/ptc/schema.js) 的 coverage 是 `additionalProperties: false` 且 `scannedFiles` 必填；failure 分支原本也没有 `coverage` 属性，失败回执一带 coverage 同样被拒。
+1. `coverage` 里加了 `matchedFrom`、又按需省略 `scannedFiles`，而 [schema.js](lib/projections/ptc/schema.js) 的 coverage 是 `additionalProperties: false` 且 `scannedFiles` 必填；failure 分支原本也没有 `coverage` 属性，失败回执一带 coverage 同样被拒。
 2. `failure()` 写入 `error.detail = { osError }`，而 `ERROR_SCHEMA` 没有 `detail` 键。条目级失败不受影响，是因为条目 error 位于 `data.items[].error`，而 `data` 的 schema 不校验其内部结构。
 
-**改法**（`54aa3a46`、`16440528`）：coverage 的 `scannedFiles` 改为可选、新增 `matchedFrom`（enum `matchedObserved`/`matched`/`done`）与 `skipReasons`，必填只剩 `matchedCount`/`isComplete`；failure 分支补 `coverage: coverage(false)`；`ERROR_SCHEMA` 补 `detail: { type: 'object' }`。[outcome.js](dsh-ops-local/lib/projections/ptc/outcome.js) 新增 `observed(data)` 门（只有真带扫描事实的数据才出 coverage，纯写入批次不出），失败分支的 coverage 一律 `isComplete: false`（schema 里是 const，写 true 会再次被拒）。
+**改法**（`54aa3a46`、`16440528`）：coverage 的 `scannedFiles` 改为可选、新增 `matchedFrom`（enum `matchedObserved`/`matched`/`done`）与 `skipReasons`，必填只剩 `matchedCount`/`isComplete`；failure 分支补 `coverage: coverage(false)`；`ERROR_SCHEMA` 补 `detail: { type: 'object' }`。[outcome.js](lib/projections/ptc/outcome.js) 新增 `observed(data)` 门（只有真带扫描事实的数据才出 coverage，纯写入批次不出），失败分支的 coverage 一律 `isComplete: false`（schema 里是 const，写 true 会再次被拒）。
 
 **为什么是加宽 schema 而不是删字段**：`matchedCount` 到底是命中数还是扫描行数，是 G4 要回答的核心问题，`matchedFrom` 是唯一能区分两者的信息；`error.detail` 把机器可读的 OS 错误码与给人读的原文分开，而原文保持 worker 写的中文未动。删字段等于把刚建立的语义退回去。加宽只影响投影层内部输出契约，不构成对外 API 变更。
 
@@ -526,9 +526,9 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 **教训**：改「输出契约」的字段名或必填项时，必须拿 `outcomeSchema()` 自检一遍；schema 不通过时整条回执被宿主丢弃，用户看到的是「工具坏了」，而不是「少了一个字段」。
 ## 二十二、worker 超预算不再被说成执行器故障（2026-11-17）
 
-**问题**：文件操作 worker 的时间预算耗尽时以 `exit 124`、stdout 零字节退出，[files.js](dsh-ops-local/lib/execution/files.js) 对所有非零退出只有一条分支：只读调用报 `EXECUTOR_UNAVAILABLE`、写入调用报 `RESULT_UNKNOWN`，message 是 `Worker did not return a settled result: `（stderr 为空时以一个冒号结尾）。把「请求太大」说成「执行器坏了」，用户的第一反应是去修环境，而不是缩小请求；`EXECUTOR_UNAVAILABLE` 也不在投影层的 `FALLBACK_GUIDANCE` 里，nextAction 只剩一句泛化话。对照上游：`dsh-ops@0.5.5` 的 `lib/execution/files.js` 与本地逐字节相同，这个缺口上游也还在。
+**问题**：文件操作 worker 的时间预算耗尽时以 `exit 124`、stdout 零字节退出，[files.js](lib/execution/files.js) 对所有非零退出只有一条分支：只读调用报 `EXECUTOR_UNAVAILABLE`、写入调用报 `RESULT_UNKNOWN`，message 是 `Worker did not return a settled result: `（stderr 为空时以一个冒号结尾）。把「请求太大」说成「执行器坏了」，用户的第一反应是去修环境，而不是缩小请求；`EXECUTOR_UNAVAILABLE` 也不在投影层的 `FALLBACK_GUIDANCE` 里，nextAction 只剩一句泛化话。对照上游：`dsh-ops@0.5.5` 的 `lib/execution/files.js` 与本地逐字节相同，这个缺口上游也还在。
 
-**改法**：新增 [settlement.js](dsh-ops-local/lib/execution/settlement.js) 纯函数 `workerSettlement(result, mutates)`，把「非零退出」拆成两类——`exit 124` → 只读 `TIMEOUT`/`none`（message 明说时间预算耗尽、未改任何文件，nextAction 给「缩小路径/收紧 glob/减小页」），写入 `RESULT_UNKNOWN`/`unknown`（nextAction 明说先读一次目标再重试）；其余非零退出保留原错误码，message 带上退出码与 stderr 尾部，stderr 为空时写 `Worker stderr was empty.` 而不是留一个悬空冒号。[files.js](dsh-ops-local/lib/execution/files.js) 的那条分支改为调用它；`failure()` 增加可选第 5 参数 `nextAction`（缺省行为不变），`files.d.ts` 同步签名。投影层补一条 `TIMEOUT` 兜底句。
+**改法**：新增 [settlement.js](lib/execution/settlement.js) 纯函数 `workerSettlement(result, mutates)`，把「非零退出」拆成两类——`exit 124` → 只读 `TIMEOUT`/`none`（message 明说时间预算耗尽、未改任何文件，nextAction 给「缩小路径/收紧 glob/减小页」），写入 `RESULT_UNKNOWN`/`unknown`（nextAction 明说先读一次目标再重试）；其余非零退出保留原错误码，message 带上退出码与 stderr 尾部，stderr 为空时写 `Worker stderr was empty.` 而不是留一个悬空冒号。[files.js](lib/execution/files.js) 的那条分支改为调用它；`failure()` 增加可选第 5 参数 `nextAction`（缺省行为不变），`files.d.ts` 同步签名。投影层补一条 `TIMEOUT` 兜底句。
 
 **为什么放纯函数**：这条判定不需要 worker、不需要文件系统，抽出来就能单测；留在 `files.js` 里只能靠造一个真的超时的调用去验，成本高且不稳定。
 
@@ -540,7 +540,7 @@ bash test/local/run-all.sh     # 17/11/6/16/20 + 总判 PASS
 
 ## 二十三、受限模式下系统 Git Bash 的可用性实测（2026-11-17，自用定制）
 
-**问题**：本地化删掉 Niubash 载荷、改用系统 Git Bash 之后，[bash-ipc.js](dsh-ops-local/lib/bash-ipc.js) 的通用劝告里写着「A custom bashPath or system Git for Windows works only in danger-full-access」，读起来像「切回 workspace-write 就用不了 `ops_bash`」——这是本地化最容易误判的一处。
+**问题**：本地化删掉 Niubash 载荷、改用系统 Git Bash 之后，[bash-ipc.js](lib/bash-ipc.js) 的通用劝告里写着「A custom bashPath or system Git for Windows works only in danger-full-access」，读起来像「切回 workspace-write 就用不了 `ops_bash`」——这是本地化最容易误判的一处。
 
 **真正的判定**：门在 `restrictedCompatibility(file, { platform })`（`lib/bash-ipc.js:60-87`）。win32 上要求 Bash 旁有 `usr/bin/msys-2.0.dll`、`runtime/win32-x64/bash-ipc/provenance.json` 的 `platform === 'win32-x64'` 且其 `msysSha256` 等于该 DLL 的 sha256；另按 size/mtime + 哈希复核 `usr/bin`、`ucrt64/bin`、`cmd` 三个目录的可执行面。
 
@@ -3442,3 +3442,24 @@ registrar 改调它，并按 `failed` 分账：有谓词抛错记 `predicate-fai
 **验证**：两轮改完各跑一次全套 `bash test/local/run-all.sh` → `=== overall PASS`；载荷存在性与组件行名都有可复跑命令（`ls runtime/win32-x64/niubash`、`node -e` 调 `componentEntry`）。
 
 **文件（第二轮）**：`README.md`、`README.en.md`、`docs/tui-panel.md`、`docs/tui-panel.zh.md`、`docs/component-reference.md`、`docs/组件参考.md`、`docs/plugin-detail.zh.md`、`docs/plugin-detail.en.md`。
+## 第一百零一节：文档死链清零，并加一道可复跑的链接闸门
+
+**发现**：把 `README.md`、`README.en.md`、`FORK-NOTES.md` 与 `docs/*.md`（126 份）的相对链接逐个解析到盘上，12 条指不到文件。这类缺陷读文字发现不了，只有解析目标才看得见。
+
+**逐条**：
+
+1. `FORK-NOTES.md` 6 处把仓库内路径写成 `dsh-ops-local/lib/...`（相对仓库根多了一层），链接指向 `FORK-NOTES.md` 同级的 `dsh-ops-local/` 目录，那里不存在。改为 `lib/...`（一次 `](dsh-ops-local/` → `](` 全替换）。
+2. `README.en.md:191` 的 `[Delivery gate](delivery-gate.md)` 缺 `docs/` 前缀 → `docs/delivery-gate.md`。中文 `README.md:158` 本来就写对了，只有英文漏了。
+3. `docs/PROVENANCE.md:163` 的 `[Native PTC](docs/native-ptc.md)` 与 `:228` 的 `[docs/release-0.2.1.md](docs/release-0.2.1.md)`——文件已在 `docs/` 内，链接又写一遍 `docs/` → 去掉前缀。
+4. `docs/benchmark-calls.md:3` 与 `docs/工具调用基准.md:3` 指向 `../bench/README.md`，而本地化时已把 `bench/` 整目录删掉 → 改成「上游仓库的 `bench/README.md`」并注明本分支不含该目录。
+5. `docs/required-ci-admin.md:3` 指向 `../.github/required-ci-ruleset.json`，本仓库没有 `.github/` → 改成「上游仓库的 `.github/required-ci-ruleset.json`」并注明。
+
+**闸门**：新增 `test/local/markdown-links.test.mjs`（6 条）。扫 `README.md`、`README.en.md`、`FORK-NOTES.md`、`docs/*.md`（排除 `.bak-`），外部 URL / `mailto:` / 纯 `#锚点` / `data:` 不计，`|<>{}*$\\` 这类命令速写不计，`#fragment` 剥离后仍校验文件本身；另有四条自检（真死链必报、外部引用不算目标、片段剥离后校验、命令速写不算），保证闸门自己不会假绿。已注册进 `test/local/run-all.sh`（`cli-destructive-hints` 之后）。
+
+**证伪**：往 `docs/delivery-gate.md` 末尾追加 `[probe](does-not-exist.md)` → `FAIL every relative link resolves`（5 pass / 1 fail）；按行数截回原样 → 6 pass、`git status` 该文件无差异。
+
+**验证**：全套 `bash test/local/run-all.sh` → `=== overall PASS`，入口 76 → **77**。
+
+**影响面**：纯文档与测试，不改运行时，不需要重启宿主。
+
+**文件（第三节）**：`README.en.md`、`FORK-NOTES.md`、`docs/PROVENANCE.md`、`docs/benchmark-calls.md`、`docs/工具调用基准.md`、`docs/required-ci-admin.md`、`test/local/markdown-links.test.mjs`（新）、`test/local/run-all.sh`。

@@ -1,6 +1,6 @@
 # Real-corpus tool-call timing
 
-中文：[工具调用基准](工具调用基准.md)。Command reference: [bench](../bench/README.md).
+中文：[工具调用基准](工具调用基准.md)。Command reference: `bench/README.md` in the upstream repository (this fork ships no `bench/` directory).
 
 `node bench/cli.mjs calls` measures host-dispatched `grep` and `glob` calls without a
 model. It supports official tools versus OPS and two OPS builds in the same harness.
