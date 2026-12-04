@@ -160,7 +160,7 @@ automatically. Release assembly requires six native target builds and rejects
 incomplete packages; the release matrix has not been run or published here.
 
 No npm publish, GitHub push, or claimed model-token/turn benchmark took place.
-Details, budgets and security limitations: [Native PTC](docs/native-ptc.md).
+Details, budgets and security limitations: [Native PTC](native-ptc.md).
 
 ## 0.2.9 Bug fixes
 
@@ -225,7 +225,7 @@ independent versions. The exact dependency mapping is:
 
 The same payload mapping applies to main-package versions 0.2.2–0.2.5.
 Each payload includes `provenance.json` with its executable SHA-256 and upstream
-identity; published tarball checksums are in [docs/release-0.2.1.md](docs/release-0.2.1.md).
+identity; published tarball checksums are in [docs/release-0.2.1.md](release-0.2.1.md).
 No payload was rebuilt for 0.2.5. GitHub v0.2.1/0.2.3/0.2.4 Releases are notes-only;
 they do not claim attached tarballs or SHA256SUMS. The assets table below is historical
 v0.2.0 distribution evidence, not a current-release asset promise.

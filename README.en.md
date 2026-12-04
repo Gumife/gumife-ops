@@ -188,7 +188,7 @@ The `unrestricted` preset is `profile: native` with `replaceOfficial: true`. `gl
 `hidePwsh` off (host PowerShell stays), `hideOfficialTools` and `dynamicTools` on. `discovery` and
 `resultCache` (`maxAgeMs: 3600000`, `sweepEnabled: true`) are on; `panel`, `tui`, `download-guard`
 and `disk.retention` are off; `delivery-gate` is **on** (`enabled: true` since 2026-11-29 — the Other
-card on the settings page, or YAML; see [Delivery gate](delivery-gate.md)). All four presets pin
+card on the settings page, or YAML; see [Delivery gate](docs/delivery-gate.md)). All four presets pin
 `bashPath` to `C:\Program Files\Git\bin\bash.exe`.
 
 Published surface: 16 native file/document tools plus `ops_bash`, `ops_batch`, `ops_load_sdk` and
