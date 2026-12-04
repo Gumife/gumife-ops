@@ -3858,3 +3858,69 @@ New-Item -ItemType Directory -Force -Path 'C:\Users\17152\AppData\Local\Temp\dsh
 ### 留下的判据（下次别重犯）
 
 写「某个东西坏了会自动修好」之前，先确认**修的那段代码在故障发生时到底有没有被执行的机会**。这次是：故障点在上游，修复点在下游，下游的一切（包括诊断）都在上游失败后不可达——这类修复天然无法证伪，就不该提交。
+
+## 第一百一十二节：读到一个引用报错的句子，不再等于程序死在这个报错上
+
+### 现象（活体发现，可确定性复现）
+
+我在用 `cat -n lib/ptc/missing-api.js` 读源码时，工具结果末尾被追加了一段：
+
+```
+tools.ops_glob is not loaded for this step, so the call throws before the program can catch it.
+Load it in an earlier program with tools.ops_load_sdk({ tools: ["glob"] }); ...
+```
+
+原因很直白：那个文件的 JSDoc 第 6 行写着 `TypeError: tools.ops_glob is not a function`。复现最小化：
+
+```js
+console.log('documented failure looks like: TypeError: tools.ops_stat is not a function');
+```
+
+每次都被追加提示，且提示里的 API 名就取自这行打印文本（`stat`）。读本仓库的源码、测试、文档时都会触发，因为它们必须引用这句话。
+
+### 成因
+
+`lib/publication/ptc.js:409` 用 `resultText(result)` 去匹配——那是**成功结果的全部文本块加上 error.message**。`tools/post-execute` 里「只观察根 run_code 调用」的过滤是对的（`exec.name !== 'run_code' || exec.parent !== undefined`），错的是喂给正则的文本包含了程序自己打印的一切：程序读到一句引用、打印出来，就被当成它死在那个名字上。
+
+代价有两层：模型会以为必须再花一轮加载一个它并不需要的 API；提示里「the call throws before the program can catch it」在根本没发生调用时是错的事实陈述。
+
+### 改法
+
+只有失败的调用才可能失败在未加载的名字上，所以先问结果是不是失败：
+
+```js
+export function failureText(result) {
+    return result?.isError === true ? resultText(result) : '';
+}
+```
+
+调用点改为 `missingApiNotice({ text: failureText(result), code, known: pool, resident })`。宿主的结果对象带 `isError`：`dsh-tools/lib/pipeline.js` 的 `postExecute` 对 `block` 决策显式设 `isError: true`，本仓库另有十余处按它判失败（`lib/projections/canonical-output.js:10`、`lib/shells/job-wait-guidance.js:92` 等）。`resultText` 保持原样导出（它仍是可取文本的唯一实现，测试直接覆盖它）。
+
+### 测试 `test/local/missing-api-guidance.test.mjs`（新增 8 条）
+
+- 失败结果取到它死在上面的文本；成功结果里同样的句子取到空；没有 `isError` 的结果取到空；只有 `error.message` 的失败结果也能取到；`undefined` 取到空。
+- 成功结果经 `missingApiNotice` 得到 `undefined`（端到端地「不解释」）；失败结果仍被解释（`api === 'glob'`）。
+- 静态闸门：调用点必须是 `missingApiNotice({ text: failureText(result)`，且不得退回 `resultText(result)`。
+- 顺带把一条旧断言从「读 `resultText(result)`」改成「读 `failureText(result)`」——同一个意图（钩子读的是它拿到的那个结果），只是入口换了。
+
+### 证伪
+
+| 回退 | 结果 |
+|---|---|
+| `failureText` 忽略 `isError`（`return resultText(result);`） | exit 1，**3** 红（成功结果不再返回空、无 `isError` 不再返回空、打印句子仍被解释） |
+| 调用点退回 `text: resultText(result)` | exit 1，**2** 红（旧断言 + 静态闸门） |
+| 恢复 | all passed |
+
+全套 `bash test/local/run-all.sh` → `=== overall PASS`；`workspace-write` 档下须把 `TEMP`/`TMP` 指到工作区内（否则两套用 `mkdtemp` 的用例 `EPERM`，与本改动无关）。
+
+### 没做的
+
+没有改用「程序文本里出现过 `tools.<name>` 调用」作为附加条件：程序可能把要调的名字算出来再调，文本条件会漏掉真阳性；`isError` 是宿主给的确定性事实，比猜文本更可靠。
+
+### 待真机确认
+
+真阳性路径要在重启后的宿主上确认一次：在一个程序里直接调未加载的 API（如 `await tools.ops_stat({ path: 'x' })`）应仍然得到提示。单测只能证明「拿到失败的文本就会解释」，无法证明宿主确实把程序异常标成 `isError: true`——那是宿主契约，本仓库伪造不了。
+
+### 影响面
+
+`lib/ptc/missing-api.js` + `lib/publication/ptc.js`，运行时改动，**要重启宿主才生效**。生效后：读任何引用该报错的文件不再被塞一条假指令；真死在未加载名字上的程序照旧拿到指引。
