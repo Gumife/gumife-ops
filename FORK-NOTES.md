@@ -4392,3 +4392,72 @@ if (!fs.existsSync(dir)) {
 ### 影响面
 
 `dsh-ops uninstall` 的报告多出 `(not a directory)` 一种说法；读不到的目录不再被算成「没有东西可删」，`--yes` 会尝试删除并按结果给出退出码。纯 CLI 路径，**不需要重启宿主**。
+## 第一百二十二节：锁被正在运行的进程拿着，不再被当成崩溃留下的锁
+
+### 缺陷
+
+`withLifecycleLock`（`lib/bash-ipc-lifecycle.js`）等不到锁时只有一种说法：
+
+```js
+throw bashRuntimeFailure('bash-lifecycle-lock-busy', `the bash runtime cache lifecycle lock at ${lock} is held or was left by an interrupted process${lockOwner(lock)}; no command was executed`);
+```
+
+而 `lockOwner(lock)` 只把 `owner.json` 里的 pid 拼成一句说明，从不判断那个进程还在不在。于是「另一个进程正在准备运行时」（争用）和「锁是被死掉的进程留下的」（需要人工清理）共用同一个 stage 名，也共用同一段处置文案：
+
+> Retrying does not repair this: the lock is never stolen from an owner that may still be alive. Stop every OPS host and confined Bash, run `dsh-ops bash-runtime clean-cache --yes --all-hosts-stopped`, then retry.
+
+这句话自己承认「持有者可能还活着」，给出的却是崩溃处置。争用窗口是真实的：`confinedBash` 在持锁期间执行 `fs.cpSync`（412 MB 载荷）与整树哈希，而等待上限是 `attempts = 101` × `delayMs = 50`，约 5 秒；两个会话在同一台机器上同时首次准备受限运行时，就必然踩到。
+
+后果不止文案：`lib/publication/replacements.js:10` 的
+
+```js
+const UNRECOVERABLE_BASH_STAGES = new Set(['bash-runtime-missing', 'bash-ipc-mismatch', 'bash-runtime-incompatible', 'bash-lifecycle-lock-busy', 'bash-cache-unusable']);
+```
+```js
+ctx.on('tools/post-execute', async (exec, result, next) => {
+    ...
+    broken.add(exec.agent);
+    ctx.logger.warn(`dsh-ops: ${mode} replacement counterpart ${exec.name} reported an unrecoverable runtime failure; the official tools stay available for this agent`);
+});
+```
+
+`broken` 是 `WeakSet`，只加不删。也就是说：一次 5 秒重叠，会让该 agent 在这个会话余下的时间里永久不再隐藏官方 read/glob/grep，并打一条「unrecoverable runtime failure」日志——而实际发生的事只是另一个进程正在复制文件。
+
+### 改法
+
+把「谁持有」与「还在不在」分开问，两件事各给各的处置：
+
+- `lib/bash-ipc-lifecycle.js` 新增导出 `lockOwnerState(lock, { probe })`：读 `owner.json` 的 pid，`probe`（默认 `process.kill(pid, 0)`）判存活；`ESRCH` 才算不在，`EPERM`（另一个账号）仍算在；读不到或 pid 不合法返回 `{ alive: false }`。`probe` 可注入，两个答案都能确定性测试。
+- 等不到锁时：`const owner = lockOwnerState(lock);` 若 `owner.alive` → `bashRuntimeFailure('bash-lifecycle-lock-contended', 'a running process (pid N) holds the … lock … it is staging or verifying a private copy and had not released it yet; no command was executed')`；否则维持 `bash-lifecycle-lock-busy`，文案补上 `(recorded owner pid N, no longer running)`。
+- `lib/bash-runtime-failure.js`：新增 `'bash-lifecycle-lock-contended': { retryable: true, remedy: 'Retry this call in a few seconds: a running process is staging or verifying the private copy and releases the lock when it finishes. Nothing needs to be stopped or cleaned.' }`；`lock-busy` 的文案去掉「持有者可能还活着」这句（现在是另一条 stage 的事）。头注释从「five conditions」改成不数数，并把锁的两种情况分开写。
+- `UNRECOVERABLE_BASH_STAGES` **不改**：争用不再是 `lock-busy`，自然不在名单里；`lock-busy` 仍表示「重试修不好」，`broken` 锁存仍成立。
+- 两份 d.ts 同步（`BashRuntimeFailureCode` 联合类型新增成员、`lockOwnerState` 声明）。
+- `docs/troubleshooting.md` 与 `docs/常见问题.md`：现象段的 stage 举例补 `bash-lifecycle-lock-contended`，并新增一条 bullet 说明「这是争用，等几秒重试，不要停宿主也不要清缓存」，`lock-busy` 的 bullet 改成「消息只在持有者确实不在时才点出 pid」。
+
+### 测试 `test/local/bash-lock-contention.test.mjs`（21 条）
+
+- `lockOwnerState` 六例：没有锁目录、活 pid、`ESRCH`、`EPERM`、坏 JSON、`pid: 0`。
+- 真锁目录 + 真 `withLifecycleLock`（`attempts: 2, delayMs: 1, wait: () => {}`）：活持有者 → `bash-lifecycle-lock-contended`、消息点出 pid、**不含** `interrupted process`；死 pid（现场扫出一个 `ESRCH` 的）→ `bash-lifecycle-lock-busy` 且含 `no longer running`；无 `owner.json` → `bash-lifecycle-lock-busy` 且不点 pid；持有者放开后同一目录能取到锁。
+- 处置表：contended `retryable === true`、busy `false`；`executorUnavailableMessage` 的 contended 文本带 `Retry this call in a few seconds`，busy 文本仍带 `clean-cache --yes --all-hosts-stopped`。
+- 后果断言：`unrecoverableCounterpartRuntime({ error: contendedText }) === false`，busy 的 `=== true`。
+- 三条静态闸门：`const owner = lockOwnerState(lock);` 后紧跟 `if (owner.alive)` 抛 contended；`UNRECOVERABLE_BASH_STAGES` 不含 contended；八个 stage 各有一条 remedy。
+
+### 证伪（逐条回退）
+
+| 回退 | 结果 |
+|---|---|
+| `if (owner.alive)` → `if (false)` | exit 1，**3** 条红（7/9/19：活持有者被判成崩溃、消息里出现 `interrupted process`、闸门） |
+| 删掉 `(recorded owner pid N, no longer running)` | exit 1，1 条红（11） |
+| 把 `bash-lifecycle-lock-contended` 加回 `UNRECOVERABLE_BASH_STAGES` | exit 1，**2** 条红（17/20：争用会再次掀掉官方回退） |
+| 恢复 | exit 0，21 passed |
+
+全套 `bash test/local/run-all.sh` → `=== overall PASS`（**92** 入口，新增 `run bash-lock-contention`）。
+
+### 没做的
+
+- 没有改等待预算（仍是约 5 秒）：争用现在有可重试的结论，把预算做大只会让「真·崩溃锁」的失败来得更晚。
+- 没有真起第二个进程复现场景：测试用真锁目录 + 注入 `probe`，两种判定都是确定性的；端到端需要两个宿主同时首次 stage 412 MB，不可确定性复跑。
+
+### 影响面
+
+`withLifecycleLock` 是每次受限 Bash 调用的必经路径，但只在**取不到锁**时改变分支：正常路径与崩溃锁路径的行为、文案（多一句 pid 状态）与 `broken` 锁存都不变。运行时改动，**要重启宿主才生效**。

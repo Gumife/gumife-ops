@@ -12,6 +12,13 @@ export declare function withLifecycleLock<T>(root: string, run: () => T, { attem
     delayMs?: number;
     wait?: (ms: number) => void;
 }): T;
+/** The recorded lock owner, and whether that process is still running. */
+export declare function lockOwnerState(lock: string, options?: {
+    probe?: (pid: number) => void;
+}): {
+    pid?: number;
+    alive: boolean;
+};
 /** Explicit operator-only recovery, after stopping every host and confined descendant. */
 export declare function recoverBashLifecycleLock(root: string, { confirmedStopped }?: {
     confirmedStopped?: boolean;
