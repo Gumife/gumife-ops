@@ -3479,3 +3479,33 @@ registrar 改调它，并按 `failed` 分账：有谓词抛错记 `predicate-fai
 **范围说明**：只覆盖能被单一解析器直接校验的两类块。`presets:` 与组件行（`id/name/disabled/config`）的示例取决于所在文件（profile 行、cordis patch、presets 段），没有对应解析器可喂，未纳入——宁可少查，不要写成看起来通过的空断言。
 
 **文件（第四节）**：`test/local/docs-config-examples.test.mjs`（新）、`test/local/markdown-links.test.mjs`、`test/local/run-all.sh`。
+
+## 第一百零三节：加载过的 API 可以交回去，未加载的不必注册
+
+**发现（上游 #1108 的本地形态）**：`lib/publication/ptc.js` 的 attach 循环对 `pool` 全量 `publish`，即 18 个工具在 agent 创建时就全部 `ctx.tools.register`。两笔成本：
+
+1. 每条请求都要为 18 个已注册工具求值 `when`，其中含 `await activationIsPtc(prompt, activation)`；未加载的 API 也照付。
+2. 加载后 `entry.selected` 只增不减（`clear()` 之外没有删除路径），对应 `lib/capabilities/sdk.js:7` 那句「stay in context until the component or agent unloads」。
+
+**改法**：
+
+- attach 只注册 `residentNow(api) = resident.has(api)`，实测 `PTC_RESIDENT_TOOLS` 只有 `inspect_local_file`。`result` 是可加载 API，不常驻——这一点我先写错过（注释与 schema 文案都写成「inspect_local_file 和 result 常驻」），核对 `PTC_RESIDENT_TOOLS` 后改正。
+- `publish(entry, api, def)` 记下 `publicationRegistration` 的 disposer 到 `entry.published`，同时仍 push 进 `entry.disposers`；`unpublish(entry, api)` 从两处摘除、删 `definitions` 条目、调 dispose、记 `ptc:unload`。
+- `activate(entry, api)` 供 `step/end` 增量注册；文件类 API 跳过（它们的可见性由 lease 的 `present` 决定，`rotateFiles` 已按 `selected` 处理）。
+- `entry.pending` 由 `Set` 改为 `Map<api, boolean>`：true = 加载，false = 释放，两者都在下一个 `step/end` 生效。
+- `load_sdk` 接受 `unload: true`（`lib/projections/ptc/loader.js` 的 `unloadRequested`/`requestedApis`），释放不触发 `recoverBash`，回执 `costChars: 0`；释放未加载的名称是无操作。
+- `resident` 名称对加载与释放同样被允许池拒绝：`inspect_local_file` 既不能选也不能释放。
+
+**成本**：`load_sdk` 自身 schema 一度涨到 1749 字符，被 `test/local/loadsdk-cost.test.mjs` 的「< 1400」钉住。压文案（`unload` 描述、`costChars` 描述、主描述各删一句）后 **1268**，仍在上限内。这条断言是对的：loader 自己也是常驻成本，不能靠它解释加载成本。
+
+**注册是排队而非同步**：`publicationRegistration` 经 `reentry.js` 的队列（25/100/400/1000ms 退避）才真正 `tools.register`，所以 `activate` 里 `publicationReady(dispose).catch(...)` 记录拒绝，避免「加载成功但注册被拒」静默。
+
+**测试**：新增 `test/local/ptc-lazy-publication.test.mjs` 7 条——惰性注册与交回的形状闸门（含自检：改成 `if (true)` 或 `pending.set(name, true)` 必须报错）、释放不等 shell 槽、常驻说明、`unload` 解析（含非布尔与未知键）、`unloadRequested` 只认显式 true、schema 广告 `unload` 与可回收成本。已注册进 `run-all.sh`（`ptc-outcome-bare-failure` 之后）。
+
+**证伪**：`if (residentNow(api))` → `if (true)` 红 1 条 exit 1；`pending.set(name, !unloading)` → `pending.set(name, true)` 红 1 条 exit 1；恢复 7/7 绿。全套 `bash test/local/run-all.sh` → `=== overall PASS`（79 入口）。
+
+**文档**：`docs/ptc-sdk-loading.md` / `docs/PTC按需加载.md` 新增「惰性注册与交回注册」一节并改「保留至卸载」的表述；`docs/component-reference.md` / `docs/组件参考.md` 的 `ops_load_sdk` 行加 `unload`；`docs/dynamic-tool-directory.md` 加一条「释放使用同一边界」。
+
+**影响面**：`lib/publication/ptc.js`、`lib/projections/ptc/loader.js`、`lib/capabilities/sdk.js`。运行时改动，**要重启宿主才生效**。
+
+**文件**：`lib/publication/ptc.js`、`lib/projections/ptc/loader.js`、`lib/capabilities/sdk.js`、`test/local/ptc-lazy-publication.test.mjs`（新）、`test/local/run-all.sh`、`docs/ptc-sdk-loading.md`、`docs/PTC按需加载.md`、`docs/component-reference.md`、`docs/组件参考.md`、`docs/dynamic-tool-directory.md`、`FORK-NOTES.md`。

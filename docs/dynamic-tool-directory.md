@@ -89,6 +89,9 @@ switch). See the PTC section of the [configuration reference](configuration-refe
   frozen SDK snapshot and become visible only after the owning session commits `step/end` and the next model step
   re-assembles. Do not call an API you just loaded in the same `run_code` — it always fails; `return` first and
   call it next turn. Prompt assembly, diagnostic assembly and registry notifications never activate queued names.
+- **A release uses the same boundary.** `ops_load_sdk({ tools: [...], unload: true })` queues the names for
+  withdrawal instead of loading them; the registration is handed back at the owning session's next `step/end`.
+  A name that was never loaded is a no-op, and resident names are rejected.
 - The switch does not affect Native discovery in `standard`/`cordis`: `discovery.enabled` and each mode's
   `dynamicTools` are independent publication choices, and a PTC presentation never brings the Native directory
   back.
