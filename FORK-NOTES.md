@@ -3697,3 +3697,61 @@ export function listDirectory(dir) {
 ### 影响面
 
 `lib/cli/uninstall.js`（一个新增导出 `listDirectory`、`contentsOf` 返回类型变化、两处文案）；`contentsOf` 全仓库无其他调用方。纯 CLI 路径（`bin/dsh-ops.mjs uninstall`），**不需要重启宿主**。
+
+## 第一百零九节：Windows 上被外部删掉的结果缓存根不再一路带到 worker
+
+### 缺陷
+
+`lib/kernel/result-storage.js` 的注释说「An external reclaimer or the result-cache sweep may have removed the root since the last call; never hand a stale path to the worker」，但这句话只写在 POSIX 分支的 `else` 里：
+
+```js
+// POSIX：先验证再重建
+if (location !== undefined && !fs.existsSync(location.root)) { location = undefined; cache.delete(key); }
+location ??= posixCacheLocation(key, policy.mode !== 'read-only');
+// win32：只在「根本没有 location」时才去问沙盒要存储
+if (!location && policy.mode !== 'read-only') { ... location = windowsCacheLocation(confined.argv); }
+```
+
+`locations` 是按 ctx 绑的 WeakMap、内层按 session/workspace/nonce 派生的 key 索引；一旦命中就不再校验。于是 Windows 上：根被清扫器或外部回收删掉之后，同一会话的后续调用会把**已不存在的路径**原样交给 worker，而原生侧 `native/crates/ops-results/src/cache.rs:44-54` 的第一步就是 `open_dir_nofollow(storage.root)` —— 根不在即失败，此后该会话每次文件调用都报缓存错误，直到重启。
+
+### 改法
+
+Windows 的根是沙盒用 writer SID 建的，本进程自己 `mkdir` 出来的目录 ACL 不对，worker 仍然写不进去；所以只能把「记住的路径」和「推导出它的授权」一起丢掉，重新问沙盒要：
+
+```js
+if (location !== undefined && !fs.existsSync(location.root)) {
+    location = undefined;
+    cache.delete(key);
+    confined = undefined;          // 让下面的 prepareResultStorage / confine 重新跑
+}
+```
+
+并在 `location = windowsCacheLocation(confined.argv)` 之后再验一次存在性（沙盒可能复用它缓存的那张授权，路径却已不在）：缺了就 `location = undefined`，本次调用按「没有缓存」处理，而不是交出一条死路径。`known` 由 `cache.has(key)` 得出，删过之后为 false，所以重建的根会被重新 `registerCleanupRoot` —— 这与注释里「A root that was recreated after an external removal is registered again」一致。
+
+### 测试 `test/local/result-storage-root.test.mjs`（12 条）
+
+真调 `resultStorage`：假 ctx 提供 `tools`（`schemas`/`get`）与 `sandbox.prepareResultStorage`（按需 `mkdir` 缓存根，返回 `--temp <root> --temp-write-sid S-1-4-…-1 -- <file>`）；`setCleanupRegistryDir` 把台账指到临时目录，不碰本机真实台账。
+
+- 首次调用要根存在、prepare 调 1 次、台账记 1 条。
+- 外部 `rmSync` 掉根后再调用：返回的根**必须真的存在**、prepare 被再调一次（说明是重新要的，不是复用）。
+- 沙盒复用那张授权但根已不在：返回 `undefined`，不抛，且不再交出旧路径。
+- 之后用 `read-only` 调：直接失去缓存、不触发 prepare。
+- 两条源码闸门，钉住「复用前先验」「推导后复验」两处。
+
+### 证伪（逐条回退）
+
+| 回退 | 结果 |
+|---|---|
+| win32 分支去掉复用前的存在性检查（回到原缺陷） | exit 1，**6** 条红（4/5/7/8 等：把已删的根原样返回、prepare 只调 1 次） |
+| 去掉推导后的复验 | exit 1，**2** 条红（7 + 源码闸门 12） |
+| 恢复 | exit 0，12 passed |
+
+全套 `bash test/local/run-all.sh` → `=== overall PASS`（新增入口 `run result-storage-root`）。
+
+### 没做的
+
+没有在活体上制造「缓存根被删」：要删的是宿主自己沙盒临时区里的目录，删了会污染当前会话的缓存状态，代价大于收益。测试用的是真实 `fs`（真 `mkdir`、真 `rmSync`、真 `existsSync`）与真实的 `windowsCacheLocation` 解析，只有沙盒服务是假的。
+
+### 影响面
+
+`lib/kernel/result-storage.js`（两处守卫，Windows 分支）；POSIX 行为不变。属运行时改动，**要重启宿主才生效**。
