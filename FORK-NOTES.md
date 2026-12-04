@@ -3755,3 +3755,52 @@ if (location !== undefined && !fs.existsSync(location.root)) {
 ### 影响面
 
 `lib/kernel/result-storage.js`（两处守卫，Windows 分支）；POSIX 行为不变。属运行时改动，**要重启宿主才生效**。
+
+## 第一百一十节：`ladder --json` 只报一次 rung 判定，不再带一个恒空的 `rungs`
+
+### 缺陷
+
+`lib/cli/report.js` 的 `commandLadder` 在报告里同时放了两份「哪些 rung 可用」：
+
+```js
+levels,        // LadderLevels：{ files, bash, pwsh } —— 插件提示词用的同一份推导
+rungs: [],     // 解析 `## Rung N — title` 标题得来的列表
+```
+
+`rungs` 由 `renderedRungs(text)` 解析 `## Rung N — title` 得到，但真正渲染提示词的 `renderToolingPolicy()` 早已改成 markdown 表格（表头是 `# Bash command execution: …` / `# Repository file tools`），根本不产出这种标题。于是 `renderedRungs()` 全仓库无人调用，`rungs` 只能恒为空数组。实测 `ladder --json`：`"levels": {"files":true,"bash":true,"pwsh":false}`、`"rungs": []`、`policy` 里 `/^## Rung /m` 零命中。
+
+### 改法
+
+删掉不能成立的那一份，而不是给它编数据：
+
+- `lib/cli/report.js`：删掉 `renderedRungs()` 及其 JSDoc，删掉报告里的 `rungs: [],`。
+- `lib/cli/report.d.ts`：同步删掉 `export declare function renderedRungs`。
+
+`levels` 是唯一的 rung 判定，`ladderFor()` 仍从 `ladderLevels()` 推导，与提示词同源。
+
+### 测试 `test/local/ladder-report.test.mjs`（16 条）
+
+真跑 `commandLadder({ json: true })`（拦 `process.stdout.write` 收 JSON）：
+
+- 键序列必须是 `worker,shells,bashIpc,levels,policy`，且 `!('rungs' in report)`。
+- `levels` 三个布尔都在；`policy` 里没有 `## Rung ` 标题（证明旧解析器无从匹配），且工具真的被列出。
+- `ladderFor()` 五个用例：全无 → 三假；native worker → `files`；bash 需「解析到」且 `publishBashTool` 同时成立；pwsh 只看自己。
+- 三条静态闸门：源码不得出现 `renderedRungs`、不得出现 `rungs: []`，`report.d.ts` 不得再声明它。
+
+### 证伪（逐条回退）
+
+| 回退 | 结果 |
+|---|---|
+| 把 `rungs: [],` 加回去 | exit 1，**3** 条红（2/3/15：键序列多出 rungs、键存在、源码闸门） |
+| 把 `renderedRungs` 加回去 | exit 1，1 条红（14） |
+| 恢复 | exit 0，16 passed |
+
+全套 `bash test/local/run-all.sh` → `=== overall PASS`（新增入口 `run ladder-report`）。
+
+### 没做的
+
+没有为了让 `rungs` 有内容而给 `renderToolingPolicy()` 加回 `## Rung N —` 标题：那是提示词文本，改动面涉及按呈现层分档的渲染与文档；`levels` 已经准确回答了「哪些 rung 可达」，多一份带编号的标题属于重复表述。
+
+### 影响面
+
+`ladder --json` 少一个恒空键 `rungs`（`levels` 不变，`printLadder` 的人类输出本来就不打印它）；纯 CLI 路径，**不需要重启宿主**。
