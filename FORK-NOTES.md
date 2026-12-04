@@ -3463,3 +3463,19 @@ registrar 改调它，并按 `failed` 分账：有谓词抛错记 `predicate-fai
 **影响面**：纯文档与测试，不改运行时，不需要重启宿主。
 
 **文件（第三节）**：`README.en.md`、`FORK-NOTES.md`、`docs/PROVENANCE.md`、`docs/benchmark-calls.md`、`docs/工具调用基准.md`、`docs/required-ci-admin.md`、`test/local/markdown-links.test.mjs`（新）、`test/local/run-all.sh`。
+**复盘（同日）**：第一版闸门把行内代码里的示例链接当成真链接——`FORK-NOTES` 第一百零一节自己记了两个 `[probe](...)` 形式的示例，结果 `overall FAIL`。渲染时代码段不产生链接，所以给 `deadLinks` 加了 `stripCode()`（先剥围栏代码块、再剥行内代码），并补两条自检：代码里的链接不算；代码旁边露出来的真链接仍必须被抓。现 8 条。
+## 第一百零二节：配置示例的键必须被真解析器接受
+
+**发现**：文档里的 YAML 配置示例是给人照抄的，键名写错时 `rejectUnknownKeys` 会在加载期拒掉整段，而读文字发现不了。
+
+**做法**：新增 `test/local/docs-config-examples.test.mjs`（8 条）。不引入 YAML 依赖（`devDependencies` 里的 `yaml` 在插件运行目录解析不到，`require.resolve('yaml')` 报 no yaml），改为按缩进提取示例中的键，再喂真解析器：
+
+- **交付门**：从 `docs/delivery-gate.md` 与 `docs/delivery-gate.zh.md` 的 yaml 块里取 `  delivery-gate:` 下缩进 4 的键，断言每个键都在 `lib/delivery-gate/config.js` 的 `ACCEPTED_KEYS`（`enabled`/`scripts`/`shell`/`maxRounds`/`timeoutMs`/`minGapMs`/`tailChars`）里、7 个一个不缺、逐个调 `resolveDeliveryGateConfig({ enabled: true, [key]: 样例 })` 不抛。
+- **下载守卫**：取 `downloadGuard:` 下缩进 6 的键，断言只有 `template`/`shell`；再断言 `resolveConfig({ downloadGuard: { template: 'my-downloader --output {file} -- {url}', shell: 'bash' } })` 原样解析。
+- **两条自检**：`maxRound`、`templ` 这类拼错必须被拒，否则闸门没有牙。
+
+**证伪**：把 `docs/delivery-gate.md` 的 `maxRounds: 2` 改成 `maxRound: 2` → 3 红（键不在 `ACCEPTED_KEYS`、示例缺 `maxRounds`、解析器报 `unknown delivery-gate key(s) "maxRound"`）；改回 → 8 绿。全套 `=== overall PASS`，入口 77 → **78**。
+
+**范围说明**：只覆盖能被单一解析器直接校验的两类块。`presets:` 与组件行（`id/name/disabled/config`）的示例取决于所在文件（profile 行、cordis patch、presets 段），没有对应解析器可喂，未纳入——宁可少查，不要写成看起来通过的空断言。
+
+**文件（第四节）**：`test/local/docs-config-examples.test.mjs`（新）、`test/local/markdown-links.test.mjs`、`test/local/run-all.sh`。
