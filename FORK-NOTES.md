@@ -3579,3 +3579,58 @@ registrar 改调它，并按 `failed` 分账：有谓词抛错记 `predicate-fai
 **代价**：每轮提示词多约 300 字符（注记），省下一轮误调；注记只在真的藏了工具时出现。
 
 **影响面**：`lib/publication/replacements.js`（新增两个导出函数与一个装配钩子）、`test/local/prompt-dead-pointer.test.mjs`（新）、`test/local/run-all.sh`。运行时改动，**要重启宿主才生效**。
+## 第一百零七节：`status` / `install` 认的是本包的包名
+
+### 缺陷
+
+`lib/profile-install.js` 把包名写死成上游的 `dsh-ops`，而本包 `name` 是 `dsh-ops-local`（`lib/local/profile.js:18`）。三处：
+
+```js
+// 改前（:125）
+console.log(JSON.stringify({ profile: target, directory, dependency: dependencies?.['dsh-ops'] ?? null, enabled: bundles.includes('dsh-ops') }, null, 2));
+// 改前（:129）
+operation === 'install' ? (process.env.DSH_OPS_INSTALL_SPEC ?? `dsh-ops@${version}`) : 'dsh-ops'];
+```
+
+后果两条，都不是措辞问题：
+
+- `dsh-ops status --profile desktop` 对着活体 profile 报 `"dependency": null, "enabled": false` —— 插件明明装着、跑着。实测输出就是这个。
+- `dsh-ops install --profile ...` 会把 **`dsh-ops@<version>`（上游那个包）** 加进 profile，而不是本包；`uninstall` 则去删一个本包从未占用的行。
+
+### 改法
+
+包名从 `lib/local/profile.js` 的 `IDENTITY` 取，不再写字面量（与 L33 `bin/check-release.mjs`、L25/L32 `lib/settings/companion.js`、M11 `lib/client/detail.js` 同一做法）：
+
+```js
+import { IDENTITY } from './local/profile.js';
+const SELF = IDENTITY.packageName;
+```
+
+三处改成 `dependencies?.[SELF]` / `bundles.includes(SELF)` / `` `${SELF}@${version}` `` / `: SELF];`。`DSH_OPS_INSTALL_SPEC` 覆盖仍然优先。
+
+### 测试 `test/local/profile-identity.test.mjs`（20 条）
+
+- 身份：`IDENTITY.packageName === pkg.name`；源码里必须 `const SELF = IDENTITY.packageName;`。
+- `status` 行为（真跑 `profileCommand`，临时 `DSH_HOME` + 临时 profile 清单，捕获 `console.log`）：本包依赖行 → `dependency` 原样、`enabled: true`；**只含上游行 → null/false**（这条就是缺陷本身）；空清单 → null/false；`tui` 仍映射 `profiles/dsh-tui`；profile 没初始化仍抛 `Initialize the target DSH application/profile first`。
+- 命令线（`dryRun: true`，用一个只有一行的假 CLI 过 `preflightCli`，不 spawn）：`install` 的打印含 `<pkg.name>@<pkg.version>`、不含 `dsh-ops@<version>`；`uninstall` 含 `remove dsh-ops-local`、不含 `remove dsh-ops`；`DSH_OPS_INSTALL_SPEC` 仍覆盖。
+- 源码闸门：四条写死字面量的形状（`dependencies?.['dsh-ops']`、`bundles.includes('dsh-ops')`、`: 'dsh-ops'];`，以及四处必须走 `SELF`）。
+
+### 证伪（逐条回退，每次只看一条）
+
+| 回退 | 结果 |
+|---|---|
+| status 两个字面量改回 `'dsh-ops'` | exit 1，**7** 条红 |
+| 安装规格改回 `` `dsh-ops@${version}` `` | exit 1，**3** 条红 |
+| 卸载参数改回 `: 'dsh-ops'` | exit 1，**3** 条红 |
+| 恢复 | exit 0，20 passed |
+
+全套 `bash test/local/run-all.sh` → `=== overall PASS`（新增入口 `run profile-identity`）。
+
+### 没做的
+
+- `docs/usage.md:119-193`、`docs/使用指南.md:100`、`docs/host-integration.md:99` 里的 `npx --yes dsh-ops@latest …`、`dsh plugin … add dsh-ops@latest` 没改：那些写的是**上游已发布包**的用法示例，不是本包的自述；本包的安装入口是 `dsh-ops install --profile …`。
+- `docs/CHANGELOG.md`、`docs/PROVENANCE.md` 里的 `dsh-ops@0.5.5` / `dsh-ops@0.2.9` 同理，是上游版本与二进制台账。
+
+### 影响面
+
+`status` 从「恒假」变成真实读数；`install`/`uninstall` 从此动本包那一行。**这一条属运行时改动，要重启宿主才生效**（`bin/dsh-ops.mjs` 走的是同一份 `lib/profile-install.js`）。
