@@ -195,6 +195,20 @@ Published surface: 16 native file/document tools plus `ops_bash`, `ops_batch`, `
 `ops_discover_tools` — 20 tools in total. The Niubash 1.5.0 payload (`runtime/win32-x64/niubash/`,
 103,564,620 bytes ≈ 99 MiB measured locally) still ships but is not used by default; see the preset note above.
 
+### Upstreams and borrowed implementations
+
+This checkout combines **five sources** rather than forking one. The first is a real upstream whose code can be merged; 2–5 only lent mechanisms — no code is merged from them and none of them is installed.
+
+| # | Source | Repository | What came from it | Record |
+| --- | --- | --- | --- | --- |
+| 1 | dsh-ops (main upstream) | [T-Auto/dsh-ops](https://github.com/T-Auto/dsh-ops) | The fork baseline; six patches cherry-picked from 0.5.5/0.5.6/0.5.7 | `FORK-NOTES.md` sections 35/47/49 |
+| 2 | Deep PTC | [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) | Refusing long `sleep` calls (≥5 s), resident prompt wording — items A1–A8 | `FORK-NOTES.md` section 36 |
+| 3 | claude-preset | [killher1/dsh-claude-preset](https://github.com/killher1/dsh-claude-preset) | Global-rule ideas ("Turns are the cost" and similar) | borrow-list document |
+| 4 | dsh-flash-presets | [LarryE135/dsh-flash-presets](https://github.com/LarryE135/dsh-flash-presets) | The delivery gate `lib/delivery-gate.js` (the 0.3.4 version) | `FORK-NOTES.md` section 48 |
+| 5 | dsh-live-compact | [Tranquillitatis-Lab/dsh-live-compact](https://github.com/Tranquillitatis-Lab/dsh-live-compact) | Comparison only: "do not install, copy the mechanism" | comparison document |
+
+The list comes from a 2026-11-27 conversation ("four plugins plus the main upstream"); the sweep record, the per-repo recheck commands and the latest measurement live in `dsh-ops-local-review/UPSTREAM-WATCH.md` (latest 2026-12-04). Read that sweep first: 2–5 are inspiration only, their commits are not a to-do list, and none of their code is merged here.
+
 ### Behavioural deltas from upstream
 
 Committed earlier: four upstream issues closed in the local JS layer (#973 #909 #1045 #871), plus
@@ -245,7 +259,7 @@ Added in this round (2026-11-24), each with a test:
 ### Newer batches (2026-11-25 to 2026-12-02)
 
 After the thirteen items above, two more review passes landed (a full second pass and a
-change-the-angle third pass); they are recorded in `FORK-NOTES.md` sections 36–92. Ten the user can
+change-the-angle third pass); they are recorded in `FORK-NOTES.md` sections 36–99. Ten the user can
 feel:
 
 | # | Behaviour | Where | Test |
@@ -265,7 +279,7 @@ feel:
 
 ```console
 npm run test:local                       # same suites, resolved by the script (no shell glob)
-bash test/local/run-all.sh               # primary run: 68 test files, 70 suites, ends with "=== overall PASS"
+bash test/local/run-all.sh               # primary run: 74 test files, 76 suites, ends with "=== overall PASS"
 node --test test/local/<name>.test.mjs   # one file only; a *.test.mjs glob does not expand on Windows
 bash test/local/run-all.sh               # the harness the repo ships: ends with "=== overall PASS"
 npm run preset:check                     # preset drift against the installed host (exit 0 when in sync)

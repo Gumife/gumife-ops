@@ -7,16 +7,18 @@
 
 ```bash
 cd E:/deepseek-workspace/dsh-ops-local
-git diff --name-status upstream main          # 70 改 / 24 增 / 0 删（170 个路径已于 f73149fa 恢复）
+git diff --name-status upstream main          # 2026-12-04 实测：182 改 / 152 增 / 0 删（170 个路径已于 f73149fa 恢复）
 ```
 
 ## 总览
 
 | 类别 | 数量 | 说明 |
 |---|---|---|
-| 修改 | 70 | 本地化定制 + 通用修复（分栏见第二十四节） |
+| 修改 | 182 | 本地化定制 + 通用修复 + 从上游挑搬的补丁（分栏见第二十四节） |
 | 删除 | 0 | 本地化时删掉的 170 个路径已于 f73149fa 全量恢复 |
-| 新增 | 24 | `.gitignore`、`FORK-NOTES.md`、`FORK-WORKFLOW.md`、`lib/execution/settlement.js`、`lib/ptc/shell-file-work.js`、`lib/adapter/dsh/runtime-version.js`、`test/local/**` |
+| 新增 | 152 | `.gitignore`、`FORK-NOTES.md`、`FORK-WORKFLOW.md`、`lib/local/**`、`lib/execution/settlement.js`、`lib/ptc/shell-file-work.js`、`lib/adapter/dsh/runtime-version.js`、`test/local/**`（74 个测试文件）等 |
+
+这张表随本地改动增长：每批改动提交后按上面的命令重算一次，别照抄旧数字（2026-12-04 之前它一直停在 70/24）。
 
 ## 一、包身份改名（机械，勿丢）
 
@@ -3407,3 +3409,28 @@ registrar 改调它，并按 `failed` 分账：有谓词抛错记 `predicate-fai
 **文件**：`lib/ptc/missing-api.js`（新）、`lib/ptc/missing-api.d.ts`（新）、`lib/publication/ptc.js`、`test/local/missing-api-guidance.test.mjs`（新）、`test/local/run-all.sh`、`FORK-NOTES.md`。
 
 **真机验证（2026-12-04 10:13，当前会话本身就是 PTC 会话）**：`tools.ops_glob({…})` 与 `tools.read({…})` 各故意调用一次，宿主返回的失败结果末尾分别自动带上 `tools.ops_glob is not loaded for this step, so the call throws before the program can catch it. Load it in an earlier program with tools.ops_load_sdk({ tools: ["glob"] }); the selection takes effect on the next model step.` 与 `There is no tools.read in this step: the OPS projection publishes that file API as tools.ops_inspect_local_file, which is resident and needs no loading.` 两种文案；`Object.keys(tools)` 当时 89 个名字，OPS 只加载了 `ops_bash`/`ops_inspect_local_file`/`ops_load_sdk`/`ops_status` 四个。第三种「同一程序内加载后再调用」（late）也在 2026-12-04 10:23 开的一个新 PTC 会话里验过：`before: undefined`、`tools.ops_load_sdk({ tools: ['glob'] })` 与 `tools.ops_glob(...)` 在同一个程序里，失败尾部是 `tools.ops_glob was asked for in this same program, which is too late: tools.ops_load_sdk makes the selection visible on the next model step, so a call that follows it here still throws. Put the load in one program and the call in the next.`。三态至此全部经活体确认。
+## 第一百节：文档补上「五个来源」，并把过时数字重算（2026-12-04，本地独有）
+
+**起因**：用户问「本地 ops 插件的相关文档没写吗？看看哪些该更新的更新，多方面多角度看看」。查下来是六处，不是一处。
+
+**发现**（每条都是实测，不是印象）：
+
+1. **五个来源在插件文档里零记载**。README 中英、docs/、PROVENANCE 都只提「上游 T-Auto/dsh-ops」；「四个借鉴插件 + 主上游」只存在于 `dsh-ops-local-review/UPSTREAM-WATCH.md`（不在本仓库）和记忆笔记里，FORK-NOTES 中三个来源散落在第三十六/四十八节，第五条（live-compact）只在横评文档。
+2. 测试规模写错：`README.md:213` 与 `README.en.md:268` 写「68 个测试文件、70 个套件」；实测 `ls test/local/*.test.mjs | wc -l` = 74、`grep -cE '^run ' test/local/run-all.sh` = 76。
+3. 章节范围写错：README 中英都写「FORK-NOTES 第三十六至九十二节」，实际已写到第九十九节。
+4. 总览表数字过期：写「70 改 / 24 增 / 0 删」，实测 `git diff --name-status upstream main` = 182 改 / 152 增 / 0 删（`upstream` 分支仍是 `a93eb1ea` 的 0.5.4 快照）。
+5. `docs/PROVENANCE.md:65` 标题仍是 `Current target matrix (0.4.x)`，本地已是 0.5.4-local.5。
+6. `UPSTREAM-WATCH.md` 的巡检停在 12-01，本轮五个来源的实测没落盘。
+
+**改法**：
+
+- README 中英各加一节（中文「### 二、上游与借鉴对象」，原二/三顺延为三/四；英文 `### Upstreams and borrowed implementations`）：五个来源表（真上游 vs 只借机制的边界）、指向 `UPSTREAM-WATCH.md`，并写明「2–5 的提交不构成待办，任何情况下都不合并」。
+- 三处数字按实测改写；FORK-NOTES 总览表改成 182/152/0，并加一句「每批提交后按上面的命令重算，别照抄旧数字」。
+- `PROVENANCE.md` 标题 0.4.x → 0.5.x。
+- `UPSTREAM-WATCH.md` 追加「2026-12-04 巡检（第三次）」：五个来源 HEAD / npm / 提交数 / 未关 issue 对照表，逐条「要不要动」的判定，以及仍未跟进的 dsh-ops issue（#1108/#1104/#1050/#1101/#1102/#1085/#1084）。
+
+**验证**：全套 `bash test/local/run-all.sh` → 76 个入口 `=== overall PASS`；所有数字均由命令实测（`wc -l`、`grep -cE`、`git diff --name-status`、GitHub API 的 HEAD 与 `since=` 提交列表），没有沿用旧结论。
+
+**影响面**：纯文档与巡检记录，无运行时代码改动，不需要重启宿主。
+
+**文件**：`README.md`、`README.en.md`、`FORK-NOTES.md`、`docs/PROVENANCE.md`、`E:/deepseek-workspace/dsh-ops-local-review/UPSTREAM-WATCH.md`（后者不在本仓库）。
