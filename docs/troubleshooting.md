@@ -296,7 +296,18 @@ The message names the cause:
 
 ### Host shells are being refused
 
-`shellPolicy: deny-host-shell` refuses the host shells in `deniedHostTools` (default `[pwsh, bash, pwsh_persistent]`). The policy is independent of `allowSystemShellFallback`. It also disables third-layer pwsh; enable cautiously.
+`shellPolicy` and `deniedHostTools` belong to the retired multi-row layout — the pre-merge
+`dsh-ops/shell` row, whose module is the only code that refuses a host shell. The single `dsh-ops`
+row has no `shell` section, so writing `shellPolicy: deny-host-shell` there is rejected as an
+unknown section (`dsh-ops config: unknown section "shellPolicy"; accepted sections are global,
+minimal, standard, ptc, cordis, discovery, download-guard, delivery-gate, resultCache, panel, tui,
+disk, other`) and a rejected row publishes no ops tool at all: the session loses every `ops_*`
+tool, not just the shell switch.
+
+Under the single row, host PowerShell is handled by each preset's `hidePwsh` rather than by denial.
+With `bash: true` and `hidePwsh: true` (the default) on win32, `pwsh` and `pwsh_persistent` are
+replaced by `ops_bash`: the names still resolve, to the OPS executor. `hidePwsh: false` leaves the
+host shell visible to the model. Hiding is a routing choice, not an authorization boundary.
 
 ---
 

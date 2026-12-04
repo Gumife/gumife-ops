@@ -4514,3 +4514,59 @@ export function modeDiscovery({ enabled, plan, config, native, provided, dynamic
 ### 影响面
 
 只有「mode 行被关掉」这一种状态的行为变了：以前关掉仍发 discovery，现在什么都不发。启用的行（默认）路径与产物完全不变。运行时改动，**要重启宿主才生效**。
+
+## 第一百二十四节：宿主 shell 拒绝策略的文档指向了已退役的布局
+
+### 问题
+
+`docs/troubleshooting.md` 的「Host shells are being refused」一节（中文对应 `docs/常见问题.md` 的「宿主 shell 被拒绝」）告诉读者 `shellPolicy: deny-host-shell` 会拒绝 `deniedHostTools` 里的宿主 shell。这条说法属于合并前的多行布局：
+
+- 唯一执行拒绝的代码是 `lib/legacy/host.js` 的 `installHostShellDenial(ctx, config)`，只经 `lib/components/shell/index.js` 的 `applyComponent(ctx, config, 'shell')` 到达，而该 apply 第一行就是 `if (retiredLegacyRow(ctx, 'shell')) return;`。
+- 本包现在发布的是合并单行（`cordis.patch.yml` 里 `- id: dsh-ops-local` + `name: dsh-ops-local`），`mergedBundle()` 为真，legacy 行一律 retire。
+- 合并行根本不挂 shell 组件：`lib/index.js` 的挂载面只有 runtime-settings、各 mode 行、自定义预设、download-guard、delivery-gate、panel、tui；`lib/settings/merged.js` 的 `FEATURES` 里也没有 `shell` 段。
+
+所以照文档把这一行写进单行 YAML，得到的是另一个更糟的结果——`resolveMergedConfig` 把它当未知段拒绝：
+
+```
+dsh-ops config: unknown section "shellPolicy"; accepted sections are global, minimal, standard, ptc,
+cordis, discovery, download-guard, delivery-gate, resultCache, panel, tui, disk, other
+```
+
+而 `lib/index.js:43-57` 对 ConfigError 的处理是 `recordConfigFailure(error)` → 打一条 error 日志 → `mountConfigFailureNotice(root, error)` → `return`：**整行不发布任何 ops 工具**，不是只丢一个开关。也就是说这条文档的实际效果是「照它做，插件整体失效」。
+
+单行布局真正管宿主 PowerShell 的机制是按预设的 `hidePwsh`，而且它是**替换**不是拒绝：`lib/presets/builtin.js:26` 的 `consumerTargets(config.hideOfficialTools && plan.nativeFiles, config.hidePwsh && config.bash && plan.shell, platform)` 把 `pwsh`/`pwsh_persistent`（`lib/capabilities/profiles.js:3` 的 `SHELL_OFFICIAL_NAMES`）映射到 `ops_bash`；名字仍可解析，只是落到 OPS 执行器。`hostShellEnforcement({shellPolicy})`（`lib/policy.js:100`）全仓库无调用点，是这条遗留策略剩下的空壳。
+
+### 改法
+
+- `docs/troubleshooting.md` 该节改写成：这两个键属于已退役的多行布局；单行没有 `shell` 段，写进去会被当未知段拒绝并导致整行不发布任何 ops 工具（附上真实报错原文）；单行下用每个预设的 `hidePwsh`，并说明它是路由选择、不是授权边界。
+- `docs/常见问题.md` 同义中文化。
+- `docs/configuration-reference.md` 与 `docs/配置参考.md` 在「旧键不属于当前消费者」那句后面补上「单行没有 `shell` 段，写入即被当未知段拒绝、整行不发布任何 ops 工具，改用预设的 hidePwsh」。
+
+没有动代码：合并单行下的设计就是不拒绝、改用替换，补一道拒绝属于新功能，不是修 bug。若将来要真的在单行实现 `deny-host-shell`，那是一次有意的功能决定，需要单独评审。
+
+### 测试
+
+新增 `test/local/merged-retired-shell-keys.test.mjs` **11 条**（已注册 `run merged-retired-shell-keys` 于 `run mode-discovery-disable` 之后）：
+
+1. `resolveMergedConfig({shellPolicy:'deny-host-shell'})` 抛错，消息含 `unknown section "shellPolicy"` 与 accepted sections 列表；
+2. `deniedHostTools` 同样被拒；
+3. 各 mode 行也不接受这两个键（`resolveModeConfig` 报 `unknown key(s)`），所以哪怕它们被 `resolveConfig` 顺手 spread 进解析结果，也没有消费者；
+4. `hidePwsh` 在 global 与 standard 段的默认 true、显式 false 会保留；
+5. 拒绝代码只在 `lib/legacy/host.js`，`lib/components/shell/index.js` 有 `retiredLegacyRow(ctx, 'shell')` 闸；
+6. 合并行不挂 shell 组件（`FEATURES` 无 `'shell'`，`lib/index.js` 不引用 `components/shell`）；
+7. `hostShellEnforcement` 有定义、三个候选调用点里没有调用；
+8-9. 中英故障排查两节含「已退役的多行布局」「未知段拒绝」等限定语，且不再出现旧承诺原句；
+10. 中英配置参考都写明拒绝后果；
+11. 自检：旧承诺原句确实被上面的匹配器拒绝（防止闸门写成永真）。
+
+### 证伪
+
+- 把英文故障排查那节改回旧的一句承诺 → **2** 条红（该节断言 + 自检）；
+- 把配置参考那句改回旧文案 → **1** 条红；
+- 恢复后 11 条全绿，且 `diff` 确认四份文档与改前字节一致（本轮第一次恢复把标题与正文粘成一行，`diff` 抓到后已修好）。
+
+全套 `bash test/local/run-all.sh`（`TEMP`/`TMP` 指 `.scratch/tmp`）→ `=== overall PASS`，**94** 入口。
+
+### 影响面
+
+纯文档 + 测试，无运行时改动，不需要重启宿主。行为没变：合并单行仍然不接受这两个键，仍然靠 `hidePwsh` 替换官方 shell。

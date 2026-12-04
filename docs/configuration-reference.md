@@ -249,7 +249,10 @@ compatibility switch; use `hideOfficialTools: false` / `replaceOfficial: false` 
 
 Old FastCtx keys remain type-checked for saved configuration migration only; they do not enable an
 old executor. `configUpdateVersion` is a migration marker, not a capability switch. `shellPolicy`,
-`deniedHostTools`, `replaceTools` and related old hiding keys do not belong to current consumers.
+`deniedHostTools`, `replaceTools` and related old hiding keys do not belong to current consumers:
+the single row has no `shell` section, so a saved `shellPolicy` or `deniedHostTools` there is rejected
+as an unknown section and the whole row publishes no ops tool. Retire those keys and use each
+preset's `hidePwsh` instead.
 
 ## See also
 
