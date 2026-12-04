@@ -3532,3 +3532,25 @@ registrar 改调它，并按 `failed` 分账：有谓词抛错记 `predicate-fai
 **影响面**：`lib/publication/ptc.js`（`activate` 返回值、`unpublish` 去掉自记、`step/end` 两分支记录）。运行时改动，**要重启宿主才生效**。
 
 **文件**：`lib/publication/ptc.js`、`test/local/ptc-lazy-publication.test.mjs`、`docs/ptc-sdk-loading.md`、`docs/PTC按需加载.md`、`FORK-NOTES.md`。
+## 第一百零五节：`tools/change` 一个 tick 只跑一遍
+
+**问题（上游 #1104 / #1050）**：宿主每接受一次注册就发一次 `tools/change`。本插件两个监听都按「一次事件一整遍」实现——`lib/publication/registrar.js` 的 `refresh()` 要 `sourceExists()`（逐祖先扫 `definitions()`）再重建定义并重新注册；`lib/official-tool-hiding.js` 的 `reconcile()` 要清空并重贴所有 agent 的遮蔽、再比对整张表面。挂载 N 个工具就是 N 遍，issue 里量到 88.5% CPU。
+
+**上游状态（2026-12-04 实测，已 fetch 到 `1caf4df2`）**：`src/publication/registrar.ts:215` 与 `src/official-tool-hiding.ts:251` **仍是同形态同步监听**，PR #1107 没有合入。所以这条不是「搬补丁」，是本地自己修。
+
+**改法**：新增 `lib/publication/change-batch.js` 的 `createChangeBatch(run, { schedule, cancel })`——首次请求预约一次延迟执行（默认 `setImmediate`，与 `lib/publication/replacements.js:147` 既有惯例一致），同一 tick 内的后续请求合并进来，`rotate` 意图用「取最强」累积，`dispose()` 撤掉预约、之后不再预约。两个监听改为走它：
+
+- `lib/publication/registrar.js:322`：`createChangeBatch((rotate) => ... refresh(rotate) ...)`；`close()` 里 `attempt(errors, () => changes.dispose())` 排在 `unwatch` 之后。挂载时的首跑 `refresh()` 仍同步（第 417 行），租约不会交出一个还没注册的发布。
+- `lib/official-tool-hiding.js:277`：`createChangeBatch(() => ... reconcile() ...)`；`ctx.effect` 的卸载路径先 `changes.dispose()`。
+
+**必须一起改的契约变化**：延迟执行后，抛错就没有调用者接了。`refresh()` 的 `finish()` 会抛 `AggregateError`，`reconcile()` 里也有 `block()` 一类抛出——原来它们抛在宿主的 emit 调用栈里，现在会落进 `setImmediate` 变成 uncaught。两个调用点各自用 `try/catch` 包住并记一行台账（`site: 'registrar:refresh'` / `'deny:reconcile'`，`reason: 'deferred-failed'`）+ `ctx.logger.warn`。
+
+**测试**：新增 `test/local/tools-change-batch.test.mjs` 10 条——手工调度器下 200 次请求只预约 1 遍、`rotate` 取最强、跑完可再预约、`dispose` 撤销预约且不再预约、执行中 `dispose` 不重入、真实 `setImmediate` 下 50 次坍成 1 次、静态闸门（两个监听必须走 `changes.request`、必须有 `deferred-failed` 记录）、闸门自检（分别退回旧写法必须被抓）、挂载首跑仍同步。已注册进 `test/local/run-all.sh`（`ptc-lazy-publication` 之后）。
+
+**证伪三向**：① `registrar` 的监听退回 `() => refresh()` → exit 1；② 删掉 `reason: 'deferred-failed'` 那行 → exit 1，报「uncaught throw」；③ `official-tool-hiding` 的监听退回 `reconcile` → exit 1。恢复后 10/10 绿，全套 `bash test/local/run-all.sh` → `=== overall PASS`（80 入口）。
+
+**证伪过程踩的坑**：用 `sed 's|ctx.on(.*tools/change.*changes.request();|…|'` 改隐藏模块时**没匹配上**（`.*` 在含引号的模式里被 shell 与正则两头折腾），`F5_EXIT=0` 差点让我以为闸门漏了；改用 node 脚本 `readFileSync`/`replace`（失配即 `exit 3`）才拿到真红。**改代码做证伪时，匹配不上要当成失败处理，不能当成通过。**
+
+**没做到的**：没有在活体宿主上量改前/改后的 CPU 曲线（需要制造一次真实挂载风暴），这里只证明「一 tick 一遍」的语义与闸门；#1104 的 88.5% 是否随之消失，等下次重启后看 `registrar:refresh` 的 `timing` 台账行数变化。
+
+**影响面**：`lib/publication/registrar.js`、`lib/official-tool-hiding.js`、`lib/publication/change-batch.js`（新）、`test/local/tools-change-batch.test.mjs`（新）、`test/local/run-all.sh`。运行时改动，**要重启宿主才生效**。
