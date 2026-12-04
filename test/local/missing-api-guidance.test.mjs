@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const {
-    LOADER_NAME, REPLACED_HOST_TOOLS, loadedInProgram, missingApiName, missingApiNotice, resultText, withNotice,
+    LOADER_NAME, REPLACED_HOST_TOOLS, failureText, loadedInProgram, missingApiName, missingApiNotice, resultText, withNotice,
 } = await import('../../lib/ptc/missing-api.js');
 
 let failed = 0;
@@ -99,7 +99,7 @@ check('a missing name inside an error message is found', missingApiName(resultTe
 console.log('the hook is wired where the host hands over the result');
 const source = readFileSync(join(root, 'lib', 'publication', 'ptc.js'), 'utf8');
 check('the module is imported', source.includes("from '../ptc/missing-api.js'"));
-check('the hook reads the result it was given', source.includes('resultText(result)'));
+check('the hook reads the result it was given', source.includes('failureText(result)'));
 check('the notice is built from the step pool and its resident set', source.includes('known: pool, resident'));
 check('the explained decision is what the shape notice builds on', source.includes('explainMissingApi(decision, code, result)'));
 check('both exits carry the explanation', (source.match(/return explained;/gu) ?? []).length === 2, String((source.match(/return explained;/gu) ?? []).length));
@@ -107,6 +107,18 @@ check('the shape notice keeps it', source.includes('{ ...explained, additionalCo
 check('a listener failure falls back to the untouched decision', source.includes('catch {\n                            return decision;\n                        }'));
 check('only the root run_code call is inspected', source.includes("exec.name !== 'run_code' || exec.parent !== undefined"));
 check('the hook is disposed with the entry', source.includes("entry.disposers.push(agent.ctx.on('tools/post-execute'"));
+
+console.log('only a failed call is explained');
+const printed = { isError: false, content: [{ type: 'text', text: TE('ops_glob') }] };
+const died = { isError: true, content: [{ type: 'text', text: TE('ops_glob') }] };
+check('a failed result yields the text it died on', failureText(died).includes('tools.ops_glob is not a function'));
+check('the same sentence in a successful result yields nothing', failureText(printed) === '');
+check('a result that never says it failed yields nothing', failureText({ content: printed.content }) === '');
+check('a failed result with only an error message yields that', failureText({ isError: true, error: { message: 'TypeError: tools.ops_stat is not a function' } }) === 'TypeError: tools.ops_stat is not a function');
+check('nothing at all yields nothing', failureText(undefined) === '');
+check('printing the sentence is not a failure to explain', missingApiNotice({ text: failureText(printed), code: '', known: KNOWN, resident: RESIDENT }) === undefined);
+check('dying on an unloaded name is still explained', missingApiNotice({ text: failureText(died), code: '', known: KNOWN, resident: RESIDENT })?.api === 'glob');
+check('the hook matches the failure text, not every printed block', source.includes('missingApiNotice({ text: failureText(result)') && !source.includes('missingApiNotice({ text: resultText(result)'));
 
 if (failed > 0) {
     console.log('\n' + failed + ' failed');
