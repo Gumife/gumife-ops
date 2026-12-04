@@ -4461,3 +4461,56 @@ ctx.on('tools/post-execute', async (exec, result, next) => {
 ### 影响面
 
 `withLifecycleLock` 是每次受限 Bash 调用的必经路径，但只在**取不到锁**时改变分支：正常路径与崩溃锁路径的行为、文案（多一句 pid 状态）与 `broken` 锁存都不变。运行时改动，**要重启宿主才生效**。
+
+## 第一百二十三节：关掉一个内建预设行，`discover_tools` 还留在那个预设的会话里
+
+### 发现
+
+`applyResolvedMode`（`lib/presets/builtin.js`）把合并后的模式行挂成一个 consumer，其中 `files`、`shell`、`residentTools`、`replaceOfficial` 四格都写成 `enabled && …`，唯独 discovery 那一格沿用上游的表达式：
+
+```js
+discovery: plan.ptc ? config.dynamicTools : options.discovery !== undefined && options.dynamic !== false && discovery.enabled,
+```
+
+它只看 **discovery 行**的开关和 `dynamicTools`，没看这个 mode 行自己的 `enabled`。而 `mountDiscovery` 是尊重这个字段的（`lib/discovery/controller.js:77`：`return config.enabled && (externalEnabled || permitted(agent));`），所以这一格为真就会把 `discover_tools` 发给该预设的会话，并挂上 discovery 的路由文本。
+
+后果：在设置页或 YAML 里把 Standard / Cordis / Minimal 任意一行关掉，那些预设的会话里 `ops_discover_tools` 照旧出现、照旧能调。PTC 两类（`ptc`、`ops-ptc`）不受影响：`mountConsumer` 的 PTC 分支是 `else if (plan.files)`，而 `files` 已经按 `enabled` 关掉了。
+
+### 改法
+
+`lib/presets/builtin.js` 新增导出 `modeDiscovery({ enabled, plan, config, native, provided, dynamic })`，把五次判断收成一处：
+
+```js
+export function modeDiscovery({ enabled, plan, config, native, provided, dynamic }) {
+    if (enabled !== true)
+        return false;
+    if (plan.ptc)
+        return config.dynamicTools === true;
+    return provided === true && dynamic !== false && native?.enabled === true;
+}
+```
+
+`applyResolvedMode` 的 discovery 一格改为 `modeDiscovery({ enabled, plan, config, native: discovery, provided: options.discovery !== undefined, dynamic: options.dynamic })`。只有显式 `enabled: true` 才算开着：调用方漏传时按关处理，与 `files` 等格子的 `enabled && …` 同一取向。
+
+### 测试
+
+`test/local/mode-discovery-disable.test.mjs` **11 条**：禁用行（native / PTC / 漏传 `enabled`）一律 false；启用 + discovery 行开着 → true；discovery 行关着 → false；调用方没给 discovery 行 → false；`dynamic: false` 仍能关掉启用的 native 行；PTC 行只认自己的 `dynamicTools`、不看 discovery 行；三条静态闸门（新接线在场、旧三元表达式已消失、「邻居」`files`/`shell`/`residentTools`/`replaceOfficial` 仍带 `enabled &&`）；外加一条自检证明闸门不是空转（用旧表达式反测匹配器）。
+
+### 证伪（逐条回退）
+
+| 回退 | 结果 |
+| --- | --- |
+| 删掉 `modeDiscovery` 里的 `if (enabled !== true) return false;` | exit 1，**3** 条红（禁用 native、禁用 PTC、漏传 `enabled`） |
+| 接线改回旧的三元表达式 | exit 1，**2** 条红（新接线在场、旧表达式已消失） |
+| 恢复 | exit 0，11 passed |
+
+全套 `bash test/local/run-all.sh` → `=== overall PASS`（**93** 入口，新增 `run mode-discovery-disable`）。
+
+### 没做的
+
+- 没有做真机 A/B（关掉一行、重启、看工具表）：判据是确定性的纯函数 + 静态接线，端到端要重启宿主并逐个预设开会话，代价大于它能补的信息。
+- 没有动 `mountModeDiagnostics(ctx, mode)` 的无条件挂载：那是 #753 的行为（内建模式都要能回答 `ops_status`），被关掉的行在诊断里报「未启用」是设计。
+
+### 影响面
+
+只有「mode 行被关掉」这一种状态的行为变了：以前关掉仍发 discovery，现在什么都不发。启用的行（默认）路径与产物完全不变。运行时改动，**要重启宿主才生效**。
