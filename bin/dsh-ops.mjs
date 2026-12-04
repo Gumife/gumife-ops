@@ -167,7 +167,7 @@ async function main() {
     case 'upgrade-host-pwsh':
       return commandUpgradeHostPwsh({ yes: values.yes, dryRun: values['dry-run'] })
     case 'result-cache':
-      return commandResultCache(positionals[1], { apply: values.apply === true, allHostsStopped: values['all-hosts-stopped'] === true, json: values.json === true, configFile: values.config })
+      return commandResultCache(positionals[1], { apply: values.apply === true, dryRun: values['dry-run'] === true, allHostsStopped: values['all-hosts-stopped'] === true, json: values.json === true, configFile: values.config })
     case 'bash-runtime':
       return commandBashRuntime(positionals[1], { yes: values.yes, dryRun: values['dry-run'], force: values.force, configFile: values.config, path: values.path, allHostsStopped: values['all-hosts-stopped'], json: values.json === true, sweep: values.sweep === true })
     case 'ladder':
