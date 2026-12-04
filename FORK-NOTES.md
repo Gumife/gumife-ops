@@ -3509,3 +3509,26 @@ registrar 改调它，并按 `failed` 分账：有谓词抛错记 `predicate-fai
 **影响面**：`lib/publication/ptc.js`、`lib/projections/ptc/loader.js`、`lib/capabilities/sdk.js`。运行时改动，**要重启宿主才生效**。
 
 **文件**：`lib/publication/ptc.js`、`lib/projections/ptc/loader.js`、`lib/capabilities/sdk.js`、`test/local/ptc-lazy-publication.test.mjs`（新）、`test/local/run-all.sh`、`docs/ptc-sdk-loading.md`、`docs/PTC按需加载.md`、`docs/component-reference.md`、`docs/组件参考.md`、`docs/dynamic-tool-directory.md`、`FORK-NOTES.md`。
+## 第一百零四节：加载与交回各留一行台账
+
+**发现（活体验证时撞上的）**：第一百零三节的惰性注册在真机上确实生效——`ops_load_sdk({tools:['grep']})` 之后 `ops_grep` 可调用，`unload` 掉 `stat` 之后 `ops_stat` 从宿主工具表消失。但台账查不出这两件事：加载不写记录，而**文件类 API 的释放也不写**，因为 `unpublish()` 开头 `if (!dispose) return;`——文件类 API 从来没进过 `entry.published`，它们的可见性由 lease 的 `present` 管。结果是不注册的那一半交回，事后只能靠当时的工具表快照复述「我看见了」。
+
+**改法**：
+
+- `activate()` 现在返回布尔值：`true` = 这条名称此刻已有注册（本次发布或早已发布），`false` = 文件类（由 `rotateFiles()` 授予可见性）/ 非本 entry owner。
+- 台账写入从 `unpublish()` 移到 `step/end` 的两个分支，一次事件恰好一行：
+  - 加载：`site: 'ptc:load'`，`published: activate(entry, api) === true`；
+  - 释放：先在 `unpublish()` **之前**取 `entry.published.has(api)`，再记 `site: 'ptc:unload'`、`published`、`action: published ? 'unload' : 'release'`。
+- `tools` 一律取 `entry.definitions.size`，与 attach 的 `ptc:register` 同一口径。
+
+**为什么 `published` 必须在删之前取**：`unpublish()` 会 `entry.published.delete(api)`，之后再看就恒为 false，两种交回形态无法区分。
+
+**测试**：`ptc-lazy-publication.test.mjs` 7 → 9 条。两个锚点改为「选择 + 紧接一条记录」，新增「释放由调用方记一次」——切出 `unpublish` 函数体，断言其中不含 `publicationRecord`；以及自检「任一方向删掉记录都必须被抓」（用正则各删一行再跑闸门）。
+
+**证伪**：`sed` 删掉 `site: 'ptc:load'` 那一行 → 测试 exit 1，命中 `a load registers the API but leaves no ledger line`；还原后 9/9 绿。全套 `bash test/local/run-all.sh` → `=== overall PASS`。
+
+**文档**：`docs/ptc-sdk-loading.md` / `docs/PTC按需加载.md` 的「惰性注册与交回」一节各加一段台账读法（`ptc:load` / `ptc:unload` / `published` 的两种含义）。
+
+**影响面**：`lib/publication/ptc.js`（`activate` 返回值、`unpublish` 去掉自记、`step/end` 两分支记录）。运行时改动，**要重启宿主才生效**。
+
+**文件**：`lib/publication/ptc.js`、`test/local/ptc-lazy-publication.test.mjs`、`docs/ptc-sdk-loading.md`、`docs/PTC按需加载.md`、`FORK-NOTES.md`。

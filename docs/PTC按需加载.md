@@ -27,6 +27,8 @@ PTC 代理启动时只注册 `ops_inspect_local_file`、`ops_load_sdk` 与 `alwa
 
 释放一个从未加载的名称是无操作而不是错误。常驻名称由与加载相同的允许池检查拒绝：`inspect_local_file` 既不能选择也不能释放，`result` 仍可按需加载。释放回执与加载回执同形，只是 `costChars: 0`，因为这次没有新增字符。
 
+两个方向各在发布台账里留一行：`site: "ptc:load"` 记选择落地，`site: "ptc:unload"` 记交回。`published` 区分两种交回形态：`true` 表示注册已还给宿主，`false` 表示该名称由 lease 承载、只是撤销了授权，并没有注销任何注册。少了这个字段，文件类 API 的交回在台账里会一行都不留——`unpublish()` 对从未注册过的名称直接返回。
+
 先检查 Outcome.status 再使用 data。部分结果保留覆盖信息及 continuation；失败保留错误代码、影响状态和重试策略。加载器不执行文件操作，也不授予文件系统权限。本页不声称 token 基准或 IO 提速。
 
 ## 精简加载器指导
