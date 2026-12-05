@@ -110,6 +110,10 @@ user catalog appends entries and may not reuse a packaged id. A user catalog tha
 parsed or trusted is reported once and ignored — the packaged directory keeps working — because the
 whole point of the fallback is that a typo costs extra entries, not the row.
 
+**Retired here.** This checkout retires the `ops-ptc` preset (`RETIRED_MODES` in `lib/local/profile.js`),
+so no live row reaches this catalog: the section above describes upstream behaviour that does not run in
+this fork. The files stay so an upstream merge keeps its shape.
+
 Entries carry a trust tag: only `ops` entries may be rendered into a system prompt, because anything
 able to write the DSH home can influence a user catalog and a prompt must never carry that text.
 ## Explicit custom consumers
