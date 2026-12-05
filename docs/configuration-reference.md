@@ -91,6 +91,15 @@ tool result.
 comparison section. Both keys are YAML-only: the plugin page has no switch, and a saved `dsh-ops` row
 override replaces the packaged config as a whole, so add them explicitly after upgrading.
 
+### Disclosure tier
+
+`disclosurePolicy` on a `ptc` or `ops-ptc` row picks what the model sees before it has loaded
+anything. `on-demand` (the default, and the legacy path) keeps only the resident set in the first
+round and publishes `ops_load_sdk` so the rest can be loaded; `full` publishes every selectable API
+in the first round and withdraws the loader, because there is nothing left to load. A row without a
+PTC surface refuses the key instead of carrying it silently, and a bundle switch that turns dynamic
+loading off hands a `full` row back to `on-demand`. An upgrade, a save, or a mode switch never selects
+`full` on its own.
 ## Explicit custom consumers
 
 ```yaml
