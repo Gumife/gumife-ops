@@ -4933,3 +4933,27 @@ if (denied) { … }
 影响面：返回值由 `void` 变数组（全仓库只有 `runtime.js` 一个调用点，已同步）、多一行 stderr 日志、两份文档。
 属运行时文件，**要重启宿主才生效**——本机当前没有 `niubash-prepared` 目录，所以这条日志在重启后也不会立刻出现，
 要等第一次用 Niubash 的 Bash 调用才走这段。
+
+## 第一百三十七节：失败的下一步建议改成「本步真能调用的调用」
+
+上游对应 `d78a3871`（`projections/ptc/next-step.ts` 是 `v0.5.5..main` 里的新增文件）。
+
+发现：`lib/projections/ptc/outcome.js` 的失败分支只会把 worker 自带的 `nextAction` 或本模块的 `FALLBACK_GUIDANCE` 拼上去，两处不实：
+
+- 「路径是目录」那条建议写死了 `ops_glob`。某一步不一定发布了它（native 预设、只读层、官方工具被替换的会话都可能没有），模型照着调只会拿到 unknown tool。
+- 分页观察（`status: 'partial'` + `continuation`）只交出一个不透明 token，没说下一步该调什么。上游 `continueReading()` 把它渲染成参数合法的调用。
+
+改法（新增 `lib/projections/ptc/next-step.js` 与 `.d.ts`）：
+
+- `continueReading(continuation)`：解 token，渲染成 `Continue this read with ops_inspect_local_file {"path":…,"offset":…}; a page that reports complete=true is the last one.`
+- `CHANGE_FIRST`：没有可执行建议时的通用句子。
+- `nextStepFor(tool, args, error, data, surface)`：目录（要求 `surface.callable` 里有 `ops_glob`）、编码（调用方本身是 `inspect_local_file`，或可调用面里有）、`REVISION_CONFLICT`（`stat` 优先，只读档不加「re-submit」）；`RESULT_PARTIAL` 且逐项带 `ERR_INVALID_ENCODING` 时点名那一条的路径。
+- `lib/projections/ptc/outcome.js`：`failure()` 增第 7 参 `recommended`（优先于 worker 文案与本地默认），`toOutcomeInner`/`toOutcome` 透传 `surface`，分页分支写 `nextAction`。
+- `lib/projections/canonical-output.js`：`canonicalOutput(tool, definition, surfaceFor)`，执行时 `surfaceFor?.(exec)`。
+- `lib/projections/native/runtime.js`：新增 `surfaceOf(exec)` = `{ callable: new Set(visibleNames(tools, exec.agent, exec.toolSet)), readOnly: policy?.mode === 'read-only' }`，交给 `canonicalOutput`。
+
+与上游的偏差（已写进注释）：本地有更细的 `FALLBACK_GUIDANCE`，所以 `CHANGE_FIRST` 只在「worker 没给文案 + `retry` 是 `after-input-change` + 本地也没有该 code 的默认文案」时使用（例如 `EDIT_CONFLICT`），否则保留本地那句更具体的。
+
+测试 `test/local/next-step-guidance.test.mjs` 25 条：目录/编码/修订三种建议的可调用面有无各一遍、`RESULT_PARTIAL` 点名坏项、伪造 token、`CHANGE_FIRST` 的生效条件、`toOutcome` 三处接线、`native/runtime.js` 与 `canonical-output.js` 的两条静态闸门。证伪：去掉 `recommended ??` → 3 红 exit 1；去掉 `surface` 透传 → 1 红；恢复 25 绿。
+
+影响面：两种预设的回执文案与 `nextAction` 字段；状态、`retry` 与权限都不变——建议只是一句可读的话，`errorPolicy` 仍是唯一判定来源。

@@ -32,12 +32,14 @@ check('C6 [行为记录] 内部续传串不校验，仅原样重放 args（非�
 
 const err = { error: { code: 'INVALID_ARGUMENT', message: 'inspect_local_file: path is a directory; choose a file, or list directory entries with the shell', nextAction: 'Correct the request or inspect the manifest.' } }
 const o5 = toOutcome('inspect_local_file', { path: 'E:/x/docs' }, err)
-// 保留 worker 的 code/message 与那句泛化建议，但允许投影层再补一句具体下一步（2026-11-17，G2）。
-check('C7 错误回执 -> 保留 code/message/nextAction 并补具体下一步', !!o5.error && o5.error.code === 'INVALID_ARGUMENT'
+// 2026-12-05（next-step 移植）：具体建议优先于 worker 那句泛化文案——目录错误叫它去看 manifest 是误导。
+// 没有可调用面时不得凭空点名一个没发布的工具；给出可调用面时才写进具体调用。
+check('C7 错误回执 -> 保留 code/message，nextAction 换成当前步骤能执行的那句', !!o5.error && o5.error.code === 'INVALID_ARGUMENT'
     && o5.error.message === err.error.message
-    && typeof o5.error.nextAction === 'string'
-    && o5.error.nextAction.startsWith('Correct the request or inspect the manifest.')
-    && /enumerate its entries with ops_glob/.test(o5.error.nextAction), o5)
+    && o5.error.nextAction === 'The path is a directory, not a file, and no directory-listing API is callable in this step; supply one concrete file path.', o5)
+const o5b = toOutcome('inspect_local_file', { path: 'E:/x/docs' }, err, { callable: new Set(['ops_glob']), readOnly: false })
+check('C7b 可调用面里有 ops_glob 时写成参数合法的调用', !!o5b.error
+    && o5b.error.nextAction.startsWith('The path is a directory, not a file. List its immediate entries with ops_glob {"path":"E:/x/docs","pattern":["*"]}'), o5b)
 
 const o6 = toOutcome('grep', args, { scannedFiles: 3 })
 check('C8 缺执行回执 -> RESULT_UNKNOWN', !!o6.error && o6.error.code === 'RESULT_UNKNOWN', o6)
