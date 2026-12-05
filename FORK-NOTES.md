@@ -4839,3 +4839,34 @@ cargo registry 也是空的、crates.io 走 schannel 报 `SEC_E_NO_CREDENTIALS` 
   这一节没有改变它。
 
 影响面：四个 payload 与四份收据都是运行时资产，**要重启宿主才生效**；源码换版不影响已加载的 JS。
+
+## 第一百三十四节：写根目录配错时说的是配置，不是 realpath
+
+发现：`lib/authority-paths.js:24` 的 `additionalWriteRoots()` 直接 `fs.realpathSync.native(root)`，
+目录不存在就抛裸的 `ENOENT: no such file or directory, realpath 'E:\…'`，到不了自己第 26 行的
+`SANDBOX_INVALID_ROOT: additional writable root must be an existing physical directory` 文案。
+上层 `lib/execution/jobs.js` 的 catch 把这句当成基础设施故障，回给模型的是
+`DSH execution infrastructure failed, not a user authorization denial: ENOENT: …`——配置里少建一个目录，
+被说成「执行器坏了」，而且报错里带着操作者的绝对路径。
+
+改法：新增模块内 `invalidRoot(root, reason)`，把 `realpathSync.native` 与随后的 `statSync` 都包进 try，
+失败时抛同一条 `SANDBOX_INVALID_ROOT` 并附原因：
+
+- 不存在：`(the path does not exist, ENOENT)`；
+- 存在但不是目录：`(resolves to "…", which is not a directory)`；
+- 是目录但不是配置里那个写法（软链/联接）：`(resolves to "…", not the configured spelling)`；
+- 解析成功却读不了：`(resolved to "…" but cannot be inspected, EACCES)`。
+
+`SANDBOX_INVALID_ROOT` 前缀与「must be an existing physical directory」原句都没动（全仓库没有别处依赖它的精确文本，
+改的只是尾巴），所以既有调用点的分类不变，变的只是那一句能不能指导人改配置。
+
+新增 `test/local/authority-write-roots.test.mjs` 7 条（已注册，`run-all.sh` 现 **101 入口**）：
+不存在的根（断言 `SANDBOX_INVALID_ROOT` 前缀、回引配置值、含 `the path does not exist, ENOENT`、**不再**以 `ENOENT` 开头、不含 `realpath`）、
+文件、junction（`symlinkSync(..., 'junction')`，Windows 无需特权）、`a/./b/../b` 这种等价写法仍按 canonical 通过、
+无授权时返回 `[]`、授权仍进 `fileWriteRoots`/`sessionAnchors`、以及一条静态闸门（`additionalWriteRoots` 到 `sessionAnchors` 之间
+两处 `try` 都在、旧的裸 `const physical = fs.realpathSync` 不再出现）。
+
+证伪：`git show HEAD:lib/authority-paths.js` 覆盖回去 → 4 红（前三条 + 静态闸门），恢复后 7 全绿；
+全套 `bash test/local/run-all.sh`（101 入口）`=== overall PASS`。
+
+影响面：运行时改动，**要重启宿主才生效**；只影响「配置里给了不存在的写根」这一条路径的错误文案。
