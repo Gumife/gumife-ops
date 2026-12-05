@@ -4980,3 +4980,24 @@ if (denied) { … }
 测试 `test/local/batching-surface-notice.test.mjs` 23 条：等待豁免（含 `job_output`、含「字符串里提到不算」、含两条普通 dispatch 仍算单操作）、五种 surface 的 bypass 文案、plan/shape 不看 surface、latch 透传、两条静态闸门。证伪：去掉 `WAITING_TOOL` 合取 → 4 红；`bypassNotice(undefined)` 忽略 surface → 10 红。
 
 影响面：只改「挨了通知时说什么」和「什么时候算在等」，不改变判定的三类与一次一会话的闸门；`surface === undefined` 的旧路径文案逐字不变。
+## 第一百三十九节：首轮曝光档位由一份计划决定（上游 #986/#979）
+
+**发现。** 上游把「首轮看到什么」从两处各写一遍改成一份 `disclosurePlan()`：发布与诊断都读它，
+所以一个「可加载但未加载」的 API 不会被诊断报成缺失。本地原先在 `lib/publication/ptc.js` 里
+直接拼 `resident`/`pool`/`loadable`，诊断端 `lib/integration/diagnostics.js` 又把期望名单抄了一遍，
+并且只有 on-demand 一种档位。
+
+**改法。** 新增 `lib/ptc/disclosure.js`（`disclosurePlan(config, resident, dynamic)` → `{ full, pool,
+firstRound, loader, loadable }`）：`full` 档把 `allowedTools + result` 放进首轮、把加载器置 false，
+`on-demand` 档保持原样。接线：`parsePtcConfig` 接受并校验 `disclosurePolicy`（默认 on-demand，非法值
+抛 `disclosurePolicy must be "on-demand" or "full"`）；`resolveModeConfig` 加键并拒绝非 PTC 行；
+`resolveIntegrationConfig` 只在 `profile: ptc` 放行；`effectiveMode` 在全局关掉动态加载时把 full 退回
+on-demand；`builtin.js` 把解析值带进发布切片；发布端 `resident = new Set(plan.firstRound)`、
+`if (plan.loader) publish(load_sdk)`；诊断端用同一份计划推 `firstRound + loader`。
+
+**证伪。** `resident` 改回 `plan.pool` → 1 红；加载器改回只看 `gate.dynamic` → 1 红；去掉非 PTC 行
+校验 → 1 红。恢复后 `test/local/ptc-disclosure.test.mjs` 20 条全绿，全套 106 入口 PASS。
+
+**影响面。** 不配该键的行完全不变（默认 on-demand）。选择 `full` 后 `ops_load_sdk` 不再发布，
+诊断也不再把它算进期望；`bash-selfheal` 与 `batching-surface-notice` 两条静态闸门跟着改成新形状
+（前者仍要求池里没有 bash，后者改为读 `plan.loader`）。运行时改动，要重启宿主才生效。

@@ -84,8 +84,12 @@ test('bash is requestable only where a shell owner exists', async () => {
 test('bash never enters the publication pool', async () => {
     const source = await read('publication/ptc.js');
     const pool = source.slice(source.indexOf('const pool = new Set('), source.indexOf('const owns = '));
-    assert.ok(pool.includes("['result']") || pool.includes("'result'"), 'the pool line is unchanged');
+    // Since the disclosure tier landed, the pool is derived rather than restated; the
+    // plan still names only resident/alwaysLoaded/allowedTools and result, never bash.
+    assert.ok(pool.includes('plan.pool'), 'the pool comes from the disclosure plan');
     assert.ok(!pool.includes('BASH_TOOL'), 'the pool feeds definition(), which has no shell schema');
+    const plan = await read('ptc/disclosure.js');
+    assert.ok(!plan.includes('BASH_TOOL') && !plan.includes('bash'), 'the plan has no shell slot to leak');
 });
 
 test('a bash request is answered by the owner, not by the pending set', async () => {

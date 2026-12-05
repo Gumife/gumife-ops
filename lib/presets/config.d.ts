@@ -6,13 +6,15 @@
  * and a malformed row still fails loud and names the offending key.
  */
 import { type ResolvedConfig } from '../config.js';
-import { type PtcConfig } from '../ptc/config.js';
+import { type DisclosurePolicy, type PtcConfig } from '../ptc/config.js';
 import { type Field } from '../settings/schema.js';
 import type { ModeId } from './types.js';
 /** One mode row's resolved configuration. */
 export interface ModeConfig extends ResolvedConfig {
     allowedTools: PtcConfig['allowedTools'];
     alwaysLoaded: PtcConfig['alwaysLoaded'];
+    /** Explicit first-round disclosure tier; the default 'on-demand' is the legacy path (#986). */
+    disclosurePolicy: DisclosurePolicy;
     /** Publish Bash for this preset's sessions. */
     bash: boolean;
     /** Hide the official Windows shell by default while Bash is available. */
