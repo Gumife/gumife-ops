@@ -4596,7 +4596,7 @@ R8 行的 retained 文案原来是 `current-generation-unknown - no resolved con
 
 `current` 为 `null` 的真原因是调用方式：`lib/cli/report.js:57` 的 `readRowConfig(undefined)` 直接返回 `{}`，`resolveShells({})` 于是选随包的 Niubash（`runtime/win32-x64/niubash/niu.exe`），`currentBashIpcIdentity()` 在它旁边找不到 `usr/bin/msys-2.0.dll`，catch 成 `null`。带上配置就恢复正常：`node bin/dsh-ops.mjs bash-runtime status --config <{\"bashPath\":…}>` 报 `current: \"b234ba041d376d3215bb8965\"`、该条目 `current: true`、`engine: \"msys\"`。
 
-改法（`lib/disk/status.js` 的 `bashIpcReclaim`）：`current === null` 时按有没有 `ctx.bashFile` 分两种文案，都点名 `--config <row.json>`；原来的整句删掉。`README.md` 的「卸载与查看状态」补一句同样的说明。
+改法（`lib/disk/status.js` 的 `bashIpcReclaim`）：`current === null` 时按有没有 `ctx.bashFile` 分两种文案，都点名 `--config <file> holding this row's bashPath`；原来的整句删掉。`README.md` 的「卸载与查看状态」补一句同样的说明，并写明文件里要放的是**模式段的键**——整行 `config` 直接传会被 `unknown key(s) "ptc"` 拒掉（`readRowConfig` → `resolveConfig` 只认扁平键，`lib/cli/report.js:57`）。
 
 新增 `test/local/disk-status-current-unknown.test.mjs` 2 条（无 `bashFile`；`bashFile` 指向没有 MSYS 的路径），已注册进 `run-all.sh`。证伪：改前两条都红（第一条 evidence 不含 `pass --config`，第二条 `reason` 是 `nothing-reclaimable`——因为 `C:\Program Files\Git\bin\bash.exe` 真能算出身份，测试改用临时目录里的假路径）。
 
