@@ -167,6 +167,7 @@
     "bin",
     "cordis.patch.yml",
     "prompts",
+    "catalogs",
     "dsh-plugin.json",
     "docs/assets/icon.png",
     "locale",

@@ -42,10 +42,21 @@ test('a file is rejected as a directory problem, not as unreadable', () => {
     assert.ok(error.message.includes(JSON.stringify(file)));
 });
 
-test('a symlinked grant is named as a spelling problem', { skip: process.platform === 'win32' && process.env.DSH_TEST_SYMLINKS === '0' }, () => {
+test('a differently spelled grant is named as a spelling problem', { skip: process.platform === 'win32' && process.env.DSH_TEST_SYMLINKS === '0' }, () => {
+    // A symlink exercises the realpath branch on POSIX. Windows would need a reparse
+    // point, which the test sandbox refuses for minutes before EPERM — so there a
+    // case-variant spelling resolves to the same physical directory and still differs
+    // from the configured spelling, which is the same branch.
     const link = path.join(sandbox, 'linked');
-    symlinkSync(real, link, 'junction');
-    const error = threw([link]);
+    let granted;
+    if (process.platform === 'win32') {
+        granted = path.join(sandbox, 'GRANTED');
+    }
+    else {
+        symlinkSync(real, link, 'junction');
+        granted = link;
+    }
+    const error = threw([granted]);
     assert.match(error.message, /not the configured spelling/u);
     assert.match(error.message, /resolves to /u);
 });
