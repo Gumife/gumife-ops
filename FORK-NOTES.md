@@ -4957,3 +4957,26 @@ if (denied) { … }
 测试 `test/local/next-step-guidance.test.mjs` 25 条：目录/编码/修订三种建议的可调用面有无各一遍、`RESULT_PARTIAL` 点名坏项、伪造 token、`CHANGE_FIRST` 的生效条件、`toOutcome` 三处接线、`native/runtime.js` 与 `canonical-output.js` 的两条静态闸门。证伪：去掉 `recommended ??` → 3 红 exit 1；去掉 `surface` 透传 → 1 红；恢复 25 绿。
 
 影响面：两种预设的回执文案与 `nextAction` 字段；状态、`retry` 与权限都不变——建议只是一句可读的话，`errorPolicy` 仍是唯一判定来源。
+## 第一百三十八节：教学只在真正发布的工具面上说话
+
+上游对应两条：`520695f4`（#893：`wait_agent` / `job_output` 的调用本身就是等待，不该被当成「单操作」）与 `995d7538`（#1045 §3：教学只点名本 scope 真正发布的工具）。
+
+发现（两条都在本地可复现）：
+
+- `analyzeProgram` 的 `WAITING` 只认 `wait: true` 与字面 `job_output(`，所以一个只调 `tools.wait_agent({})` 的程序既不是 waiting、又不是批处理结构，会白挨一条「你只做了一件事」的 shape 通知——而那一步的正确形状就是只等一次。
+- `noticeText('bypass')` 把五个文件 API 和 `tools.ops_load_sdk` 写死在文案里。scope 少发布一个（native 预设、`dynamic: false`、只读策略、官方工具替换）时，这行字就是在教模型调不存在的名字；这与第五十七节修的「提示词里留死指针」是同一类错。
+
+改法：
+
+- 新增 `WAITING_TOOL = /^(?:wait_agent|job_output)$/u`，`isWaiting` 改成 `WAITING.test(code) || sites.some(...)`——只在**真实 dispatch 点**上判，字符串里提到 `job_output(` 不算；`WAITING` 正则收窄成 `\bwait\s*:\s*true\b`。
+- `noticeText(category, surface)`（第二参由 `shape` 改为 `surface`，`shape` 从来没被读过，与上游 `9fed9bb3` 一致）；`bypass` 分支交给新的 `bypassNotice(surface)`：
+  - `surface === undefined` 时**原样**保留旧三行，行为不变；
+  - 有 surface 时 `available = loader ? resident ∪ loadable : resident`，`fileWorkHint(available)` 只列真正可达的文件 API（全在才用原句，否则 `Do file work with the APIs this scope publishes: …`，一个都没有就指向官方工具）；
+  - loader 在就按「全可达 / 一个都没有 / 部分可达」三种说法之一收尾；loader 不在就删掉整句 `ops_load_sdk`，改说「直接调」。
+- `createProgramLatch().observe(agent, code, surface)` 透传；`lib/publication/ptc.js` 新增 `guidanceSurface(agent) = { loader: gate.dynamic !== false && pool.has('load_sdk'), resident: [...resident].map(publicToolName), loadable: allowedApis(agent).map(publicToolName) }`，观察点改成 `shapeLatch.observe(agent, code, guidanceSurface(agent))`。
+
+**有意不搬的部分**（写在这里免得下次重新发现）：上游 875 行里的 `renderBatchingGuidance` / `replaceLoaderLesson` / `replaceSandboxLesson` / `outputModeFromInstructions` / `renderOutputLesson` 依赖两个本地没有的前提——指导文件里有 `## Sandbox permissions` 段与 `__DSH_OUTPUT__(` 标记，且整份文件都会送达。本地只教 `prompts/batching-guidance.md` 的 first-request 摘录（成本取舍，见第二十二节），文件结构也不同（多了 `## Anti-pattern, and its rewrite`、没有沙箱段），那套替换机器没有可改写的目标。要搬的前提是先重写随包指导文件，这是内容决定，不是代码决定。
+
+测试 `test/local/batching-surface-notice.test.mjs` 23 条：等待豁免（含 `job_output`、含「字符串里提到不算」、含两条普通 dispatch 仍算单操作）、五种 surface 的 bypass 文案、plan/shape 不看 surface、latch 透传、两条静态闸门。证伪：去掉 `WAITING_TOOL` 合取 → 4 红；`bypassNotice(undefined)` 忽略 surface → 10 红。
+
+影响面：只改「挨了通知时说什么」和「什么时候算在等」，不改变判定的三类与一次一会话的闸门；`surface === undefined` 的旧路径文案逐字不变。
