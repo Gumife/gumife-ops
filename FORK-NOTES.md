@@ -5020,3 +5020,33 @@ on-demand；`builtin.js` 把解析值带进发布切片；发布端 `resident = 
 Windows 上建 junction 在沙箱里要等 30 秒才 EPERM，改为用大小写变体命中同一分支，7 条恢复全绿。
 
 **影响面。** 只新增模块与配置键，不改任何现有工具面；用户目录里的条目此刻还没有消费方（下一步接 `discover_tool`/`ops_tool_info`）。
+
+## 第一百四十一节：目录模式接上 `discover_tool` / `tool_info`，选中的工具在下一步挂载（上游 #1023/#1047）
+
+**发现。** 第一百四十节只落了索引与配置键，没有消费方：`ops-ptc` 行仍然发布 `ops_load_sdk` 并让模型
+逐个加载 SDK。上游的做法是把行切成「目录模式」——首轮只发布 `ops_discover_tool` 与 `ops_tool_info`，
+模型按 id 选中后，执行器在 step 边界挂载，卸载时再交回注册。
+
+**改法。**
+- 新增 `lib/projections/ptc/discovery.js` 与 `tool-info.js`（从上游 TS 手工移植）：参数/输出 schema、
+  `requestedIndexQuery`（只认 `query`/`limit`，`id:` 前缀必须过目录自己的 id 语法，limit 1–16）、
+  `requestedToolInfoId`（只认一个 `id`）。两个 definition 都把失败回执抬到顶层，成功形状直接透传。
+- `lib/publication/ptc.js`：`catalog = gate.typedDiscovery === true` 时池子改成
+  `[...PTC_RESIDENT_TOOLS, ...config.allowedTools, 'result']`、首轮为空；加载随包/用户目录；
+  `permitted` 认 `discover_tool`/`tool_info`；新增单一准入谓词 `indexable`（池内 + 策略允许），
+  搜索结果、精确选中、挂载与提示词目录共用它；`discover_tool` 分支支持搜索与 `id:` 选中，
+  `tool_info` 报「本作用域实际发布的描述」（先读 `tools.get`，再回落执行器定义）；step/end 把
+  `pendingIndex` 提升为 `selectedIndex` 并 `syncIndexTools`（挂载/交回执行器），sandbox 变更丢弃
+  不再允许的条目，teardown 释放全部索引注册；提示词目录只渲染 `source === 'ops'` 的条目。
+- 接线：`lib/presets/defaults.js` 的 `ops-ptc` 行加 `typedDiscovery: true`；`modeGate` 多带一个
+  `typedDiscovery`；`lib/consumer/mount.js` 在目录模式下把 `resident` 置 false，并跳过
+  `mountReplacements`（目录自己点名要调哪个 OPS API，再藏一份官方同名工具只会让提示词和工具表打架）。
+
+**证伪。** 把 `if (plan.loader && !catalog)` 改回 `if (plan.loader)`、把 `entry.pendingIndex.add(item.id)`
+改成 `void item.id` → `test/local/ptc-catalog.test.mjs` 的接线闸门 1 红（共 9 通过 1 失败）；恢复后 10 条全绿。
+改形状期间另有两处旧静态断言按新契约更新：`batching-surface-notice` 的 `loader:` 断言加 `&& !catalog`、
+`ptc-disclosure` 的 selected/loader/池子三条正则改成目录分支。全套 108 入口 `=== overall PASS`。
+
+**影响面。** 打开目录模式的行（目前只有内置 `ops-ptc`）在重启后首轮只看到 `ops_discover_tool`/`ops_tool_info`，
+其余工具按选中逐步出现；`ops_load_sdk` 不再发布。其它行完全不变。运行时改动，要重启宿主才生效。
+
