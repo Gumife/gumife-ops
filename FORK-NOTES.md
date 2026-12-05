@@ -4734,3 +4734,43 @@ R8 行的 retained 文案原来是 `current-generation-unknown - no resolved con
 以及 `surfaceOp: replace`（宿主裁掉旧结果时面板仍保留细节）。本地 `lib/panel/events.js` 只认六类事件，要这些得单独排。
 
 影响面：`lib/panel/collect.js` 是运行时改动，要重启宿主才生效。
+
+## 第一百三十二节：面板认得宿主新增的四类事件，裁剪过的工具结果不再占两格
+
+发现：上一节记的「功能增长」在本机是**天天在发生**的事，不是理论可能。解压本会话日志
+`C:/Users/17152/.dsh/sessions/--E-deepseek-workspace--/session-c0489c35-a6cc-43f8-975e-f6f607f84dfc/session.v4.jsonl.zstd`
+（28.2 MB，`node:zlib.zstdDecompressSync`）按类型计数：`tool/ptc-dispatch-start` 4920、`tool/ptc-dispatch` 4918、
+`job/registered` 2904、`job/settled` 2902、`agent/inbox/spliced` 601、`todo/write` 18。
+本地 `lib/panel/events.js` 的 `projectEvent` 只认六类，这六类落到 `default: return base`——只有 `seq/time/type`，
+没有名字、没有 payload，于是面板上是一串空行。另外宿主的工具结果裁剪会带 `surfaceOp: {op:'replace', …}`，
+本地不认，被裁的旧结果与替换行各占一格。
+
+改法（只动本地，不整目录覆盖）：
+
+- `lib/panel/events.js` 与 `lib/panel/types.js` **整文件换成上游 0.5.7 的版本**。换之前逐项核对：本地那份是上游的严格子集
+  （`case` 列表全在、`export function projectEvent` 同名、`./types.js` / `./config.js` 同路径、无本地独有代码），
+  所以覆盖不会回退任何本地修复。新增内容：`argumentText()`（PTC 参数是分离的 JSON，字符串原样保留）、
+  `replacement()`（只认 `op === 'replace'`、`startSeq === endSeq`、`startSeq < seq`，且 `sourceEventSeqs` 存在时必须含该 seq）、
+  四类事件投影、`position()` 与非负整数校验（`start`/`insertedCount`/`removedCount`、`surfaceOp` 的两个端点、`sourceEventSeqs`）。
+- `lib/panel/fold.js` **就地改**，不覆盖：上游那一版把 `eventTypes`/`toolCallsByName` 写成普通对象 `{}`，
+  正好回退第一百一十六节（L16）的 `Object.create(null)` 修复。就地改的十一处：
+  `CALL_NAME_LIMIT = 2048`；`replacedSeq()`/`replacementTargets()`；`conversation`/`trace` 从数组换 `Set`
+  （替换时要能先腾出槽位再放进替换行，数组做不到）；`callNames` Map（作业事件只带 callId，名字要靠前面的 `tool/call`）；
+  `dropped()` 改成返回计数（替换时 `droppedChars -= original.dropped`）；`rememberCall()`；
+  `tool/result` 分支整段重写；四类新事件的 case；输出 `conversation: [...conversation]`；
+  `limits.pruneReplacements` 与 `verify.notes` 首条。
+- 替换语义：`counters.toolErrors -= 1`（旧结果若失败，它不再算错）、删 conversation/trace 两个槽、
+  `pruneReplacements += 1`；替换行带 `supersedes`/`pruned`，文本后缀 ` · 已裁剪（替换 #N）`。
+  只有被后续替换中标的结果才留 `replacedResults`（`targets` 预先扫一遍），不留全量历史。
+
+新增 `test/local/panel-event-kinds.test.mjs` 54 条，注册进 `test/local/run-all.sh`（现 99 入口）：
+PTC 子调用/作业/收件箱插队/待办写入的投影，`surfaceOp` 四种拒绝（别的操作、跨节点、不倒向更早、来源清单不含它），
+`foldEvent` 的十一项形状校验两向，折叠后的 kind/lane/payload（作业名字从 callId 解析、失败作业 `lane: 'error'`），
+以及替换：旧行两个视图都消失、失败计数与 `droppedChars` 回退、`limits.pruneReplacements === 1`、`verify.notes[0]` 说明。
+
+证伪三次：`events.js` 去掉 `...replacement(event, seq)` → 2 红（`the operation is normalised`、`the named source event is kept`）；
+`fold.js` 去掉 `conversation.delete(original.conversation)` → 1 红（`the original result left the conversation`）；
+去掉 `pruneReplacements += 1` → 2 红（计数与说明）。各自恢复后 54 条全绿，全套 `bash test/local/run-all.sh`（99 入口）`=== overall PASS`。
+
+影响面：三个文件都是运行时改动，**要重启宿主才生效**。不过本机 profile `cordis.patch.yml:2946` 是 `panel: enabled: false`，
+面板没开，所以重启后也看不到差别——要看效果得先把面板那一行打开。
