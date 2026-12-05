@@ -45,7 +45,7 @@ const { readFileSync } = await import('node:fs')
 const source = readFileSync(new URL('../../lib/ptc/batching-guidance.js', import.meta.url), 'utf8')
 ok('the analyzer recognises waiting tools at a dispatch site', source.includes('WAITING_TOOL.test(match[1]'))
 const publication = readFileSync(new URL('../../lib/publication/ptc.js', import.meta.url), 'utf8')
-ok('the publication builds the surface from what it publishes', publication.includes('loader: plan.loader && pool.has(\'load_sdk\')') && publication.includes('loadable: allowedApis(agent).map(publicToolName)'))
+ok('the publication builds the surface from what it publishes', publication.includes('loader: plan.loader && pool.has(\'load_sdk\') && !catalog') && publication.includes('loadable: catalog ? [] : allowedApis(agent).map(publicToolName)'))
 ok('and hands it to the latch', publication.includes('shapeLatch.observe(agent, code, guidanceSurface(agent))'))
 
 console.log(`${pass} passed / ${fail} failed`)

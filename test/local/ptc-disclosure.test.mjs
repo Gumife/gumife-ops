@@ -119,14 +119,14 @@ const builtin = source('presets/builtin.js');
 
 test('the publication derives its disclosure from the plan', () => {
     assert.match(ptcSource, /const plan = disclosurePlan\(config, gate\.resident !== false, gate\.dynamic !== false\);/u);
-    assert.match(ptcSource, /const resident = new Set\(plan\.firstRound\);/u);
-    assert.match(ptcSource, /const pool = new Set\(plan\.pool\);/u);
+    assert.match(ptcSource, /const resident = new Set\(catalog \? \[\] : plan\.firstRound\);/u);
+    assert.match(ptcSource, /const pool = new Set\(catalog \? \[\.\.\.PTC_RESIDENT_TOOLS/u);
 });
 
 test('the publication keys the loader off the plan, not off the bundle switch alone', () => {
-    assert.match(ptcSource, /\? plan\.loader : resident\.has\(api\) \|\| entry\.selected\.has\(api\);/u);
-    assert.match(ptcSource, /if \(plan\.loader\)\n\s+publish\(entry, 'load_sdk'/u);
-    assert.match(ptcSource, /loader: plan\.loader && pool\.has\('load_sdk'\)/u);
+    assert.match(ptcSource, /api === 'discover_tool' \|\| api === 'tool_info'\n\s+\? catalog && gate\.dynamic !== false : api === 'load_sdk' \? plan\.loader && !catalog/u);
+    assert.match(ptcSource, /if \(plan\.loader && !catalog\)\n\s+publish\(entry, 'load_sdk'/u);
+    assert.match(ptcSource, /loader: plan\.loader && pool\.has\('load_sdk'\) && !catalog/u);
     assert.doesNotMatch(ptcSource, /if \(gate\.dynamic !== false\)\n\s+publish\(entry, 'load_sdk'/u);
 });
 
