@@ -100,6 +100,18 @@ in the first round and withdraws the loader, because there is nothing left to lo
 PTC surface refuses the key instead of carrying it silently, and a bundle switch that turns dynamic
 loading off hands a `full` row back to `on-demand`. An upgrade, a save, or a mode switch never selects
 `full` on its own.
+### Editable tool catalog
+
+`toolIndexFile` on an `ops-ptc` row (and only there) names a JSON catalog relative to the DSH home.
+Entries are `{id, name, description, executor}` with `version: 1`; ids match
+`^[a-z][a-z0-9._-]{0,63}$`, the file must be a regular file under 256 KiB with at most 256 entries,
+and `executor` must be a built-in OPS tool. The packaged `catalogs/ops-tools.json` is always read; a
+user catalog appends entries and may not reuse a packaged id. A user catalog that cannot be read,
+parsed or trusted is reported once and ignored — the packaged directory keeps working — because the
+whole point of the fallback is that a typo costs extra entries, not the row.
+
+Entries carry a trust tag: only `ops` entries may be rendered into a system prompt, because anything
+able to write the DSH home can influence a user catalog and a prompt must never carry that text.
 ## Explicit custom consumers
 
 ```yaml

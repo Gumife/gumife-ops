@@ -5001,3 +5001,22 @@ on-demand；`builtin.js` 把解析值带进发布切片；发布端 `resident = 
 **影响面。** 不配该键的行完全不变（默认 on-demand）。选择 `full` 后 `ops_load_sdk` 不再发布，
 诊断也不再把它算进期望；`bash-selfheal` 与 `batching-surface-notice` 两条静态闸门跟着改成新形状
 （前者仍要求池里没有 bash，后者改为读 `plan.loader`）。运行时改动，要重启宿主才生效。
+
+## 第一百四十节：随包的 JSON 工具目录与用户目录的信任分界（上游 #1023/#1028）
+
+**发现。** 上游 `ops-ptc` 不再把每个工具的 schema 塞进提示词，而是渲染一份紧凑目录（`catalogs/ops-tools.json`），
+条目可被用户文件扩展。信任分界是硬要求：只有随包条目能进系统提示词。
+
+**改法（本批只含索引这一层，工具接线见后续节）。** 新增 `lib/ptc/tool-index.js`：`parseToolIndex`
+（`version: 1`、256 条上限、id 语法 `^[a-z][a-z0-9._-]{0,63}$`、名称/描述必须是单行可打印文本——
+拒绝 Cc/Cf/Zl/Zp 整类字符，不再靠枚举）、`loadToolIndex`（先读随包 `catalogs/ops-tools.json`，
+用户文件经 `dshHome()` 围栏后追加，不得复用随包 id；用户文档损坏只在调用方给了 `onUserError` 时降级）、
+`searchToolIndex`（按词命中数排序，同分按 id，页大小 1–16）。随包目录 17 条从上游原样搬入；
+`package.json` 的 `files` 加入 `catalogs`。配置侧新增 `toolIndexFile`（`parsePtcConfig` 校验相对路径、
+拒绝绝对路径/盘符/`..`；`resolveModeConfig` 只允许 `ops-ptc` 行；`builtin.js` 带进 PTC 切片）。
+
+**证伪。** 去掉可打印字符检查 → 1 红；允许重复 id → 1 红；去掉 DSH home 围栏 → 1 红。恢复后
+`test/local/tool-index.test.mjs` 18 条全绿。顺带修 `authority-write-roots` 的一条环境脆弱断言：
+Windows 上建 junction 在沙箱里要等 30 秒才 EPERM，改为用大小写变体命中同一分支，7 条恢复全绿。
+
+**影响面。** 只新增模块与配置键，不改任何现有工具面；用户目录里的条目此刻还没有消费方（下一步接 `discover_tool`/`ops_tool_info`）。
