@@ -341,7 +341,7 @@ const surfaceSession = (texts, options = {}) => {
 };
 check('each head opens its own notice', () => {
   for (const category of ['plan', 'bypass', 'shape']) {
-    assert.equal(noticeText(category, analyzeProgram(SHAPE_ONLY)).startsWith(NOTICE_HEADS[category]), true, category + ' head must open its own notice');
+    assert.equal(noticeText(category).startsWith(NOTICE_HEADS[category]), true, category + ' head must open its own notice');
   }
 });
 check('a surface scan finds every delivered category', () => {
