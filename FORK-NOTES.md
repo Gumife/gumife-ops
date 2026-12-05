@@ -4653,3 +4653,53 @@ R8 行的 retained 文案原来是 `current-generation-unknown - no resolved con
 全套 `bash test/local/run-all.sh`（97 入口）`=== overall PASS`。
 
 影响面：`lib/session-shells.js` 是运行时改动，要重启宿主才生效；台账改动与新增枚举对已有记录无影响。
+## 第一百三十节：四份上游补丁（#409 / #870 / #892 / #814）
+
+发现：拿 `upstream/main`（`1caf4df2`，v0.5.4 之后 211 条）逐主题对拍，本地有四处还停在 0.5.4 的写法：
+
+1. **#409 `5a88d964`** — `lib/shells/session-execution.js:40` 的失败签名是 `couldn't create signal pipe|fatal error.*win32 error|sandbox_unavailable`。
+   msys-2.0.dll 把 per-user 共享段冲突报成 `CreateFileMapping S-1-5-21-…, Win32 error 5.  Terminating.`，
+   没有 `fatal error` 前缀，于是受限 token 打不开段的运行时故障被当成命令自己失败，把下一步指向命令或授权。
+2. **#870 `452624f4`** — `lib/niubash/runtime.js:183` 的 `prepareNiubash` 没有 `mode`，:188 无条件拒绝 prepared root
+   落在工作区里。默认 `DSH_HOME`（`~/.dsh`）位于家目录工作区时，危险全权限模式下的每次 Niubash 调用都会
+   被拒并教人搬 DSH_HOME。该边界只为「受限模式会给工作区打标签、按工作区门禁写」存在；全权限不构成对账户的
+   安全边界，拒绝只是删掉一个能用的配置。
+3. **#892 `c9ac1d57` 的另一半** — `lib/shells/tool.js:149-154`/`162-167` 的 `text`/`truncated`/`spillPath` 三个字段
+   没有 `description`。工具描述里有那句话（`lib/shells/prompt.js:12` 的 `BASH_PARSE_CONTRACT`），但字段级 schema 是
+   模型读的另一份投影，缺了它就要靠描述里的长句去推。
+4. **#814 `abb2d6f0`** — `lib/shells/host-contract.js:38` 的 promoted 渲染只写 `Use job_output … job_kill to stop the command`，
+   看着像只停一条命令。宿主 subprocess/job 层实际杀整棵进程树，命令顺手留下的守护进程（adb server、dev-server watcher）
+   一起陪葬。宿主拥有该语义，本仓库改不了它，渲染只能说实话。
+
+改法（逐条对上游语义，不整段搬）：
+
+- `lib/shells/session-execution.js:40` 签名加 `createfilemapping\b.*win32 error|`，并在上方补一行来源注释。
+  该判定仍排在 `silentCommand`（stdout 为空）与 `exitCode !== 0` 之后，命令自己打印这段文本时不受影响。
+- `lib/niubash/runtime.js:183` 解构加 `mode`，:190 改成 `if (workspaceRoot && mode !== 'danger-full-access' && (…))`；
+  文件头注释补「全权限保留账户自身权限，拒绝只为受限模式而设」。
+- `lib/shells/session-execution.js:71` 的 `prepareNiubash(...)` 调用补 `mode: policy.mode`。
+  缺省（不传 `mode`）仍走拒绝分支，安全默认不变。
+- `lib/shells/tool.js` 两段流字段补描述：`text` = `May be a partial fragment; check truncated before parsing.`、
+  `truncated` = `True when text is a lossy fragment, not complete JSON.`、`spillPath` = `Optional; not a completeness guarantee.`
+  （本地没有上游 8100 字节的最小预设预算闸，不需要为字节数缩句）。
+- `lib/shells/host-contract.js:38` 的 promoted 文案改成「job_kill 杀整棵进程树，包括命令留下并挂在它管道上的守护进程
+  （adb server、dev-server watcher）；这类进程先在自己的通道里停，或一开始就 detached 启动；守护型/长活工作该用
+  `run_in_background`」。
+
+新增 `test/local/upstream-shell-batch.test.mjs` 16 条：
+
+- #409 八条：冲突行单独出现 → `EXECUTOR_UNAVAILABLE` + `sandbox.runnerFailed: true` + `denied: false`；无 `fatal error` 前缀照样命中；
+  大小写不敏感；命令自己打印到 stdout → 保持自己的判定；只写 `createfilemapping` 不算；与 denial 签名同现时仍是运行时故障（`restriction` 不设）；
+  旧的 signal-pipe 签名不回退；干净退出不被改写成失败。
+- #870 三条：`read-only`/`workspace-write` 仍以 `/outside the session workspace/` 拒绝（先断言 fixture 的根真的嵌在工作区里）；
+  `danger-full-access` 的失败信息不含该句（fixture 是空 `niu.exe`，准备阶段自己失败，正合「不是边界拒的」这一判据）；
+  不传 `mode` 仍按安全默认拒绝。
+- #892 两条：两段 `stdout`/`stderr` 的三个描述逐字相等，`bytes` 不加描述；工具描述仍含同一契约。
+- #814 三条：promoted 渲染含 `whole process tree` / `adb server` / `run_in_background` / `Collect output with job_output`；
+  后台启动文案不带进程树说法；promoted 仍保留输出与 `still running after 120000ms`。
+
+证伪（逐处回退）：去掉 `createfilemapping` 签名 → 4 红；去掉 `mode !== 'danger-full-access'` → 1 红；
+去掉三处字段描述 → 1 红；promoted 文案退回旧句 → 1 红。各自恢复后 16 绿，全套 `bash test/local/run-all.sh`（98 入口）`=== overall PASS`。
+
+影响面：`lib/shells/session-execution.js`、`lib/niubash/runtime.js`、`lib/shells/host-contract.js` 是运行时改动；
+`lib/shells/tool.js` 的字段描述进本机工具 schema。都要重启宿主才生效。
