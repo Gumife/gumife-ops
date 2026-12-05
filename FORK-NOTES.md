@@ -4901,3 +4901,35 @@ if (denied) { … }
 全套 `bash test/local/run-all.sh`（102 入口）`=== overall PASS`。
 
 影响面：纯改名 + 注释，行为与错误码不变；运行时文件但无需重启即可验证（下一次 worker 非零退出走的还是同一分支）。
+
+## 第一百三十六节：一份准备好的 Niubash 只留一份，但要说出来
+
+发现（取舍③）：`lib/niubash/prepared-cache.js` 的 `reclaimPreparedNiubash(current)` 在每次准备成功后，
+把同一父目录下除当前版本以外的**所有** 64 位哈希目录都退役——包括**另一个 pin 已完成的正式副本**，
+只跳过另一个 pin 还在写的 `.stage-`。所以「一个版本胜出」是有意的设计（不想在每台机器上囤几份 400 MB 的运行树），
+但它当时完全不可见：目录就那么消失了，之后再切回那个 pin 只能重头准备一次。
+
+改法与取舍：**不改行为**，把契约写清、把结果说出来。
+
+- `reclaimPreparedNiubash(current)` 现在返回**实际退役掉的目录名数组**（`retirePreparedNiubash` 返回 false 的不计入）；
+  文档注释写明「每台机器一份、跨 pin 生效、正在写入的兄弟跳过」的理由与代价。
+- `lib/niubash/runtime.js` 的 `finally` 里调用点改成：退役非空时打一行
+  `dsh-ops: retired N superseded Niubash prepared runtime(s): <names>. One prepared payload is kept per host; 'dsh-ops cache reclaim' lists whatever remains.`
+  其余路径（准备失败、scratch/broken 清理）不变。
+- `lib/niubash/prepared-cache.d.ts` 的返回类型 `void` → `string[]`。
+- 文档：`docs/troubleshooting.md`（准备好根目录那段之后）与 `docs/常见问题.md` 同位置各加一段，写清「一份/机器」、代价、
+  以及「没有配置开关，想清残留用 `dsh-ops cache reclaim --apply --all-hosts-stopped`」。
+
+为什么不改成「只清自己 hash」：那样每换一次 pin 就会多留一份 400 MB 的教训课，而 `cache reclaim` 是显式命令、
+适合由人决定；自动囤积反而更像 bug。这条留作可回退的选择：真需要多 pin 并存时，删掉跨 hash 的退役条件即可。
+
+新增 `test/local/prepared-cache-policy.test.mjs` 6 条（已注册，`run-all.sh` 现 **103 入口**）：只认 64 位哈希命名空间、
+另一个 pin 的正式副本被退役且**按名字返回**、另一个 pin 的 `.stage-` 保留且不返回、自己的 staging 与 `.retired-` 被清、
+返回清单与实际消失的目录**双向一致**（报了却还在 / 还在却被报，都算错）、以及一条静态闸门（调用点用返回值打日志、`.d.ts` 是 `string[]`）。
+
+证伪：把 `if (retirePreparedNiubash(directory)) retired.push(name);` 改回只调用不收集 → 1 红（`a finished sibling is retired and reported by name`），
+恢复后 6 全绿；全套 `bash test/local/run-all.sh`（103 入口）`=== overall PASS`。
+
+影响面：返回值由 `void` 变数组（全仓库只有 `runtime.js` 一个调用点，已同步）、多一行 stderr 日志、两份文档。
+属运行时文件，**要重启宿主才生效**——本机当前没有 `niubash-prepared` 目录，所以这条日志在重启后也不会立刻出现，
+要等第一次用 Niubash 的 Bash 调用才走这段。
