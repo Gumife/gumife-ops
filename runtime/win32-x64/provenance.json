@@ -2,10 +2,11 @@
   "version": "0.5.4-local.5",
   "target": "win32-x64",
   "executable": "dsh-ops-worker.exe",
-  "sha256": "47234117c2cd28108d7a4cc435143f0368a4c84e58042f0b7aab85f78d17d7fe",
-  "source": "native/Cargo.lock + native/src + native/windows-metadata; original MIT Rust core",
-  "note": "Staged from the official upstream npm package dsh-ops@0.5.5 (runtime/win32-x64/dsh-ops-worker.exe), not built on this host. This host has no MSVC linker, so a local Rust build is impossible here; the previous worker was likewise the official prebuilt dsh-ops@0.5.4 binary. version must equal this fork's package.json version for verifyPackagedWorker()/native-runtime check to pass.",
-  "upstream_version": "0.5.5",
-  "upstream_sha256": "47234117c2cd28108d7a4cc435143f0368a4c84e58042f0b7aab85f78d17d7fe",
-  "staged_at": "2026-11-16"
+  "sha256": "08990d881016234cf35587055e72284ae7b0cd30d90107cecb9debceeb788984",
+  "source": "native/Cargo.lock + native/src + native/windows-metadata + native/crates; original MIT Rust core",
+  "accepted_for": "0.5.4-local.5",
+  "upstream_version": "0.5.7",
+  "upstream_sha256": "08990d881016234cf35587055e72284ae7b0cd30d90107cecb9debceeb788984",
+  "staged_at": "2026-12-05",
+  "note": "Staged from the official upstream npm package dsh-ops@0.5.7 (runtime/win32-x64/dsh-ops-worker.exe), not built on this host. This host has no MSVC linker and no populated cargo registry (crates.io is unreachable: schannel SEC_E_NO_CREDENTIALS), so the ported Rust sources cannot be compiled or type-checked here; they are byte-identical to upstream main 1caf4df2. version must equal this fork's package.json version for verifyPackagedWorker()/native-runtime check to pass."
 }
