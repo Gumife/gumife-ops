@@ -4870,3 +4870,34 @@ cargo registry 也是空的、crates.io 走 schannel 报 `SEC_E_NO_CREDENTIALS` 
 全套 `bash test/local/run-all.sh`（101 入口）`=== overall PASS`。
 
 影响面：运行时改动，**要重启宿主才生效**；只影响「配置里给了不存在的写根」这一条路径的错误文案。
+
+## 第一百三十五节：`denied` 不再既是一个导入又是一个局部布尔
+
+发现：`lib/execution/jobs.js` 在 worker 非零退出的分支里写了
+
+```js
+const denied = confined?.denialSignatures?.some(s => result.stderr.toLowerCase().includes(s.toLowerCase()));
+if (denied) { … }
+```
+
+而同一文件的第 13 行 `import { denied, authorityChanged, … } from '../permissions.js'` 才是那个构造策略拒绝的
+`denied(current, operation, required)`。局部绑定在块内遮蔽了导入，块里只用到自己的布尔，所以行为没错、也没有报错——
+但下一次在这个块里想调用 `denied()` 的人，拿到的是 `true`/`false` 而不是拒绝对象。属于「不会炸、会带人走错路」的一类。
+
+改法：局部改名 `deniedBySignature` 并加一句注释说明两者分工（stderr 签名匹配 vs 策略拒绝）；导入与第 152 行的
+`return denied(current, operation, required);` 都没动。
+
+顺带把这一类整体封住：新增 `test/local/import-shadowing.test.mjs` 4 条（已注册，`run-all.sh` 现 **102 入口**）：
+
+- 一个从 `import` 里提取绑定的解析器（跳过命名空间导入，认 `as` 重命名与默认导入），配一条 `const|let|var|function <name>` 的遮蔽检测；
+- 自检：喂一段故意遮蔽的源码必须报 `['denied']`，喂改名后的干净版必须报空——没有这条，后面那条永远绿也没意义；
+- 全量闸门：`lib/**/*.js`（跳过 `node_modules`）任何文件都不许遮蔽自己的导入，失败时列出 `文件: 名字`；
+- 两条针对 `jobs.js` 的定点断言（`const deniedBySignature = confined?.denialSignatures` 在、`if (deniedBySignature) {` 在、
+  `const denied = confined` 不在、导入与 `denied(current, operation, required)` 仍在）。
+
+写这条闸门之前先扫了一遍全仓库：改完 `jobs.js` 之后 `lib/` 下**零处**遮蔽，所以这条断言不会靠豁免维持。
+
+证伪：`git show HEAD:lib/execution/jobs.js` 覆盖回去 → 2 红（全量闸门 + 定点断言），恢复后 4 全绿；
+全套 `bash test/local/run-all.sh`（102 入口）`=== overall PASS`。
+
+影响面：纯改名 + 注释，行为与错误码不变；运行时文件但无需重启即可验证（下一次 worker 非零退出走的还是同一分支）。
