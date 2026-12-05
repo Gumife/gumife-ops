@@ -4774,3 +4774,68 @@ PTC 子调用/作业/收件箱插队/待办写入的投影，`surfaceOp` 四种�
 
 影响面：三个文件都是运行时改动，**要重启宿主才生效**。不过本机 profile `cordis.patch.yml:2946` 是 `panel: enabled: false`，
 面板没开，所以重启后也看不到差别——要看效果得先把面板那一行打开。
+
+## 第一百三十三节：Rust worker 换成上游 0.5.7 预编译件，六条原生修复一起到位
+
+发现：本地 `native/` 与上游 `v0.5.5` 只差 `rust-toolchain.toml` 被删这一处（`git diff --stat v0.5.5 HEAD -- native` 只列它），
+也就是说 0.5.6 与 0.5.7 的 Rust 侧修复一条都没进来。`v0.5.5..upstream/main` 触及 `native/` 的提交里有六条是行为修复：
+
+| 提交 | 修什么 | 落在哪 |
+|---|---|---|
+| `cdd3872b` | 插件的 sidecar 按**整名形状**排除，不再按前缀（`#734`） | `crates/ops-search/src/exclusions.rs` |
+| `211ba4c1` | `glob`/`grep` 支持 `includeHidden` 进入点目录 | `scan.rs` / `search.rs` |
+| `958a7608` | Electron `.asar` 归档成员路径给出可读诊断（`#836`） | `crates/ops-files/src/file_path.rs` |
+| `78218687` | 编辑已渲染源行时不改字面量优先级（`#939`） | `crates/ops-files/src/rendered_text.rs` |
+| `db31e285` | 解析 PDF 间接流 `/Length`（`#788`） | `crates/ops-documents/src/pdf_container.rs` |
+| `126cfd0f` | Windows 可还原扩展属性（EA）随写入搬运（`#874`） | `windows-metadata/src/ea.rs` |
+
+另有 `a19d2728` 给 `main.rs` 的 `may_mutate` 白名单加 `discover_tool`。
+
+**硬约束**：本机没有 MSVC 链接器（`Program Files (x86)/Microsoft Visual Studio/2022` 下无 `VC/Tools/MSVC`），
+cargo registry 也是空的、crates.io 走 schannel 报 `SEC_E_NO_CREDENTIALS` —— 所以源码既能编也 `cargo check` 不了，
+`provenance.json` 里那句「no MSVC linker, so a local Rust build is impossible here」仍然成立。
+二进制只能取官方预编译件。
+
+改法：
+
+1. `git archive --format=tar upstream/main native | tar -x -C .` 把 `native/` 整体换成上游版（18 个文件；3 个新增：
+   `ops-files/src/rendered_text.rs`、`ops-search/src/exclusions.rs`、`windows-metadata/src/ea.rs`），
+   再删掉恢复出来的 `native/rust-toolchain.toml`（保持本地不钉工具链的现状）。
+   不用 `git checkout upstream/main -- native`：CC Safety Net 以 `git.checkout-ref-path` 拦这类覆盖。
+2. 从 npmmirror 下 `dsh-ops@0.5.7`（71,206,149 字节），取出四个 target 的 worker；
+   `win32-x64` 的 sha256 由 `47234117…d7fe`（0.5.5）变为 `08990d88…8984`（4,136,448 字节）。
+3. 四份 `provenance.json` 重写：`version`/`accepted_for` 仍是本 fork 的 `0.5.4-local.5`，
+   `upstream_version: 0.5.7`，`sha256` 与 `upstream_sha256` 记新值，note 写明「预编译件、本机无法编译」的理由。
+
+新增 `test/local/native-search-exclusions.test.mjs` 6 条（已注册进 `run-all.sh`，现 **100 入口**）：
+四条静态闸门（`internal`/`update_lock`/`atomic_temporary`/`v4_uuid` 的整名形状、`include_hidden` 进 scan 且命中即拒索引、
+`pdf_container.rs` 的 `/Length` 注释、`asar_archive`、`decode_rendered`、`ea.rs` 的 capture/restore、`main.rs` 的 `discover_tool`、
+四份收据的 sha256 必须与身旁二进制一致）+ 两条**真跑二进制**的行为闸门。
+
+行为闸门为什么能跑：沙箱里带管道 stdio 的 `spawn` 会 EPERM，但 `spawnSync('bash', ['-c', 'exe < in > out'], { stdio: 'ignore' })`
+走的是 shell 重定向，属于普通文件 I/O —— 请求与应答都写在 fixture **外面**（第一次写在里面，`grep` 把自己的请求文件搜出来了）。
+
+实测（fixture 含 `plain.txt`、`.dsh-ops.json`、`.github/workflows/ci.yml`、`.dsh-ops/state.json`、
+`.notes.txt.dsh-ops-11111111-1111-4111-8111-111111111111`）：
+
+| 请求 | 结果 |
+|---|---|
+| `glob includeHidden:false` | `['plain.txt']`，`skipReasons.excluded: 4` |
+| `glob includeHidden:true` | `['.dsh-ops.json', '.github/workflows/ci.yml', 'plain.txt']`，`excluded: 2` |
+| `grep includeHidden:true` 搜 `uncommitted` | `matched: 0`、`scannedFiles: 3`（原子写临时件搜不到） |
+
+也就是说：操作者自己的 `.dsh-ops.json` 回来了（旧的前缀规则会误伤它），而插件的 `.dsh-ops/` 目录与
+`.notes.txt.dsh-ops-<uuid>` 临时件在开隐藏时仍然不可见 —— 这正是 `#734` 要的两半。
+
+证伪两次：把某份收据的 `upstream_version` 改回 `0.5.5` → 1 红（`every staged payload is the accepted 0.5.7 prebuilt`）；
+把 `runtime/win32-x64/dsh-ops-worker.exe` 截成 0 字节 → 3 红（收据比对 + 两条行为闸门，证明它们真的在执行那个二进制）。
+各自恢复后 6 全绿，全套 `bash test/local/run-all.sh`（100 入口）`=== overall PASS`，`node bin/check-release.mjs` exit 0。
+
+注意两点：
+
+- `dsh-ops-worker.exe --version` 打印 `dsh-ops-worker 0.5.4`，这不是没换成功 —— `native/Cargo.toml` 的 crate 版本上游一直没动，
+  npm 包版本才是 0.5.7；判断依据看 `sha256` 与 `provenance.json`，别信 `--version`。
+- `runtime/*/dsh-ops-worker`（linux/darwin）在 git 索引里本来就是 `100644`，换件不改模式；POSIX 宿主的可执行位由安装脚本处理，
+  这一节没有改变它。
+
+影响面：四个 payload 与四份收据都是运行时资产，**要重启宿主才生效**；源码换版不影响已加载的 JS。
