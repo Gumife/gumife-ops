@@ -4621,3 +4621,35 @@ R8 行的 retained 文案原来是 `current-generation-unknown - no resolved con
 
 证伪方式：本节属文档，无运行断言；已核对两份文件的锚点各只出现一次、插入后 `## 相关文档` / `## See also`
 前留有空行，`bash test/local/run-all.sh` 仍 `=== overall PASS`（96 入口）。
+
+## 第一百二十九节：延迟发布的三条失败都在没人看的地方消失
+
+第四遍复核换到并发/时序。`tools/change` 的合并调度、`session-shells` 的延迟对账、以及
+`publicationRecord` 的封闭形状凑到一起时，有三处失败既不报错也不留痕：
+
+1. **拒绝写入的 reason**。`lib/publication/publication-ledger.js` 的 `closedShape()` 只接受 `REASONS`
+   里的枚举值，不在其中的 `reason` 让 `record()` 直接返回 false（静默）。而 5b790789 自己在
+   `registrar.js:329` 与 `official-tool-hiding.js:284` 写的是 `reason: 'deferred-failed'`——不在列表里，
+   所以这两条「延迟那一趟抛了」的记录从来没落过盘。当时 `tools-change-batch.test.mjs` 只断言源码里
+   有这串字面量，等于把同一个错抄了一遍，一直是绿的。同类的还有 `lifecycle-failed`（`session-shells.js`
+   的 `reportListenerFailure`）与 `detach-failed`（`lib/discovery/controller.js`、`lib/publication/ptc.js`），
+   三个都补进 `REASONS`。
+2. **延迟对账抛成未捕获异常**。`lib/session-shells.js` 的 `scheduleReconcile` 在 `setImmediate` 里
+   只有 `try/finally`：`reconcile` 抛错时异常逃出回调（宿主没有调用者可以接住），而 `finally` 照常
+   兑现 `pending`，于是 `reloadBash()` 的等待者看到的是「跑完了」。补 `catch`：日志
+   `deferred bash reconcile failed: <cause>` + 台账 `{ layer: 'shell', site: 'shell:reconcile', reason: 'deferred-failed' }`。
+3. **挂接失败留半个 entry**。`attach()` 先 `entries.set(agent, entry)` 再 `agent.ctx.plugin(...)`；
+   `plugin` 抛错时 entry 留在表里，而 `entries.has(agent)` 是后续每一次 attach 的早退条件——该 Agent
+   此后永远拿不到 bash 层，且 `reconcilePass` 对 `!entry.ctx` 的条目默默 `continue`，一行日志都没有。
+   补 `catch`：`entries.delete(agent)` + 日志（带会话 id）+ 台账 `reason: 'attach-failed'`。
+
+新增 `test/local/session-shells-deferred-failure.test.mjs` 4 条：台账接受 `deferred-failed`（两条记录真的写进文件、
+未列出的类仍被拒）；扫 `lib/**/*.js` 每一处 `publicationRecord({` 之后的窗口，`reason` / `layer` 必须在枚举内
+（窗口式扫描是为了不重犯上面那个正则漏判）；真跑 `mountSessionBash` 造一个抛错的 gate，断言只报一次、带原因、
+后续 pass 不被卡死；再让 `agent.ctx.plugin` 先抛后成，断言第二次 attach 真的又调到了 plugin。
+
+证伪：删 `REASONS` 里的 `deferred-failed` → 5 红；`catch` 改成 `throw error` → 3 红；
+把 `entries.delete(agent)` 换成 `void 0` → 3 红（含「第二次 attempt 没到 plugin」）。恢复后 4 绿，
+全套 `bash test/local/run-all.sh`（97 入口）`=== overall PASS`。
+
+影响面：`lib/session-shells.js` 是运行时改动，要重启宿主才生效；台账改动与新增枚举对已有记录无影响。
