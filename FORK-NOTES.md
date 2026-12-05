@@ -4703,3 +4703,34 @@ R8 行的 retained 文案原来是 `current-generation-unknown - no resolved con
 
 影响面：`lib/shells/session-execution.js`、`lib/niubash/runtime.js`、`lib/shells/host-contract.js` 是运行时改动；
 `lib/shells/tool.js` 的字段描述进本机工具 schema。都要重启宿主才生效。
+
+## 第一百三十一节：同一份面板不再被两个折叠同时写（上游 `ad21b3e0` 的并发部分）
+
+发现：对拍上游 panel 那批（`ad21b3e0`，被 `9ff21681` 卷进来）时，本地 `lib/panel/collect.js` 只做了「读取共享」：
+`viewerText` 把 `panel.html` 的读缓存成同一个 Promise（`test/local/panel-races.test.mjs` 的 `viewerReads` 锁着），
+但**整次刷新没有去重**——同一 workspace 的两个会话并发折叠时，各自都会算一遍 `renderPanelHtml()`、各自 staged 一份、各自 rename。
+更糟的是暂存名是 `${file}.tmp-${process.pid}`：两个宿主（Desktop + CLI）写同一会话时共用同一个暂存名，
+先完成的一方 rename 走了文件，后一方 rename 找不到源文件，于是 `fail('viewer', …)` 报一次假故障；
+写或 rename 失败时那个暂存文件也没有人清。`data.json` 的写入（`:253-254`）同样是 pid 名、同样没有失败清理。
+
+改法（只改本地，不涉及事件类型那部分功能增长）：
+
+- 新增 `viewerWork` Map（key = `state.paths.html`）：`writeViewer` 变成薄壳，飞行中的刷新直接返回同一个 Promise，
+  `finally` 里删键；真正的渲染/写入抽成 `refreshViewer`。并发的第二个折叠因此等第一份字节，而不是再渲染一遍。
+- 新增 `replaceFile(file, text)`：暂存名换成 `${file}.tmp-${randomUUID()}`，`catch` 里先 `io.rm(staged, { force: true })`
+  再抛原错误（清理失败不覆盖原错误）。`panel.html` 与 `data.json` 两处写入都改走它。
+
+新增 `test/local/panel-races.test.mjs` 两条（该文件 4 条 → 6 条，13 条断言）：
+
+- `viewerWrites`：两个会话同一 workspace 并发折叠，用 `holdNextWrite` 卡住第一份暂存写入，
+  释放后断言暂存写入恰好 1 次、目录里没有 `.tmp-` 残留。没有去重时是 2 次。
+- `stagingNames`：让 rename 抛 `EBUSY`，断言失败的刷新**把自己的暂存文件删掉**、`panel.html` 不出现半截内容；
+  重试成功后收集两次暂存名，断言互不相同且都匹配 UUID 形态（而不是 pid）。
+
+证伪：去掉 `viewerWork` 去重 → `viewerWrites` 红（`2 !== 1`）；暂存名退回 `process.pid` 且去掉清理 → `stagingNames` 红。
+各自恢复后 6 条全绿，全套 `bash test/local/run-all.sh`（98 入口）`=== overall PASS`。
+
+未搬（判定为功能增长，不是缺陷）：上游同一批给面板加了 PTC 子调用、作业、收件箱插队、待办写入四类事件，
+以及 `surfaceOp: replace`（宿主裁掉旧结果时面板仍保留细节）。本地 `lib/panel/events.js` 只认六类事件，要这些得单独排。
+
+影响面：`lib/panel/collect.js` 是运行时改动，要重启宿主才生效。

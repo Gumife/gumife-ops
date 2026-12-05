@@ -7,7 +7,9 @@ import { createPanelCollector } from '../../lib/panel/collect.js';
 function memoryIo() {
     const files = new Map();
     const reads = [];
+    const writes = [];
     let holding;
+    let holdingWrite;
     const missing = () => Object.assign(new Error('ENOENT: no such file or directory'), { code: 'ENOENT' });
     const io = {
         async readFile(file, encoding) {
@@ -24,7 +26,15 @@ function memoryIo() {
         },
         async mkdir() { },
         async appendFile(file, data) { files.set(file, (files.get(file) ?? '') + data); },
-        async writeFile(file, data) { files.set(file, data); },
+        async writeFile(file, data) {
+            writes.push(file);
+            if (holdingWrite !== undefined && holdingWrite.test(file)) {
+                const gate = holdingWrite.gate;
+                holdingWrite = undefined;
+                await gate;
+            }
+            files.set(file, data);
+        },
         async rename(from, to) { files.set(to, files.get(from)); files.delete(from); },
         async stat(file) {
             if (!files.has(file))
@@ -34,12 +44,19 @@ function memoryIo() {
         async rm(file) { files.delete(file); },
     };
     return {
-        io, files, reads,
+        io, files, reads, writes,
         count: (test) => reads.filter(test).length,
+        countWrites: (test) => writes.filter(test).length,
         holdNextRead(test) {
             let release;
             const gate = new Promise((resolve) => { release = resolve; });
             holding = { test, gate };
+            return () => release();
+        },
+        holdNextWrite(test) {
+            let release;
+            const gate = new Promise((resolve) => { release = resolve; });
+            holdingWrite = { test, gate };
             return () => release();
         },
         json(suffix) {
@@ -51,6 +68,7 @@ function memoryIo() {
     };
 }
 const viewer = (file) => file.endsWith('panel.html');
+const stagedPanel = (file) => /panel\.html\.tmp-/u.test(file);
 const session = (id, cwd) => ({ id, header: { cwd } });
 const message = (seq, text) => ({ type: 'user/message', seq, time: 1000 + seq, data: { content: [{ type: 'text', text }] } });
 const options = (store, extra = {}) => ({ io: store.io, env: { DSH_HOME: 'C:/dsh-home' }, now: () => 1700000000000, ...extra });
@@ -120,7 +138,58 @@ async function foldReads() {
     assert.equal(log.bytes, Buffer.byteLength(store.json('fold-a.ndjson').text, 'utf8'),
         'the archived length is the log it was folded from');
 }
-// Each case runs on its own so one regression cannot hide the other three.
+// (5) 查看器整体去重: 同一份渲染在飞行中时，第二次折叠等它，而不是再写一遍。
+async function viewerWrites() {
+    const store = memoryIo();
+    const collector = createPanelCollector(options(store));
+    collector.observe(session('work-a', workspace('work')), message(1, 'a'));
+    collector.observe(session('work-b', workspace('work')), message(1, 'b'));
+    await collector.flush();
+    store.writes.length = 0;
+    const release = store.holdNextWrite(stagedPanel);
+    const first = collector.merge('work-a');
+    const second = collector.merge('work-b');
+    for (let ticks = 0; ticks < 32 && store.countWrites(stagedPanel) === 0; ticks += 1)
+        await new Promise((resolve) => setImmediate(resolve));
+    release();
+    await Promise.all([first, second]);
+    assert.equal(store.countWrites(stagedPanel), 1,
+        'the render in flight serves the second fold instead of being staged twice');
+    assert.equal([...store.files.keys()].filter((file) => /\.tmp-/u.test(file)).length, 0,
+        'no staging file is left behind');
+}
+
+// (6) 暂存名: 每次写入用独立 UUID 名字，写失败会清掉自己的暂存文件，不留下 .tmp-<pid>。
+async function stagingNames() {
+    const store = memoryIo();
+    const collector = createPanelCollector(options(store));
+    collector.observe(session('stage-a', workspace('stage')), message(1, 'a'));
+    await collector.flush();
+    // First refresh fails at the rename: it must not leave the staged copy behind.
+    const htmlFile = path.join(workspace('stage'), '.dsh-ops', 'panel', 'panel.html');
+    const originalRename = store.io.rename;
+    store.io.rename = async (from, to) => {
+        if (to === htmlFile)
+            throw new Error('EBUSY: the viewer is held open');
+        return originalRename(from, to);
+    };
+    await collector.merge('stage-a');
+    store.io.rename = originalRename;
+    const afterFailure = [...store.files.keys()].filter((file) => /\.tmp-/u.test(file));
+    assert.deepEqual(afterFailure, [], 'a failed write removes its staging file instead of leaving it behind');
+    assert.equal(store.files.has(htmlFile), false, 'and the viewer never appears with half-written bytes');
+    // The next refresh succeeds; its staging name is a UUID rather than a pid.
+    await collector.merge('stage-a');
+    assert.ok(store.files.has(htmlFile), 'the retry writes the viewer');
+    const staged = store.writes.filter(stagedPanel);
+    assert.equal(staged.length, 2, 'each refresh stages its own file');
+    assert.notEqual(staged[0], staged[1], 'a retry never reuses the staging name of the write that failed');
+    for (const file of staged)
+        assert.match(file, /\.html\.tmp-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u,
+            'the staging name is a UUID, not a pid');
+}
+
+// Each case runs on its own so one regression cannot hide the others.
 let checked = 0;
 const failures = [];
 for (const [name, run] of [
@@ -128,6 +197,8 @@ for (const [name, run] of [
     ['sealOrder', sealOrder],
     ['viewerReads', viewerReads],
     ['foldReads', foldReads],
+    ['viewerWrites', viewerWrites],
+    ['stagingNames', stagingNames],
 ]) {
     try {
         await run();
