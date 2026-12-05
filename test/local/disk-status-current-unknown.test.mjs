@@ -15,7 +15,7 @@ test('current generation unknown when no bash file was named', () => {
     const report = diskStatus({ home, tempRoot, workspace: home, config, bashFile: undefined });
     const row = rowR8(report);
     assert.equal(row.reclaimBlocked.reason, 'current-generation-unknown');
-    assert.match(row.reclaimBlocked.evidence, /pass --config <row\.json>/);
+    assert.match(row.reclaimBlocked.evidence, /pass --config <file> holding this row's bashPath/);
     assert.ok(!row.reclaimBlocked.evidence.includes('no resolved confined Bash runtime on this host'), 'the old false claim is gone');
 });
 
@@ -24,5 +24,5 @@ test('a bash file that carries no MSYS runtime names itself and the fix', () => 
     const row = rowR8(report);
     assert.equal(row.reclaimBlocked.reason, 'current-generation-unknown');
     assert.match(row.reclaimBlocked.evidence, /bash file .*bash\.exe/);
-    assert.match(row.reclaimBlocked.evidence, /pass --config <row\.json>/);
+    assert.match(row.reclaimBlocked.evidence, /pass --config <file> holding this row's bashPath/);
 });
