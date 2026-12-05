@@ -4589,3 +4589,15 @@ cordis, discovery, download-guard, delivery-gate, resultCache, panel, tui, disk,
 `lib/discovery/provider-search.js`（4 行）与它的 `.d.ts` 全仓库零引用：没有 import、`package.json` 的 exports 没有入口、测试与文档都不提。它做的是把 `ranked()` 用 `definition.name` / `description + search` 两个投影包一层，而 `lib/discovery/controller.js` 自己直接调 `ranked()`。
 
 删除两文件，`bash test/local/run-all.sh` 95 入口 `=== overall PASS`，无任何行为变化（纯死代码）。
+
+## 第一百二十七节：`disk status` 把「这次没给配置」说成「这台机器没有受限运行时」
+
+R8 行的 retained 文案原来是 `current-generation-unknown - no resolved confined Bash runtime on this host; every generation is retained`。本机实测这句话是假的：宿主读 `cordis.patch.yml`，其中 `minimal/standard/ptc/cordis/unrestricted` 五个段落都写着 `bashPath: C:\Program Files\Git\bin\bash.exe`，`confinedBash()` 因此建了 `<DSH_HOME>/dsh-ops/bash-ipc/b234ba041d376d3215bb8965` 这一代并给它写租约（`.ops-leases/` 里 pid 2172 / 34952 / 19412 各一条，只有 `confinedBash()` 会写租约）。
+
+`current` 为 `null` 的真原因是调用方式：`lib/cli/report.js:57` 的 `readRowConfig(undefined)` 直接返回 `{}`，`resolveShells({})` 于是选随包的 Niubash（`runtime/win32-x64/niubash/niu.exe`），`currentBashIpcIdentity()` 在它旁边找不到 `usr/bin/msys-2.0.dll`，catch 成 `null`。带上配置就恢复正常：`node bin/dsh-ops.mjs bash-runtime status --config <{\"bashPath\":…}>` 报 `current: \"b234ba041d376d3215bb8965\"`、该条目 `current: true`、`engine: \"msys\"`。
+
+改法（`lib/disk/status.js` 的 `bashIpcReclaim`）：`current === null` 时按有没有 `ctx.bashFile` 分两种文案，都点名 `--config <row.json>`；原来的整句删掉。`README.md` 的「卸载与查看状态」补一句同样的说明。
+
+新增 `test/local/disk-status-current-unknown.test.mjs` 2 条（无 `bashFile`；`bashFile` 指向没有 MSYS 的路径），已注册进 `run-all.sh`。证伪：改前两条都红（第一条 evidence 不含 `pass --config`，第二条 `reason` 是 `nothing-reclaimable`——因为 `C:\Program Files\Git\bin\bash.exe` 真能算出身份，测试改用临时目录里的假路径）。
+
+行为面只动报告文案：`reclaimableBytes` 仍是 0，`reason` 仍是 `current-generation-unknown`。租约永不清除与 `idleGeneration()` 要求「没有 `.ops-leases/`」这两条 fail-safe 属设计，不改。
