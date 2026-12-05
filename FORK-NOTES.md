@@ -4601,3 +4601,23 @@ R8 行的 retained 文案原来是 `current-generation-unknown - no resolved con
 新增 `test/local/disk-status-current-unknown.test.mjs` 2 条（无 `bashFile`；`bashFile` 指向没有 MSYS 的路径），已注册进 `run-all.sh`。证伪：改前两条都红（第一条 evidence 不含 `pass --config`，第二条 `reason` 是 `nothing-reclaimable`——因为 `C:\Program Files\Git\bin\bash.exe` 真能算出身份，测试改用临时目录里的假路径）。
 
 行为面只动报告文案：`reclaimableBytes` 仍是 0，`reason` 仍是 `current-generation-unknown`。租约永不清除与 `idleGeneration()` 要求「没有 `.ops-leases/`」这两条 fail-safe 属设计，不改。
+
+## 第一百二十八节：组件参考里交付门只有一行总览
+
+`docs/组件参考.md` 与 `docs/component-reference.md` 是「单个 dsh-ops 行为内置与显式消费者发布什么工具、
+参数是什么、需要什么权限」的规格书，每种能力都有成节的说明；只有本地独有的交付门停留在总览表的一行，
+细节全在 `docs/delivery-gate.zh.md` / `delivery-gate.md`，读规格书的人看不出它会做什么、有哪些键。
+
+改法：两份各加一节（中文「## 轮末交付门（本地分支独有）」，英文「## Turn-end delivery gate (local branch only)」），
+放在「## 相关文档」/「## See also」之前，内容包括：挂的是 `agent/turn-stopping` 而不是工具、失败如何回灌、
+七个键的默认值与作用表、跳过语义（拿不到工作区 / 找不到脚本 / 解释器 ENOENT / 插件自身出错都算跳过）、
+被打断的轮次不花预算、`DSH_DELIVERY_GATE` 开关、除 `enabled` 外的键在回合停下时现读、
+以及「只加一层、不接管回合」的边界。最后一行链到详细文档。
+
+键表与默认值取自 `lib/delivery-gate/config.js`（`ACCEPTED_KEYS`、`defaultScripts`、`enabled` 默认 false、
+`MAX_TIMEOUT_MS = 60 * 60 * 1000`）；`shell` 行按 `resolveBashShell` 的真实探测顺序写成
+`%ProgramFiles%` → `%ProgramFiles(x86)%` → 硬写的 `C:\Program Files`，并说明会跳过 WSL 启动器
+（`isWslLauncher`），都没找到时只写一行 `disabled:` 日志。
+
+证伪方式：本节属文档，无运行断言；已核对两份文件的锚点各只出现一次、插入后 `## 相关文档` / `## See also`
+前留有空行，`bash test/local/run-all.sh` 仍 `=== overall PASS`（96 入口）。

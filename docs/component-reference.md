@@ -278,6 +278,33 @@ page uses native Switch controls; see [configuration](configuration-reference.md
 
 ---
 
+## Turn-end delivery gate (local branch only)
+
+The `delivery-gate` section publishes no tools. It adds one `agent/turn-stopping` listener: when a turn
+stops, it runs the first file named in `scripts` that exists in the session workspace, and on a nonzero
+exit steers the tail of that output back as a user message — fenced, labelled as script output rather
+than user instruction, and asking the model not to declare the work delivered. One session receives at
+most `maxRounds` such re-steers.
+
+| Key | Default | Effect |
+| --- | --- | --- |
+| `enabled` | `false` | Mount switch; the settings page `Other` card can flip it, other keys are YAML-only |
+| `scripts` | `[verify.ps1, verify.sh]` on Windows (reversed elsewhere) | First existing file wins |
+| `shell` | empty | Interpreter for non-`.ps1` scripts; left empty, Windows probes `Git\bin\bash.exe` under `%ProgramFiles%`, `%ProgramFiles(x86)%` then a literal `C:\Program Files`, skipping the WSL launcher; with none it logs one `disabled:` line and does not take over the turn |
+| `maxRounds` | `2` | Caps re-steers only; past budget the script still runs and is still recorded, `0` keeps the diagnostic run |
+| `timeoutMs` | `900000` | One run's limit (60 minutes maximum); the whole process group is terminated at the deadline |
+| `minGapMs` | `15000` | Minimum gap between two automatic runs in the same turn; they never overlap |
+| `tailChars` | `1200` | Characters of the output tail carried into the re-steer |
+
+A `.ps1` script runs under `pwsh -NoProfile -NonInteractive -File`; anything else under `shell`. No session
+workspace, no matching script, a missing interpreter (`ENOENT`), a failed launch or a plugin fault all
+count as skipped rather than failed, and an interrupted turn spends no re-steer budget.
+`DSH_DELIVERY_GATE=0` disables and `=1` enables it without editing the profile. Every key except
+`enabled` is read when the turn stops, so a save applies from the next turn; `enabled` is a mount and
+reloads the row. It adds one layer and does not take over the turn: it writes no script, edits none,
+probes nothing over the network, and does not decide whether the script covers this turn's work.
+Details and rationale: [delivery gate](delivery-gate.md).
+
 ## See also
 
 - [Configuration reference](configuration-reference.md) — keys and owning components
