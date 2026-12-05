@@ -5050,3 +5050,24 @@ Windows 上建 junction 在沙箱里要等 30 秒才 EPERM，改为用大小写�
 **影响面。** 打开目录模式的行（目前只有内置 `ops-ptc`）在重启后首轮只看到 `ops_discover_tool`/`ops_tool_info`，
 其余工具按选中逐步出现；`ops_load_sdk` 不再发布。其它行完全不变。运行时改动，要重启宿主才生效。
 
+## 第一百四十二节：紧凑目录预设的收尾差异——保留形状，运行时不生效（上游 4f52b3ac）
+
+**背景。** 上游 4f52b3ac 把 `ops-ptc` 从「PTC + 批量指导」改成「首轮只发 JSON 工具目录」的预设。第二块已经搬来目录索引（`6411bb53`）与 `discover_tool` / `tool_info` 接线（`81aa091e`），并给计划加了 `typedDiscovery`。
+
+**事实（这一节纠正第一百四十一节末句的假设）。** 本 fork 退役了 `ops-ptc`（第四节）：`lib/local/profile.js` 的 `RETIRED_MODES` 含它、`REGISTER_RETIRED_PRESETS = false`；`lib/presets/defaults.js` 的 `MODE_PLANS = withoutRetiredModes(...)`、`lib/presets/types.js` 的 `MODE_IDS`、`lib/settings/merged.js` 的 `FEATURES` 与客户端 `keepGroups` 都把它滤掉。**配置里写 `ops-ptc:` 会被当未知 section 拒绝，客户端没有这张卡，预设也不会注册。** 所以目录模式在本 fork 运行时不可达，第二块的代码目前只有测试在跑。
+
+**取舍**（用户 2026-12-05 定）：保持退役、不动界面；上游文件按原样保留并按上游形状同步，只做「合并时不打架」的对齐。
+
+**改法（6 个文件）。**
+- `lib/presets/defaults.js`：ops-ptc 计划 `shell: true → false`，注释改成「首轮只发布 JSON 目录」。
+- `lib/presets/ops-ptc/register.js`：activate 只保留 `persona` / `agent-instructions` / `time-context` / `tool-executor-ptc` 四个插件，缺 PTC 执行器直接 `throw new Error('PTC executor is missing')`；注册的是过滤后的 `{ ...definition, plugins }`。
+- `lib/settings/merged.js`：`modeSection('ops-ptc')` 特例，dict 只有 `enabled` + `dynamicTools`（其余键留在 YAML）。
+- `lib/client/row-schema.js`：`MODE_FIELDS` 加 `section === 'ops-ptc'` 分支只出 `dynamicTools`；`modeGroup('ops-ptc', …, false)`；DEFAULTS 该行去掉 `bash` 与 PowerShell。
+- `lib/client/locales.js` 与 `lib/client.js`：中英文 `featureOpsPtc` / `featureOpsPtcHint` 换成上游文案（「OPS PTC preset」/「OPS PTC 预设」，「首轮只发布 JSON 工具目录…不独立发布 Bash 工具」）。bundle 里没有这张卡，文案改动只为与源码同步。
+- `docs/configuration-reference.md` 与 `docs/配置参考.md`：目录小节各加一句「本 fork 已退役，描述的是上游行为」。
+
+**测试。** 新增 `test/local/retired-catalog-shape.test.mjs` 25 条，注册为 `run retired-catalog-shape`（全套 109 入口）。它同时钉两件事：上游形状（计划 `shell: false` + `typedDiscovery`、注册过滤、设置页单门、客户端模板与默认值、中英文案）；**目录不可达**——`MODE_PLANS` 里没有任何活着的计划带 `typedDiscovery`，并用一张假表自检闸门本身。
+
+**证伪。** ① `modeGroup('ops-ptc', …)` 改回 `true` → 1 红；② ops-ptc 计划 `shell: false` 改回 `true` → 1 红；③ 给 `ptc` 计划加 `typedDiscovery: true` → 1 红（`no live plan reaches the JSON directory`）。恢复后 25 绿、全套 `=== overall PASS`、`node bin/check-release.mjs` exit 0。
+
+**给以后的人。** 要真正启用这套目录，得从 `RETIRED_MODES` 删掉 `ops-ptc`、恢复 `mode-ops-ptc` 组件与客户端卡片、放开 `FEATURES`；那时这条测试会红，提醒把「不可达」断言改写成「可达」。运行时改动，要重启宿主才生效（但本 fork 目前重启也看不到目录模式）。
