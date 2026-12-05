@@ -130,6 +130,10 @@ package build and `dsh-ops provision-shells --bash`. Selecting Niubash (mount, t
 `ops_status`) only checks that every pinned file is present with its pinned size; it reads no
 contents and writes nothing. The first Bash call in a process prepares one runtime per manifest
 hash at `<DSH_HOME>/dsh-ops/shells/niubash-prepared/<manifest hash>`, asynchronously: it copies the
+One prepared payload is kept per host, not per pin: the first successful preparation retires any other
+finished copy under that parent (a sibling another pin is still building is left alone) and says so on stderr,
+because a later switch to the retired pin has to rebuild it. `dsh-ops cache reclaim --apply --all-hosts-stopped`
+lists and removes whatever remains.
 payload without source hardlinks, materializes the command faces and six startup directories, and
 publishes the completed tree with an atomic sibling rename. Later calls check only that the
 prepared `niu.exe` still exists; they do not clone, hash, seal, write an execution receipt or

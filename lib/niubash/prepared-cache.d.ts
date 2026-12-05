@@ -6,5 +6,7 @@ export declare function preparedNiubashEntries(current: string): string[];
  * `rmSync` with `force` reports success for the half it no longer finds.
  */
 export declare function retirePreparedNiubash(directory: string): boolean;
-/** The first successful preparation in a process keeps only its current version; busy siblings never fail it. */
-export declare function reclaimPreparedNiubash(current: string): void;
+/** One prepared payload is kept per host; a sibling still building another pin is skipped.
+ * @returns the names this call actually retired.
+ */
+export declare function reclaimPreparedNiubash(current: string): string[];
