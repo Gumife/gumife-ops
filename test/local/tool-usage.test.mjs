@@ -41,7 +41,7 @@ test('the summary counts outcomes, repeats and characters per API', () => {
     assert.equal(summary.calls, 4);
     assert.equal(summary.repeats, 1);
     assert.deepEqual(summary.apis.map(row => row.api), ['grep', 'stat']);
-    assert.deepEqual(summary.apis[0], { api: 'grep', calls: 3, ok: 2, failed: 1, repeats: 1, outChars: 250, inChars: 30, ms: 0 });
+    assert.deepEqual(summary.apis[0], { api: 'grep', calls: 3, ok: 2, partial: 0, failed: 1, repeats: 1, outChars: 250, inChars: 30, ms: 0 });
 });
 
 test('the same call is a repeat only inside the window', () => {
@@ -102,4 +102,14 @@ test('the lease path no longer carries its own recorder', async () => {
     const source = readFileSync(new URL('../../lib/publication/ptc.js', import.meta.url), 'utf8');
     assert.doesNotMatch(source, /observedDispatch/u);
     assert.match(source, /dispatch: file\.dispatch,/u);
+});
+
+test('a partial outcome is neither a full success nor a failure', () => {
+    const summary = summarizeUsage([
+        { api: 'inspect_local_file', ok: false, partial: true, status: 'partial' },
+        { api: 'inspect_local_file', ok: true, partial: false, status: 'completed' },
+    ]);
+    assert.equal(summary.apis[0].partial, 1);
+    assert.equal(summary.apis[0].ok, 1);
+    assert.equal(summary.apis[0].failed, 0);
 });
