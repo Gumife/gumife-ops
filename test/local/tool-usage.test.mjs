@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { noteRepeat, readUsage, recordUsage, summarizeUsage, usagePath } from '../../lib/kernel/tool-usage.js';
+import { noteRepeat, outcomeStatus, readUsage, recordUsage, summarizeUsage, usagePath } from '../../lib/kernel/tool-usage.js';
 import { commandUsage } from '../../lib/cli/usage.js';
 
 const home = () => mkdtempSync(join(tmpdir(), 'dsh-ops-usage-'));
@@ -118,4 +118,19 @@ test('a partial outcome is neither a full success nor a failure', () => {
     assert.equal(summary.apis[0].partial, 1);
     assert.equal(summary.apis[0].ok, 1);
     assert.equal(summary.apis[0].failed, 0);
+});
+
+test('a completed worker page that was truncated is recorded as partial', () => {
+    assert.equal(outcomeStatus({ status: 'completed', complete: false }), 'partial');
+    assert.equal(outcomeStatus({ status: 'completed', truncated: true }), 'partial');
+    assert.equal(outcomeStatus({ status: 'completed', scanComplete: false }), 'partial');
+    assert.equal(outcomeStatus({ status: 'completed', complete: true }), 'completed');
+    assert.equal(outcomeStatus({ status: 'error' }), 'error');
+    assert.equal(outcomeStatus(undefined), undefined);
+});
+
+test('both recorders take their status through that derivation', async () => {
+    const { readFileSync } = await import('node:fs');
+    for (const rel of ['lib/execution/files.js', 'lib/execution/monitored.js'])
+        assert.match(readFileSync(new URL('../../' + rel, import.meta.url), 'utf8'), /const status = outcomeStatus\(value\)/u);
 });
