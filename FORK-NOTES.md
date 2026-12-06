@@ -5151,13 +5151,14 @@ Windows 上建 junction 在沙箱里要等 30 秒才 EPERM，改为用大小写�
 
 **边界。** 结构校验是自己写的（本机没有 ajv 可依赖），只覆盖顶层分支；嵌套属性仍由宿主的校验器负责。
 
-## 第一百四十八节：大读落盘（A 方案）——回执留预览，全文进会话临时目录
+## 第一百四十八节：大读落盘——回执留预览，全文进会话临时目录（worker 上限不放开）
 
 **问题。** `WORKER_OUTPUT_BYTES = 128 KiB` 写死，超过就 `OUTPUT_LIMIT`，模型什么都没拿到；而 `transport` 在 lossy 时把字节丢掉，事后也无从恢复。
 
 **改法。**
 - `lib/execution/spill.js`：`READ_OUTPUT_BYTES = 2 MiB`、`SPILL_THRESHOLD_CHARS = 48 KiB`、`PREVIEW_ITEMS = 5`；`shouldSpill` 只认 `completed`/`partial` 且带 `items` 的行式读取；`spillResult` 把完整值写进 `sessionTempDir(sessionId)`（0600），回执换成 5 行预览 + `spillPath/spillBytes/omittedItems/nextAction`，任何异常都原样返回。
-- `lib/execution/files.js`：非修改类调用把 `envelope.budget.maxBytes` 提到 2 MiB；最终回执经 `spillResult(..., { readOnly: policy.mode === 'read-only' })`。**只读会话不落盘**（它本来就禁止写），仍报 `OUTPUT_LIMIT`。
+- `lib/execution/files.js`：最终回执经 `spillResult(..., { readOnly: policy.mode === 'read-only' })`。**只读会话不落盘**（它本来就禁止写），仍报 `OUTPUT_LIMIT`。
+- **活体验证纠正**：worker 侧硬校验 `maxBytes 1024..131072`，把读预算提到 2 MiB 会让每次读取都 `INVALID_ARGUMENT`（实测）。已回退提升，保留 48 KiB 阈值——128 KiB 上限内的结果照样会落盘。
 - 文档：`docs/native-kernel.md` 与 `docs/原生内核.md` 的 `budget.maxBytes` 段改成「默认 131072，读可到 2 MiB，回执留预览 + spillPath」。
 
 **测试。** `test/local/read-spill.test.mjs` 6 条：小页不落盘、非行式不落盘、完整值写一次且回执留 5 行、只读/无会话原样返回、files.js 提升预算并调用 spillResult、canonicalOutput 允许未知键。**证伪**：阈值调到 1e9 → 2 红；去掉 spillResult 包装 → 1 红。全套 **114** 入口 PASS。

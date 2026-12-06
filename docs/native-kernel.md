@@ -47,10 +47,9 @@ retain their semantics; optional reference fields are described below.
 
 `budget.timeoutMs` accepts 1..2147483647 milliseconds for envelope compatibility. The host
 uses a 30000ms default and caps supplied timeouts at 30000ms, with host cancellation. A process-local watchdog also enforces it for direct callers; interruption exits
-124 and bridges report unknown effects. `budget.maxBytes` defaults to 131072 and
-counts serialized JSON plus its newline; a read may raise it to 2 MiB, and the host then keeps
-a five-row preview in the receipt while writing the full value to the session's private
-temporary directory (`spillPath`). The minimum leaves room for a structured error. Oversized
+124 and bridges report unknown effects. `budget.maxBytes` is 1024..131072, defaults to 131072, and
+counts serialized JSON plus its newline. A read result above 48 KiB keeps a five-row preview in the
+receipt and writes the whole value to the session's private temporary directory (`spillPath`). The minimum leaves room for a structured error. Oversized
 read output without trusted storage returns `OUTPUT_LIMIT` with no effects; a lost mutation
 receipt reports unknown effects
 unless an existing failure already carries a more precise effect state. No automatic retry follows.

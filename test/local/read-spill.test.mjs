@@ -47,8 +47,8 @@ test('a read-only scope and a missing session both pass through untouched', () =
     assert.strictEqual(spillResult(value, { tool: 'inspect_local_file', args: {}, sessionId: undefined, readOnly: false }), value);
 });
 
-test('the file wrapper raises the read budget and spills the settled value', () => {
-    assert.match(FILES, /envelope\.budget\.maxBytes = Math\.max\(envelope\.budget\.maxBytes, READ_OUTPUT_BYTES\)/u);
+test('the file wrapper spills the settled value within the worker budget', () => {
+    assert.doesNotMatch(FILES, /READ_OUTPUT_BYTES/u, 'the worker still enforces maxBytes 1024..131072');
     assert.match(FILES, /return spillResult\(\{ \.\.\.normalized, sandbox:/u);
     assert.match(FILES, /readOnly: policy\.mode === 'read-only'/u);
 });
