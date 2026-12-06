@@ -87,6 +87,12 @@ test('the non-file dispatch records once and leaves file tools to their own wrap
     assert.ok(dispatchAt !== -1 && recordAt > dispatchAt, 'the line is written after the call settles');
 });
 
+test('the recorded status is read off the value, not off the record guard', async () => {
+    const { readFileSync } = await import('node:fs');
+    for (const rel of ['lib/execution/files.js', 'lib/execution/monitored.js'])
+        assert.doesNotMatch(readFileSync(new URL('../../' + rel, import.meta.url), 'utf8'), /record\(value\)\?\.status/u, rel + ' must read value.status directly');
+});
+
 test('the file wrapper records after its own dispatch, and only there', async () => {
     const { readFileSync } = await import('node:fs');
     const source = readFileSync(new URL('../../lib/execution/files.js', import.meta.url), 'utf8');
