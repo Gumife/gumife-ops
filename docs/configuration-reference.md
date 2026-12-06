@@ -116,6 +116,15 @@ this fork. The files stay so an upstream merge keeps its shape.
 
 Entries carry a trust tag: only `ops` entries may be rendered into a system prompt, because anything
 able to write the DSH home can influence a user catalog and a prompt must never carry that text.
+### Loaded schema budget
+
+`maxLoadedChars` on a PTC row caps the schema characters a session may load on demand, in the same
+unit `ops_load_sdk` reports as `costChars`. `0` or an absent key means no budget. The resident set is
+not charged: it is published whether or not the loader runs, so the ceiling measures growth. A
+refused load names the additions, the characters already loaded and the ceiling, and asks for
+`unload: true` first; nothing is queued. A successful load also reports `loadedChars` and
+`maxLoadedChars` beside `costChars`.
+
 ## Explicit custom consumers
 
 ```yaml
