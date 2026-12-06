@@ -5103,3 +5103,17 @@ Windows 上建 junction 在沙箱里要等 30 秒才 EPERM，改为用大小写�
 **测试。** 新增 `test/local/ptc-schema-budget.test.mjs` 9 条（无上限、恰好等于上限、越界、负数、整数边界、0/缺省、非法值、PTC 行限制、加载器先判后排队、预设透传）。**证伪**：① 用 `{allowed:true}` 替掉 `schemaBudget` 调用 → 1 红；② `<=` 改成 `<` → 1 红。恢复后 9 绿，全套 **112** 入口 `=== overall PASS`。
 
 **边界。** 预算按「字符」计，与 `costChars` 同口径；它不认识 token，也不替模型做卸载决定。默认关闭，不改变现有行的行为。
+
+## 第一百四十五节：通过的验收绑摘要，没出结论的运行不进预算
+
+**发现。** 交付门每轮都会重跑验收脚本，即使脚本与工作树一字未变；而「通过」本身不绑定任何状态——改完文件、下一个 no-op 轮仍然直接沿用旧的通过记录（只把它当 `rounds = 0`）。
+
+**改法。**
+- `lib/delivery-gate/gate.js` 新增导出 `workspaceDigest({ script, cwd, git })`：脚本字节 + （git 工作区内）`HEAD` 与 `git status --porcelain`；非 git 返回 `scope: 'script'`，脚本读不到返回 `{ digest: null, scope: 'unreadable' }`。`gitState()` 用 `spawnSync` 取，10 秒超时，失败即回落脚本摘要。
+- `lib/components/delivery-gate/index.js` 的 `onTurnStopping` 多一个可注入参数 `digest = workspaceDigest`；在 `minGapMs` 之后、跑脚本之前，若 `prev.last.ok === true` 且摘要与上次相同，则记 `last.unchanged = true`、写一行 `acceptance UNCHANGED since the last pass (scope); not re-run`，直接返回。
+- 通过分支把 `digest` 与 `scope` 写进 `last`；失败/`broken`/取消都不写摘要（失败必须每轮重跑）。
+- 文档：`docs/delivery-gate.md` 与 `docs/delivery-gate.zh.md` 补一段（摘要跳过 + `BROKEN` 不花预算）。
+
+**测试。** 新增 `test/local/delivery-gate-digest.test.mjs` 8 条（无 git 只算脚本、脚本改动换摘要、git 状态换摘要、读不到为 null、同摘要跳过、改摘要重跑、失败不跳过、通过记录带 scope、源码顺序闸门）。**证伪**：把摘要比较改成 `if (false)` → `an unchanged digest skips the rerun` 1 红。恢复 8 绿。
+
+**边界。** 摘要只覆盖脚本与 git 状态；非 git 目录或未跟踪文件的内容变化不在摘要里，文档已写明。跳过只发生在「上一轮通过」之后，失败永远重跑。

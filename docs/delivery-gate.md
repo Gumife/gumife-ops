@@ -70,6 +70,14 @@ The refusing turn is not failed: the message is advisory, and the model may stil
 answer. Operators who want a hard stop keep the script's own failure handling.
 
 
+A pass is recorded with a digest of the script bytes plus, inside a git worktree,
+`HEAD` and its porcelain status. While that digest is unchanged the gate reports
+`acceptance UNCHANGED` and does not run the suite again; a script edit or a
+working-tree change makes the next turn run it. A run that never reached a verdict
+— a timeout, or exit 127 from a missing interpreter — is reported as `BROKEN`, is
+not steered, and does not consume `maxRounds`; only a script that ran and failed
+spends the re-steer budget.
+
 ## Saving the row
 
 Every key above except `enabled` is read while a turn is stopping, so the row takes
