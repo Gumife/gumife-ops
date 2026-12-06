@@ -5117,3 +5117,18 @@ Windows 上建 junction 在沙箱里要等 30 秒才 EPERM，改为用大小写�
 **测试。** 新增 `test/local/delivery-gate-digest.test.mjs` 8 条（无 git 只算脚本、脚本改动换摘要、git 状态换摘要、读不到为 null、同摘要跳过、改摘要重跑、失败不跳过、通过记录带 scope、源码顺序闸门）。**证伪**：把摘要比较改成 `if (false)` → `an unchanged digest skips the rerun` 1 红。恢复 8 绿。
 
 **边界。** 摘要只覆盖脚本与 git 状态；非 git 目录或未跟踪文件的内容变化不在摘要里，文档已写明。跳过只发生在「上一轮通过」之后，失败永远重跑。
+
+## 第一百四十六节：工具调用账本（只记次数与字符，不报 token）
+
+**发现。** 18 个 OPS 工具里哪些从没被调用、同一调用是否在重复，只有发布台账里的 `ptc:load` 能看出「加载过」，看不到「调用过几次、返回多大」。没有这份数据，「砍死工具」和「压缩是否值得」都只能靠猜。
+
+**为什么不做「准入版本摘要」。** 上游 tool-discovery 的版本摘要服务于**跨重启恢复的准入**（记录写进 storageDomain，重启后按当前目录版本对齐）。本插件刻意不持久化准入：换会话就重来，没有「旧准入仍然有效」这个状态可作废。硬做一个摘要只会是死代码，所以记为不适用，而不是造一个假功能。
+
+**改法。**
+- `lib/kernel/tool-usage.js`（新）：`usagePath(home)` = `<DSH_HOME>/dsh-ops/usage.jsonl`；`recordUsage(entry, { home })` 追加一行（目录 0700，任何异常吞掉，记账不阻断调用）；`readUsage(file)` 跳过坏行；`summarizeUsage(rows)` 按 API 汇总 calls/ok/failed/repeats/outChars/inChars/ms；`noteRepeat(session, api, argsText, now)` 用「会话+API+完整参数」做键，10 分钟窗口内同键判为重复（`REPEAT_WINDOW_MS`），表满 512 条先清过期再丢最旧。
+- `lib/execution/monitored.js`：原来的 `monitoredInvoke` 改名为内部 `dispatch`，新导出的 `monitoredInvoke` 在 `await dispatch(...)` 之后写一行：`api`、`session`、`ok`（仅 `status === 'completed'`）、`ms`、`inChars`、`outChars`、`repeat`。所有 PTC 调用（文件与 jobs）都经过这里。
+- `lib/cli/usage.js` + `bin/dsh-ops.mjs`：新增 `dsh-ops usage [--json]`，输出按 API 的计数表；末尾明确写「counts and characters only; this plugin has no token meter」——不把估算包装成测量。
+
+**测试。** 新增 `test/local/tool-usage.test.mjs` 9 条（写入与回读、缺失台账、坏行跳过、汇总口径、重复窗口边界、不宣称省 token、JSON 输出、空台账提示、调度点只记一次）。**证伪**：① 重复判定恒 false → 1 红；② 把 `recordUsage` 换成 `void ({...})` → 1 红。恢复 9 绿。
+
+**边界。** 账本记的是「调用了几次、参数与结果多大、是否原样重复」，不是「省了多少 token」；`repeat` 只说明同参调用再次到达，不说明模型需不需要它。文件不轮转、不自动清理，运维可整份删除（删除只丢统计）。

@@ -28,6 +28,7 @@ import { CACHE_KINDS, commandCache } from '../lib/cli/cache-reclaim.js'
 import { commandUninstall } from '../lib/cli/uninstall.js'
 import { commandPanel } from '../lib/cli/panel.js'
 import { commandDisk } from '../lib/cli/disk.js'
+import { commandUsage } from '../lib/cli/usage.js'
 
 /**
  * Print one usage block.
@@ -43,6 +44,8 @@ Usage:
                                   Remove the profile plugin and its binary dependency references
   dsh-ops status --profile <desktop|web|tui>
                                   Report target-profile installation (tui maps to dsh-tui)
+  dsh-ops usage [--json]
+                                  Print the local tool-usage ledger (counts and characters per API)
   dsh-ops build-ptc [--target <rust-triple>]
                                   Build the independent native Rust worker (all platforms).
                                   --target stages a cross build from native/target/<rust-triple>/release,
@@ -174,6 +177,8 @@ async function main() {
       return commandLadder({ json: values.json === true, configFile: values.config })
     case 'disk':
       return commandDisk({ action: positionals[1], json: values.json === true, configFile: values.config })
+    case 'usage':
+      return commandUsage({ json: values.json === true })
     case 'panel': {
       const port = values.port === undefined ? 0 : Number(values.port)
       if (!Number.isSafeInteger(port) || port < 0 || port > 65535) throw new Error(`--port must be an integer from 0 to 65535, got ${JSON.stringify(values.port)}`)
