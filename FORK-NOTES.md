@@ -5088,3 +5088,18 @@ Windows 上建 junction 在沙箱里要等 30 秒才 EPERM，改为用大小写�
 **证伪。** ① 删掉 `PUBLICATION_UNAVAILABLE` 的 `locator` → `every raised finding passes a locator` 1 红；② 把 `if (result.broken === true)` 改成 `if (false)` → 4 红（记录、重复、后续真实失败、顺序闸门）。恢复后 8 + 6 条全绿，全套 **111** 入口 `=== overall PASS`。
 
 **边界。** `verified` 只在真的看到 `current` 时为 true；没有 token meter、不读会话日志这两件事写进 `notChecked`，不用估算冒充测量。交付门的 `broken` 只认 127 与超时；spawn 失败/ENOENT 仍走 `skipped`。
+
+## 第一百四十四节：按需加载的 schema 字符预算（默认关）
+
+**发现。** `ops_load_sdk` 只回 `costChars`，没有任何上限：模型可以一路把十几个 API 的 schema 拉进上下文，直到把窗口吃满。`lib/publication/ptc.js` 的 `load_sdk` 分支在 `entry.pending.set(...)` 之前没有任何判断。
+
+**改法。**
+- `lib/ptc/config.js`：键白名单加 `maxLoadedChars`；只接受 0–1000000 的整数（0 或不写表示关闭），其余抛 `ConfigError`；返回 `maxLoadedChars`（0 归一为 `undefined`）。
+- `lib/presets/config.js`：`MODE_CONFIG_KEYS` 与 `PTC_KEYS` 加该键，并限制它只属于 PTC 行（`ptc` / `ops-ptc`）；`resolveModeConfig` 返回值带上它；`lib/presets/builtin.js` 的 ptc 切片透传。
+- `lib/ptc/budget.js`（新）：`schemaBudget({ loadedChars, addChars, maxLoadedChars })` → `{ allowed, after, limit? }`；无上限或 0 时永远允许；负数按 0 计。
+- `lib/publication/ptc.js`：加载前用 `entry.selected` + 本步 `pending` 里待加载的名字算出已加载集合，只把**新增**的字符数计入，超过上限就返回 `INVALID_ARGUMENT`（点名要加载的 API、已加载字符、上限，并提示先 `unload: true`），**不进入 pending**；成功回执在 `costChars` 之外补 `loadedChars` 与 `maxLoadedChars`。常驻集合不计费，因为它无论是否用加载器都会发布。
+- 文档：`docs/configuration-reference.md` 与 `docs/配置参考.md` 各加「Loaded schema budget / 已加载 schema 预算」。
+
+**测试。** 新增 `test/local/ptc-schema-budget.test.mjs` 9 条（无上限、恰好等于上限、越界、负数、整数边界、0/缺省、非法值、PTC 行限制、加载器先判后排队、预设透传）。**证伪**：① 用 `{allowed:true}` 替掉 `schemaBudget` 调用 → 1 红；② `<=` 改成 `<` → 1 红。恢复后 9 绿，全套 **112** 入口 `=== overall PASS`。
+
+**边界。** 预算按「字符」计，与 `costChars` 同口径；它不认识 token，也不替模型做卸载决定。默认关闭，不改变现有行的行为。
