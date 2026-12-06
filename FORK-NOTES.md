@@ -5131,7 +5131,7 @@ Windows 上建 junction 在沙箱里要等 30 秒才 EPERM，改为用大小写�
 
 **测试。** 新增 `test/local/tool-usage.test.mjs` 9 条（写入与回读、缺失台账、坏行跳过、汇总口径、重复窗口边界、不宣称省 token、JSON 输出、空台账提示、调度点只记一次）。**证伪**：① 重复判定恒 false → 1 红；② 把 `recordUsage` 换成 `void ({...})` → 1 红。恢复 9 绿。
 
-**补记（同日活体核对）。** 共享文件 API（`inspect_local_file`、`read_files` 等）走的是租约 dispatch，不经过 `monitoredInvoke`，第一版账本漏掉了它们；在 `rotateFiles` 外包一层也没落到真实路径上（`usage.jsonl` 始终不出现）。最终把记账移到 `lib/execution/files.js` 的 `invoke` 外层——所有文件工具的唯一收口，无论来自 PTC 加载器还是租约；`monitoredInvoke` 只记非文件工具，避免重复。
+**补记（同日活体核对）。** 共享文件 API（`inspect_local_file`、`read_files` 等）走的是租约 dispatch，不经过 `monitoredInvoke`，第一版账本漏掉了它们；在 `rotateFiles` 外包一层也没落到真实路径上（`usage.jsonl` 始终不出现）。最终把记账移到 `lib/execution/files.js` 的 `invoke` 外层——所有文件工具的唯一收口，无论来自 PTC 加载器还是租约；`monitoredInvoke` 只记非文件工具，避免重复。活体核对还发现 partial 结果被记成失败（`ok` 定义为 completed），账本因此多一列 `partial`，既不算成功也不算失败。
 
 **边界。** 账本记的是「调用了几次、参数与结果多大、是否原样重复」，不是「省了多少 token」；`repeat` 只说明同参调用再次到达，不说明模型需不需要它。文件不轮转、不自动清理，运维可整份删除（删除只丢统计）。
 
