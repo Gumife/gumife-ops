@@ -5164,3 +5164,13 @@ Windows 上建 junction 在沙箱里要等 30 秒才 EPERM，改为用大小写�
 **测试。** `test/local/read-spill.test.mjs` 6 条：小页不落盘、非行式不落盘、完整值写一次且回执留 5 行、只读/无会话原样返回、files.js 提升预算并调用 spillResult、canonicalOutput 允许未知键。**证伪**：阈值调到 1e9 → 2 红；去掉 spillResult 包装 → 1 红。全套 **114** 入口 PASS。
 
 **边界。** 落盘文件不自动清理（会话临时目录本来就是插件拥有的临时区）；只覆盖行式读取，`read_table`/文档工具等无 `items` 的结果仍走原预算。
+
+## 第一百四十九节：一次性课里点名当前沙箱档位（改自上游 e806675a）
+
+**动机。** `prompts/batching-guidance.md` 同时教三档 `sandbox_permissions`，但模型不知道**本会话**处于哪一档：full-access 会话可能被引导去申请更高的档，read-only 会话可能以为写盘不需要申请。上游 e806675a 用「按模式替换整段课文」解决。
+
+**本 fork 的做法（结构不同，取同一目的）。** 本 fork 的 guidance 是 `loadFirstRequestGuidance()` 返回的节选，没有上游那套按标题重写课文的渲染器，因此不改课文本体，改为在首次投递与重教两处**追加一行实时档位说明**：`lib/ptc/batching-guidance.js` 新增 `sandboxModeNote(mode)`（三档各一句；未知模式返回空）；`lib/publication/ptc.js` 新增 `sandboxNote(agent)`，用 `ctx.get('sandboxPolicy')?.resolve({ session })?.mode` 取当前档，首次教学与 reteach 都追加。`BATCHING_GUIDANCE_REVISION` 8 → 9，让已有会话重新收到这一行。
+
+**测试。** `test/local/sandbox-lesson.test.mjs` 4 条（三档措辞、未知返回空、full-access 不再邀请申请、两条投递路径都追加且共用一个 revision）。**证伪**：让 `sandboxModeNote` 恒返回空 → 2 红。全套 PASS。
+
+**边界。** 课文仍保留三档说明（它也会在没有 host policy 的场合投递）；追加的一行只负责「你现在在哪一档」，不改变策略判定。

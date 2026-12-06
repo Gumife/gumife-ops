@@ -228,7 +228,7 @@ check('teaching is gated to the surface this step publishes', () => {
   assert.match(SRC, /const teachesHere = async \(signal\) => \{[\s\S]*?catch \{[\s\S]*?return false;/, 'an unreadable presentation must fail closed');
   assert.match(SRC, /async provide\(context\) \{/, 'provide must be async to probe the presentation');
   const gate = SRC.indexOf('if (!(await teachesHere(context?.signal)))');
-  const teachText = SRC.indexOf('const text = loadFirstRequestGuidance();');
+  const teachText = SRC.indexOf('const text = loadFirstRequestGuidance()');
   assert.ok(gate > 0 && gate < teachText, 'the lesson text must be loaded only after the probe');
 });
 

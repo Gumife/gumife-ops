@@ -2,7 +2,7 @@ import type { Agent } from '../adapter/dsh/types.js';
 /** Identity of the guidance in the host message source. */
 export declare const BATCHING_GUIDANCE_ID = "batching-guidance";
 /** Revision of the guidance text; bump it when the wording or the file format changes. */
-export declare const BATCHING_GUIDANCE_REVISION = "8";
+export declare const BATCHING_GUIDANCE_REVISION = "9";
 /**
  * Load the batch-call guidance from an editable Markdown file.
  * The file is read once per location and cached; an unreadable or empty file
