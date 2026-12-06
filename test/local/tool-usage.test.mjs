@@ -124,6 +124,7 @@ test('a completed worker page that was truncated is recorded as partial', () => 
     assert.equal(outcomeStatus({ status: 'completed', complete: false }), 'partial');
     assert.equal(outcomeStatus({ status: 'completed', truncated: true }), 'partial');
     assert.equal(outcomeStatus({ status: 'completed', scanComplete: false }), 'partial');
+    assert.equal(outcomeStatus({ status: 'completed', pageComplete: false }), 'partial', 'the same field projections/ptc/outcome.js:128 reads');
     assert.equal(outcomeStatus({ status: 'completed', complete: true }), 'completed');
     assert.equal(outcomeStatus({ status: 'error' }), 'error');
     assert.equal(outcomeStatus(undefined), undefined);

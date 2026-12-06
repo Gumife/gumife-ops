@@ -5188,3 +5188,5 @@ Windows 上建 junction 在沙箱里要等 30 秒才 EPERM，改为用大小写�
 **验证（重启后）。** `ops_bash` 恢复，且**直接运行配置的 system bash**（`cygpath -w "$(command -v bash)"` = `C:\Program Files\Git\usr\bin\bash.exe`，`bash-runtime` 的 `bashIpc.current` 仍为 null，不再为这次构建 stage 新的 430 MB 世代）。实测：`GNU bash, version 5.3.20(1)-release (x86_64-pc-cygwin)`、`git version 2.56.1.windows.2`、管道、`exit 3` → 工具回执 `exitCode: 3`、stdout/stderr 分离、引号与大小写转换、`grep/sed/awk`、`HOME=/c/Users/17152` 全部正常。`bin/check-release.mjs` exit 0（四个原生载荷与代理哈希仍闭合）。
 
 **边界。** 这处 pin 是「已验证的构建」而不是「任意新构建」：下次 Git for Windows 再换 MSYS，同样的报错会再出现一次，处理方式是重跑本节的两步验证（补丁是否成功、代理导出是否覆盖）再改哈希，而不是放宽成通配。旧世代 `b234ba04…`（430 MB）已不被解析，可在宿主停止后用 `dsh-ops bash-runtime clean-cache --yes --all-hosts-stopped` 清掉。
+
+**补记（第三遍复核）。** `outcomeStatus` 判 `partial` 时漏了 `pageComplete === false` 这一种：worker 对分页工具会说 `status: "completed"`，而 `lib/projections/ptc/outcome.js:128` 正是用 `data.pageComplete === false || data.complete === false` 判投影成 partial。两处口径不一，账本会把「还有下一页」的读取记成读完。现已把 `pageComplete` 并进同一个判断（`lib/kernel/tool-usage.js`），测试补一条同名断言；证伪：去掉该条件即 EXIT=1。
