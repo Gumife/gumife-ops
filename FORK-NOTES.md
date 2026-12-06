@@ -5071,3 +5071,20 @@ Windows 上建 junction 在沙箱里要等 30 秒才 EPERM，改为用大小写�
 **证伪。** ① `modeGroup('ops-ptc', …)` 改回 `true` → 1 红；② ops-ptc 计划 `shell: false` 改回 `true` → 1 红；③ 给 `ptc` 计划加 `typedDiscovery: true` → 1 红（`no live plan reaches the JSON directory`）。恢复后 25 绿、全套 `=== overall PASS`、`node bin/check-release.mjs` exit 0。
 
 **给以后的人。** 要真正启用这套目录，得从 `RETIRED_MODES` 删掉 `ops-ptc`、恢复 `mode-ops-ptc` 组件与客户端卡片、放开 `FEATURES`；那时这条测试会红，提醒把「不可达」断言改写成「可达」。运行时改动，要重启宿主才生效（但本 fork 目前重启也看不到目录模式）。
+
+## 第一百四十三节：诊断回执带定位符，交付门把仪器故障与交付失败分开
+
+**发现。** `lib/integration/diagnostics.js` 的 `issues` 只有 `{ code, message }`：一句结论，没有「在哪看到的」，也没有「当前值是什么、该改成什么」，读的人只能重新查一遍。
+交付门则相反：`lib/delivery-gate/gate.js` 的 `finish()` 只回 `ok/code/timedOut`，`lib/components/delivery-gate/index.js` 把所有非 0 都 `rounds += 1`；
+于是解释器缺失（127）和超时跟「检查没过」一样消耗回灌预算，跑几次之后门就只剩诊断、不再回灌。
+
+**改法。**
+- 新增 `lib/integration/receipts.js`：`ISSUE_SEVERITY`（每个 code 的严重度，新 code 必须显式声明）、`NOT_CHECKED`（三项明确不看的维度与原因）、`receiptFor(code, message, extra)`（`severity/locator/current/suggested/verified`，默认 `locator: code:<CODE>`、`current: null`、`verified: false`）。
+- `diagnostics.js` 的 `issue()` 改走 `receiptFor`，九处发现分别填了 locator 与实测值：`host:tools.resolve`、`service:<name>`、`runtime:packaged`、`config:bashPath`（带 `source` 与 `detail`）、`config.presentation`（带 `ptcOnly` 与 runtime 布尔）、`host:systemPrompt.assemble`、`tools:visible`（带缺失名单）。
+- 返回值加 `receipt: { version: 1, checkedAt, notChecked }`；旧字段原样保留，`ops_status` 的输出是加法。
+- `gate.js` 新增导出 `acceptanceBroken({ code, timedOut })`（`timedOut || code === 127`），`finish()` 把 `broken` 放进结果；
+- `components/delivery-gate/index.js` 在扣预算**之前**判 `result.broken === true`：只记 `last.broken`、写一行 `acceptance BROKEN (exit …): the instrument failed, not the workspace`，不回灌、不加轮次。
+
+**证伪。** ① 删掉 `PUBLICATION_UNAVAILABLE` 的 `locator` → `every raised finding passes a locator` 1 红；② 把 `if (result.broken === true)` 改成 `if (false)` → 4 红（记录、重复、后续真实失败、顺序闸门）。恢复后 8 + 6 条全绿，全套 **111** 入口 `=== overall PASS`。
+
+**边界。** `verified` 只在真的看到 `current` 时为 true；没有 token meter、不读会话日志这两件事写进 `notChecked`，不用估算冒充测量。交付门的 `broken` 只认 127 与超时；spawn 失败/ENOENT 仍走 `skipped`。
