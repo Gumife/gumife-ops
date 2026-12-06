@@ -5174,3 +5174,17 @@ Windows 上建 junction 在沙箱里要等 30 秒才 EPERM，改为用大小写�
 **测试。** `test/local/sandbox-lesson.test.mjs` 4 条（三档措辞、未知返回空、full-access 不再邀请申请、两条投递路径都追加且共用一个 revision）。**证伪**：让 `sandboxModeNote` 恒返回空 → 2 红。全套 PASS。
 
 **边界。** 课文仍保留三档说明（它也会在没有 host policy 的场合投递）；追加的一行只负责「你现在在哪一档」，不改变策略判定。
+
+## 第一百五十节：跟随 Git for Windows 2.56.1 的 MSYS 构建
+
+**现象。** 2026-12-06 14:46 Git for Windows 升级到 2.56.1.windows.2，`msys-2.0.dll` 换成 `a0cd88f9…`。此后所有受限模式（read-only / workspace-write）的 `ops_bash` 直接失败：`bash-runtime-incompatible … its msys-2.0.dll (sha256 a0cd88f9…) is not the pinned build (2a89b7c3…)`。重启宿主无效——旧私有副本仍按旧哈希 stage，代理回退到配置的 system bash 时又因新 MSYS 不在白名单而拒绝。
+
+**判断。** 先验证能不能适配，而不是直接回退 Git 或换 Niubash：
+- `lib/bash-pe.js` 的 `patchMsys` 对新 `msys-2.0.dll` **补丁成功**：导入 `kernel32.dll` 249 项、`ntdll.dll` 132 项，注入所需的 `CreateNamedPipeA`/`CreatePipe`/`IdnToAscii`/`IdnToUnicode`/`NtCreateNamedPipeFile`/`NtCreateSection` 全在；
+- 用仓库里已有的 PE 导出解析逐个比对，`runtime/win32-x64/bash-ipc/opsipc.dll`（249 导出）与 `opsnt.dll`（132 导出）对新导入的缺口为空 —— 代理无需重编。
+
+**改法（13f7b144）。** 只改 `runtime/win32-x64/bash-ipc/provenance.json` 的 `msysSha256`：`2a89b7c3…` → `a0cd88f9…`。两个代理的哈希、源码哈希不动。
+
+**验证（重启后）。** `ops_bash` 恢复，且**直接运行配置的 system bash**（`cygpath -w "$(command -v bash)"` = `C:\Program Files\Git\usr\bin\bash.exe`，`bash-runtime` 的 `bashIpc.current` 仍为 null，不再为这次构建 stage 新的 430 MB 世代）。实测：`GNU bash, version 5.3.20(1)-release (x86_64-pc-cygwin)`、`git version 2.56.1.windows.2`、管道、`exit 3` → 工具回执 `exitCode: 3`、stdout/stderr 分离、引号与大小写转换、`grep/sed/awk`、`HOME=/c/Users/17152` 全部正常。`bin/check-release.mjs` exit 0（四个原生载荷与代理哈希仍闭合）。
+
+**边界。** 这处 pin 是「已验证的构建」而不是「任意新构建」：下次 Git for Windows 再换 MSYS，同样的报错会再出现一次，处理方式是重跑本节的两步验证（补丁是否成功、代理导出是否覆盖）再改哈希，而不是放宽成通配。旧世代 `b234ba04…`（430 MB）已不被解析，可在宿主停止后用 `dsh-ops bash-runtime clean-cache --yes --all-hosts-stopped` 清掉。
