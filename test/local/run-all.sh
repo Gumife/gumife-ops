@@ -105,6 +105,7 @@ run session-shells-deferred-failure node "$DIR/session-shells-deferred-failure.t
 run native-read-evidence node "$DIR/native-read-evidence.test.mjs"
 run lifecycle-listeners node "$DIR/lifecycle-listeners.test.mjs"
 run ptc-outcome-bare-failure node "$DIR/ptc-outcome-bare-failure.test.mjs"
+run ptc-outcome-schema node "$DIR/ptc-outcome-schema.test.mjs"
 run ptc-lazy-publication  node "$DIR/ptc-lazy-publication.test.mjs"
 run ptc-disclosure       node "$DIR/ptc-disclosure.test.mjs"
 run ptc-catalog          node "$DIR/ptc-catalog.test.mjs"
