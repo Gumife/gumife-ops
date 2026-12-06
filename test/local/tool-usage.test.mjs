@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { noteRepeat, readUsage, recordUsage, summarizeUsage, usagePath } from '../../lib/kernel/tool-usage.js';
 import { commandUsage } from '../../lib/cli/usage.js';
-import { observedDispatch } from '../../lib/execution/monitored.js';
 
 const home = () => mkdtempSync(join(tmpdir(), 'dsh-ops-usage-'));
 const capture = (run) => { const lines = []; const original = console.log; console.log = (...args) => { lines.push(args.join(' ')); }; try { return { code: run(), text: lines.join('\n') }; } finally { console.log = original; } };
@@ -78,38 +77,29 @@ test('an empty ledger says so instead of printing a header alone', () => {
     assert.match(value.text, /no tool calls recorded yet/u);
 });
 
-test('every dispatch is recorded once, around the shared choke point', async () => {
+test('the non-file dispatch records once and leaves file tools to their own wrapper', async () => {
     const { readFileSync } = await import('node:fs');
     const source = readFileSync(new URL('../../lib/execution/monitored.js', import.meta.url), 'utf8');
-    assert.equal((source.match(/recordUsage\(/gu) ?? []).length, 2, 'one for the direct dispatch, one for a leased shared file API');
+    assert.equal((source.match(/recordUsage\(/gu) ?? []).length, 1);
+    assert.match(source, /FILE_TOOLS\.includes\(tool\)/u);
     const dispatchAt = source.indexOf('await dispatch(ctx, file, tool, args, exec, controller, config)');
     const recordAt = source.indexOf('recordUsage({');
     assert.ok(dispatchAt !== -1 && recordAt > dispatchAt, 'the line is written after the call settles');
 });
 
-test('a leased shared-file dispatch is recorded too', async () => {
-    const dir = home();
-    const previous = process.env.DSH_HOME;
-    process.env.DSH_HOME = dir;
-    try {
-        const wrapped = observedDispatch('inspect_local_file', 's1', async () => ({ status: 'completed', content: 'x' }));
-        const value = await wrapped({ path: 'a' }, { agent: { session: { id: 's1' } } });
-        assert.equal(value.status, 'completed');
-        const rows = readUsage(usagePath(dir));
-        assert.equal(rows.length, 1);
-        assert.equal(rows[0].api, 'inspect_local_file');
-        assert.equal(rows[0].ok, true);
-    }
-    finally {
-        if (previous === undefined)
-            delete process.env.DSH_HOME;
-        else
-            process.env.DSH_HOME = previous;
-    }
+test('the file wrapper records after its own dispatch, and only there', async () => {
+    const { readFileSync } = await import('node:fs');
+    const source = readFileSync(new URL('../../lib/execution/files.js', import.meta.url), 'utf8');
+    assert.equal((source.match(/recordUsage\(/gu) ?? []).length, 1);
+    const exported = source.indexOf('export async function invoke(');
+    const record = source.indexOf('recordUsage({');
+    assert.ok(exported !== -1 && record > exported, 'the wrapper records after dispatch');
+    assert.match(source, /async function dispatch\(ctx, file, tool, args, exec, signal, config\)/u);
 });
 
-test('the leased path wraps its dispatch before handing it to the host', async () => {
+test('the lease path no longer carries its own recorder', async () => {
     const { readFileSync } = await import('node:fs');
     const source = readFileSync(new URL('../../lib/publication/ptc.js', import.meta.url), 'utf8');
-    assert.match(source, /dispatch: observedDispatch\(api, entry\.agent\?\.session\?\.id, file\.dispatch\)/u);
+    assert.doesNotMatch(source, /observedDispatch/u);
+    assert.match(source, /dispatch: file\.dispatch,/u);
 });
