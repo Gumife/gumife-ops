@@ -9,7 +9,17 @@ export interface Diagnostic extends RuntimeVersion {
     issues: {
         code: string;
         message: string;
+        severity: 'high' | 'medium' | 'low';
+        locator: string;
+        current: string | null;
+        suggested: string;
+        verified: boolean;
     }[];
+    receipt: {
+        version: number;
+        checkedAt: string;
+        notChecked: { dimension: string; reason: string }[];
+    };
     external: {
         name: string;
         state: 'disabled' | 'unavailable' | 'active' | 'pending' | 'available';
