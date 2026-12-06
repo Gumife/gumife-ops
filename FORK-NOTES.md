@@ -5132,3 +5132,19 @@ Windows 上建 junction 在沙箱里要等 30 秒才 EPERM，改为用大小写�
 **测试。** 新增 `test/local/tool-usage.test.mjs` 9 条（写入与回读、缺失台账、坏行跳过、汇总口径、重复窗口边界、不宣称省 token、JSON 输出、空台账提示、调度点只记一次）。**证伪**：① 重复判定恒 false → 1 红；② 把 `recordUsage` 换成 `void ({...})` → 1 红。恢复 9 绿。
 
 **边界。** 账本记的是「调用了几次、参数与结果多大、是否原样重复」，不是「省了多少 token」；`repeat` 只说明同参调用再次到达，不说明模型需不需要它。文件不轮转、不自动清理，运维可整份删除（删除只丢统计）。
+
+## 第一百四十七节：重启后活体核对抓到的两处（partial 被 schema 拒绝、load_sdk 回执带 undefined）
+
+**怎么发现的。** 重启后直接调活体工具：`ops_status` 正常（`receipt` 三项齐全），但 `ops_inspect_local_file({path, limit:2})` 报 `value must match exactly one oneOf branch (matched 0)`，`ops_load_sdk({tools:['stat','glob']})` 报 `value is not lossless JSON`。
+
+**缺陷一：partial 结果带 `nextAction`，而 schema 的 partial 分支不声明它。** `lib/projections/ptc/outcome.js:224` 对带续读建议的 partial 结果加顶层 `nextAction`；`lib/projections/ptc/schema.js` 的 partial 分支是 `object({status,data,coverage,continuation}, [...])`，`additionalProperties: false`。宿主按分支严格校验，于是**每一次被截断的读取都会以 invalid output 失败**（不是本批引入，是既有缺陷，只是此前没人真的活体读过截断页）。
+
+**缺陷二：dc0a441c 的预算回执把 `maxLoadedChars: undefined` 写进结果。** `...(verdict === undefined ? {} : { loadedChars: verdict.after, maxLoadedChars: verdict.limit })` 在未设上限时 `verdict.limit` 是 `undefined`；宿主要求回执是 lossless JSON，于是每次 `ops_load_sdk` 都被拒。
+
+**改法。**
+- `lib/ptc/budget.js` 新增 `loadReceipt(verdict)`：没有上限就返回 `{}`，有上限才回 `{loadedChars, maxLoadedChars}`；`lib/publication/ptc.js` 用它替换内联展开。
+- `lib/projections/ptc/schema.js` 的 partial 分支声明 `nextAction: string`（不 required），并注释「分支是 strict，必须声明」。
+
+**测试。** `ptc-schema-budget` 增至 11 条（loadReceipt 三态 + 源码不得再出现 `maxLoadedChars: verdict.limit`）；新增 `test/local/ptc-outcome-schema.test.mjs` 4 条：用真实 `toOutcome` 产出 partial/completed/error，按分支的 `additionalProperties` 与 `required` 做结构校验，并钉住 partial 分支声明五个键。**证伪**：去掉 `nextAction` → 2 红。全套 **113** 入口 `=== overall PASS`。
+
+**边界。** 结构校验是自己写的（本机没有 ajv 可依赖），只覆盖顶层分支；嵌套属性仍由宿主的校验器负责。
