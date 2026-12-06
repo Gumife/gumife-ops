@@ -161,8 +161,12 @@ const stopping = async (results, overrides = {}, signal = { aborted: false }) =>
         return next;
     };
     const ctx = { logger: { debug: () => { } }, get: () => undefined };
+    // Each observation sees a new digest: these checks drive the budget and cancel
+    // rules, and an unchanged digest legitimately skips a rerun after a pass.
+    let seq = 0;
+    const digest = () => ({ digest: 'd' + (++seq), scope: 'script' });
     for (let index = 0; index < results.length; index += 1)
-        await onTurnStopping(ctx, config, state, remember, { agent, signal, turn: index + 1 }, run);
+        await onTurnStopping(ctx, config, state, remember, { agent, signal, turn: index + 1 }, run, undefined, digest);
     return { steers, runs, state, key: 's1' };
 };
 check('the steer budget bounds the steer, not the diagnostic run', async () => {
