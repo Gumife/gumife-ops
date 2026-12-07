@@ -1,10 +1,10 @@
 {
-  "version": "0.5.4-local.5",
+  "version": "0.6.0-local.1",
   "target": "darwin-x64",
   "executable": "dsh-ops-worker",
   "sha256": "f4b2f76bc181bf16ed41927a9f6d407b600efb61362d33700761a8aa78bbcc90",
   "source": "native/Cargo.lock + native/src + native/windows-metadata; original MIT Rust core",
-  "accepted_for": "0.5.4-local.5",
+  "accepted_for": "0.6.0-local.1",
   "upstream_version": "0.5.7",
   "upstream_sha256": "f4b2f76bc181bf16ed41927a9f6d407b600efb61362d33700761a8aa78bbcc90",
   "staged_at": "2026-12-05",

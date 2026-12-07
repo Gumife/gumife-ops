@@ -177,7 +177,7 @@ The former `dsh-ops/background` component (FastCtx background jobs) has been rem
 ## Local branch state (`Gumife/dsh-ops-local`)
 
 This checkout is not the published `dsh-ops` package: the name is `dsh-ops-local`, the version is
-`0.5.4-local.5`, and it is mounted as `link:E:/deepseek-workspace/dsh-ops-local` in the `desktop`
+`0.6.0-local.1`, and it is mounted as `link:E:/deepseek-workspace/dsh-ops-local` in the `desktop`
 profile. The source is the running code — restart the host after editing it.
 
 ### Tool surface (live row configuration)

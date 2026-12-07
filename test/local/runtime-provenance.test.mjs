@@ -1,5 +1,5 @@
 // A receipt that simply carries the right version could be hand-edited; a receipt that says "this is
-// the upstream 0.5.4 binary, accepted for 0.5.4-local.5" is a decision someone can re-examine. The
+// the upstream 0.5.4 binary, accepted for 0.6.0-local.1" is a decision someone can re-examine. The
 // verdict makes that distinction load-bearing: skew passes only when it is written down, and a stale
 // acceptance fails on the next version bump instead of ageing quietly into the release.
 
