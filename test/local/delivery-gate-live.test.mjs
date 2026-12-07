@@ -175,14 +175,19 @@ check('a chain without proceed is left alone', () => {
 function fakeCtx() {
     const registered = { section: null, turnStopping: null };
     const cleanups = [];
-    return {
+    const effect = (fn) => { const off = fn(); if (typeof off === 'function') cleanups.push(off); return () => {}; };
+    const systemPrompt = { section: (value) => { registered.section = value; } };
+    const ctx = {
         registered, cleanups,
         logger: { debug: () => {} },
         get: () => undefined,
-        systemPrompt: { section: (value) => { registered.section = value; } },
-        effect: (fn) => { const off = fn(); if (typeof off === 'function') cleanups.push(off); return () => {}; },
+        systemPrompt,
+        effect,
         on: (name, handler) => { if (name === 'agent/turn-stopping') registered.turnStopping = handler; return () => {}; },
     };
+    // The real row reaches the prompt service through inject, so the fake does too.
+    ctx.inject = (deps, cb) => { cb({ systemPrompt, effect }); };
+    return ctx;
 }
 check('a mounted row installs the gate, and disposal clears it', async () => {
     const ctx = fakeCtx();

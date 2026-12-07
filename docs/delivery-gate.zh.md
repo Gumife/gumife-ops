@@ -67,6 +67,18 @@ config:
 没有跑出结论的情况——超时，或缺解释器导致的 127——报 `BROKEN`，不回灌、不消耗 `maxRounds`；只有真正跑过
 并且失败的脚本才花回灌预算。
 
+## 判决写到哪
+
+门只往宿主 logger 说话，而宿主不落盘日志：重启之后磁盘上没有任何东西能证明脚本跑过。所以每个
+判决还会追加到 `~/.dsh/dsh-ops/gate/verdicts.jsonl`——`DSH_OPS_GATE_LOG` 给个路径就改写到那里，`0`
+关掉，超过 2 MiB 轮转一次（`.1`）。一条判决一行：`verdict`（`pass`、`fail`、`broken`、`skipped`、`unchanged`、`throttled`、`cancelled`、`disabled`、`unavailable`），另有 `session`、`turn`、`code`、
+`digest`、`scope`、`durationMs`、`rounds`、`steered`，需要时带枚举的 `reason`。只写这些字段：`digest` 是
+哈希，`scope` 与 `reason` 是短词，提示词、工具参数、路径都不会进这个文件。`unavailable` 且
+`reason: "no-script"` 或 `"no-workspace"` 每个会话只写一次，所以文件能区分「这段不适用」和「门坏了」。跑测试不会往真实文件里追加：`node --test` 会给子进程打标，
+默认 sink 在那种进程里保持惰性；手动跑的 `.test.mjs` 同样算测试进程。显式给 target 或显式设
+`DSH_OPS_GATE_LOG` 的调用照写。
+
+
 ## 保存后什么时候生效
 
 上面除 `enabled` 之外的键都是"回合停下时才读"，所以这类保存就地生效：
