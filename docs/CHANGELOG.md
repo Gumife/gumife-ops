@@ -17,6 +17,35 @@ guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `pt
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
 
+- The delivery gate takes the fixes still open from `dsh-flash-presets` 0.3.5: on Windows a `.ps1`
+  falls back from `pwsh` to the shipped `powershell.exe` instead of being called a missing interpreter; a
+  timeout or cancel kills the script's process tree with `taskkill /T` instead of only the shell, and the
+  sweep after a timeout is not repeated; a `bash.exe` on `PATH` outside `System32` and `WindowsApps` is
+  accepted when Git Bash is not installed; the in-flight lock is taken before the workspace lookup awaits;
+  the re-steer budget is per turn, so a spent budget no longer silences a later turn; a nested subagent
+  session (`delegationDepth > 0`) does not run the gate at all; and a failure whose tree has changed since
+  is re-verified immediately instead of waiting out `minGapMs`. Two of the seven 0.3.5 changes were
+  already here: no `taskkill` after the shell exited, and a script lookup confined to the workspace. Local
+  fork change in `lib/delivery-gate/gate.js` and `lib/components/delivery-gate/index.js`; tests in
+  `test/local/delivery-gate.test.mjs`, `-hardening`, `-digest` and `-broken`.
+- 本地改动：交付门补齐 `dsh-flash-presets` 0.3.5 里还没搬的几处。Windows 上 `.ps1` 先从 `pwsh` 回落到系统
+  自带的 `powershell.exe`，不再当成缺解释器；超时或被取消时用 `taskkill /T` 杀整棵进程树（原来只杀 shell），
+  超时那条路不再重复扫一遍；没装 Git Bash 时接受 `PATH` 里 `System32`、`WindowsApps` 之外的 `bash.exe`；
+  在飞锁提前到工作区查询之前，一次停下不会跑两遍套件；回灌预算按回合算，上一回合用完不再让后面的回合哑着；
+  子代理会话（`delegationDepth > 0`）根本不跑门；上次失败且工作树已变时立刻复验，不等 `minGapMs`。
+  0.3.5 那七处里有两处本地早就有：shell 退出后不再 `taskkill`、脚本查找被限在工作区内。落点
+  `lib/delivery-gate/gate.js`、`lib/components/delivery-gate/index.js`；测试 `test/local/delivery-gate.test.mjs`、
+  `-hardening`、`-digest`、`-broken`。
+- `FORK-NOTES.md` section 36 credited the quote check (item A3) to deep-ptc. A 2026-12-07 recheck of
+  v2.7.8 (1,172,382-byte tarball, 293 files) found no such mechanism, so the record now says the check is
+  written here and the attribution is corrected in `README.md`, `README.en.md` and the section itself.
+  The resident standing rules, which had no test, now have a contract one:
+  `test/local/standing-guidance.test.mjs` pins the section id, order, literal text and the sentences the
+  rest of the fork assumes (`// plan:` template, three tiers, the reminder categories).
+- 本地改动：`FORK-NOTES.md` 第三十六节把引文核对（A3）记在 deep-ptc 名下，2026-12-07 复查 v2.7.8（tarball
+  1,172,382 字节、293 个文件）没有找到对应实现，记录改成「本地自研」，`README.md`、`README.en.md` 与该节
+  末尾都加了更正。常驻规则一直没有测试，现在补了契约测试 `test/local/standing-guidance.test.mjs`：钉住
+  section id、顺序、原样文本，以及全仓依赖的那几句（`// plan:` 模板、三档时长、三类提醒）。
 - The local version now says which checkout this is: `0.6.0-local.1` (was `0.5.4-local.5`). Upstream
   shipped 0.5.5–0.5.7 after our base, and this branch is not their descendant (only selected commits were
   hand-ported), so the number is ours to set: baseline plus our own build count. Which upstream the

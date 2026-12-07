@@ -795,13 +795,25 @@ raw.githubusercontent 两次 30 秒超时，api.github.com contents + base64 与
 | A1 前台让位 | `lib/shells/constants.js:22` `DEFAULT_BASH_TIMEOUT_MS = 30_000`、`lib/shells/host-tool.js:37/52` | 手动：`sleep 45` → 30028 ms 返回 `kind: promoted, timeoutMs: 30000`，命令跑满 35.4 秒未被杀 |
 | A4 时间档 | 常驻 section，`lib/ptc/standing-guidance.js`（`STANDING_GUIDANCE`、priority 3300） | `node --check` + 运行时在 system prompt 命中 |
 | A6 提醒投递语义 | 同上（`## How the reminders behave`） | 同上 |
-| A3 引文核对（第一、二步） | `lib/ptc/quote-check.js` | `quote-check.test.mjs` 16/16 + 运行时拦截伪造引文 |
+| A3 引文核对（第一、二步） | `lib/ptc/quote-check.js` | `quote-check.test.mjs` 16/16 + 运行时拦截伪造引文（**归属见本节末更正：机制是本地自研**） |
 | A5 现场派生 | `lib/presets/preset-sync.js`、`scripts/sync-preset-ops-ptc.mjs`、`scripts/check-preset-drift.mjs` | `preset-drift.test.mjs` 9/9、`npm run preset:check` exit 0 |
 | #1050 视图缓存 | `lib/publication/registrar.js`（`definitionsOf`、`resetViewMemo`、`wireViewMemo`） | `publication-view-memo.test.mjs` 7/7 |
 | #1056 engines 放宽 | `package.json` `>=0.2.2-rc.1 <0.3.0-0` | `engines-range.test.mjs` 4/4，宿主 semver 实测 |
 
 A7（通用卡片层）与 A8（虚拟 DSH 自测）按清单明确不做。A3 第三步（对任意任务类输出做意图级子串检查）需要
 意图解析，清单自己标为「真工程，需评估」，仍停在 diagnosed-only。
+
+### 2026-12-07 归属更正：A3 的机制是本地自研，不是从 deep-ptc 抄的
+
+上面那张表把 A3 记在 deep-ptc 名下，2026-12-07 复查上游时证伪了：把 v2.7.8 源码包拉到本地（codeload
+tar.gz，1,172,382 字节，解出 293 个文件），全文搜 `引文`、`逐字`、`原文`、`verbatim`、`quoted text`、
+`核对`、`QUOTE_NOT_FOUND` 全部零命中，也没有各自命名的 quote/cite/verify 模块。最接近的只是任务卡
+「本次任务」里「复述用原话」的展示性描述（上游 `CHANGELOG.md:389`），那是把用户的话整理进卡片，不是
+校验器。
+
+所以：A3 的「引用只写原话、查不到就拦」这套判定是本地写的，借用清单当初把它列进 A1–A8 属于归类错误，
+上游给的只是「引用原话」这个措辞层面的想法。同理，清单里 A4 的时间档上游也不存在（见本节开头）。
+这条更正来自 `dsh-ops-local-review/REFERENCE-REVIEW-20261207.md`。
 
 ### 三处踩坑（都是一开始判错、后来靠证据改回）
 

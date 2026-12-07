@@ -116,6 +116,32 @@ check('a live shell is swept through the absolute taskkill', async () => {
     assert.ok(calls[1][0].endsWith('taskkill.exe'));
     assert.deepEqual(calls[1][1], ['/T', '/F', '/PID', '4242']);
 });
+check('a timed-out shell is killed through taskkill /T', async () => {
+    if (!WIN) return;
+    const calls = [];
+    const child = fakeChild();
+    const pending = runAcceptance({ script: '/w/verify.sh', cwd: '/w', signal: undefined, spawnFn: (cmd, args) => { calls.push([cmd, args]); return child; }, timeoutMs: 5 });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    child.emit('exit', 1);
+    const result = await pending;
+    assert.equal(result.timedOut, true);
+    assert.equal(calls.length, 2, 'the shell and one tree kill');
+    assert.ok(calls[1][0].endsWith('taskkill.exe'));
+    assert.deepEqual(calls[1][1], ['/T', '/F', '/PID', '4242']);
+});
+check('a cancelled run kills the tree too', async () => {
+    if (!WIN) return;
+    const calls = [];
+    const child = fakeChild();
+    const controller = new AbortController();
+    const pending = runAcceptance({ script: '/w/verify.sh', cwd: '/w', signal: controller.signal, spawnFn: (cmd, args) => { calls.push([cmd, args]); return child; }, timeoutMs: 60000 });
+    controller.abort();
+    child.emit('exit', 1);
+    const result = await pending;
+    assert.equal(result.timedOut, true);
+    assert.equal(calls.length, 2);
+    assert.ok(calls[1][0].endsWith('taskkill.exe'));
+});
 check('a wsl launcher without a distro is skipped, not failed', async () => {
     if (!WIN) return;
     const child = fakeChild();
