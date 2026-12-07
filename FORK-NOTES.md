@@ -183,7 +183,7 @@ console.log('forceDefaultOpsPtc present:', 'forceDefaultOpsPtc' in out.global);
 
 `package.json` 的 `peerDependencies`：
 - `@deepseek-ai/cordis ~4.1.0`
-- `@deepseek-ai/dsh >=0.2.2-rc.1 <0.2.3-0`
+- `@deepseek-ai/dsh >=0.2.2-rc.1 <0.3.0-0`
 
 当前宿主 0.2.2-rc.1，满足。上游发版若抬高这个范围，宿主也得跟着升。
 ## 八、本地行为差异：`batchingGuidance` 按会话上锁
