@@ -73,7 +73,7 @@
 
 ## 安装、更新、卸载
 
-> **本地分支（`Gumife/dsh-ops-local`）**：包名 `dsh-ops-local`、版本 `0.5.4-local.5`、以 `link:` 挂进 profile，属活体插件（改源码后重启宿主）。相对上游的行为差异、当前工具面开关、验证与回滚方式集中写在[本文「本地分支现状」一节](#本地分支现状gumifedsh-ops-local)——`@latest` 与本文其余段落仍指上游已发布版本。
+> **本地分支（`Gumife/dsh-ops-local`）**：包名 `dsh-ops-local`、版本 `0.6.0-local.1`、以 `link:` 挂进 profile，属活体插件（改源码后重启宿主）。相对上游的行为差异、当前工具面开关、验证与回滚方式集中写在[本文「本地分支现状」一节](#本地分支现状gumifedsh-ops-local)——`@latest` 与本文其余段落仍指上游已发布版本。
 
 ### 官方插件市场
 
@@ -139,7 +139,7 @@ npx --yes dsh-ops@latest uninstall --profile desktop
 
 ## 本地分支现状（Gumife/dsh-ops-local）
 
-这一份不是 npm 上的 `dsh-ops`，而是它在本机的分叉：包名 `dsh-ops-local`，版本 `0.5.4-local.5`，
+这一份不是 npm 上的 `dsh-ops`，而是它在本机的分叉：包名 `dsh-ops-local`，版本 `0.6.0-local.1`，
 以 `link:E:/deepseek-workspace/dsh-ops-local` 挂进 `desktop` profile。它是活体插件——源码即运行代码，
 改完必须重启宿主。下面三节是「现在到底跑着什么」的实测记录，不是上游承诺。
 

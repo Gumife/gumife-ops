@@ -1,6 +1,6 @@
 {
   "name": "dsh-ops-local",
-  "version": "0.5.4-local.5",
+  "version": "0.6.0-local.1",
   "publishConfig": {
     "access": "public"
   },
@@ -194,6 +194,7 @@
     "build:ptc": "node bin/dsh-ops.mjs build-ptc",
     "stage:ptc": "node bin/native-runtime.mjs stage",
     "check:ptc-runtime": "node bin/native-runtime.mjs check --staged",
+    "check:client": "node bin/check-client.mjs",
     "test:local": "node scripts/test-local.mjs",
     "preset:sync": "node scripts/sync-preset-ops-ptc.mjs",
     "preset:check": "node scripts/check-preset-drift.mjs",

@@ -397,7 +397,7 @@ node bin/check-release.mjs
 ls runtime/*/provenance.json
 ```
 
-A version skew is a separate message: `the receipt says version "0.5.4" and the package says "0.5.4-local.5"`
+A version skew is a separate message: `the receipt says version "0.5.4" and the package says "0.6.0-local.1"`
 means the receipt carries no acceptance for the version being checked. Either re-stage that target or
 record `accepted_for` (the package version the skew was accepted for), `upstream_version` (what the
 binary really is, repeated from its own `version`) and a `note` saying where it came from. A stale
