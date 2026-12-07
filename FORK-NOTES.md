@@ -1901,7 +1901,7 @@ versions = fs.readdirSync(store, { withFileTypes: true })
 - 仓内 `cordis.patch.yml` 只有 78 行，**没有任何 shell 探测表达式**（`!!js` 只出现在 `presets/ops-ptc.patch.yml` 的两个
   `disabled: !!js process.platform ...`）；
 - `test/shells-resolution.test.mjs` 不存在（`test/` 下只有 `local/` 与 `worker-cases/`）；
-- `lib/shells/publish.js:10-16` 自己写着 PowerShell 归宿主所有、OPS 既不提供可执行文件也不改写宿主的执行器配置。
+- `lib/shells/resolve.js:2` 自己写着 PowerShell 归宿主所有；`lib/shells/publish.js` 那份「OPS 既不提供可执行文件也不改写宿主的执行器配置」的说明已随该模块在 F207 删除，结论搬到 barrels 与 resolve 的头注释里。
 
 也就是说「两边必须一致」的约定本来就没有第二边。注释改成陈述真实的所有者：这个模块是唯一决定布局顺序与版本选择的地方，
 宿主行不参与，YAML 里没有对应表达式。`.d.ts` 补 `compareVersionNames` 的声明。
@@ -5190,3 +5190,18 @@ Windows 上建 junction 在沙箱里要等 30 秒才 EPERM，改为用大小写�
 **边界。** 这处 pin 是「已验证的构建」而不是「任意新构建」：下次 Git for Windows 再换 MSYS，同样的报错会再出现一次，处理方式是重跑本节的两步验证（补丁是否成功、代理导出是否覆盖）再改哈希，而不是放宽成通配。旧世代 `b234ba04…`（430 MB）已不被解析，可在宿主停止后用 `dsh-ops bash-runtime clean-cache --yes --all-hosts-stopped` 清掉。
 
 **补记（第三遍复核）。** `outcomeStatus` 判 `partial` 时漏了 `pageComplete === false` 这一种：worker 对分页工具会说 `status: "completed"`，而 `lib/projections/ptc/outcome.js:128` 正是用 `data.pageComplete === false || data.complete === false` 判投影成 partial。两处口径不一，账本会把「还有下一页」的读取记成读完。现已把 `pageComplete` 并进同一个判断（`lib/kernel/tool-usage.js`），测试补一条同名断言；证伪：去掉该条件即 EXIT=1。
+## 第一百五十一节：版本号改由本地线自己定（0.5.4-local.5 → 0.6.0-local.1）
+
+**为什么改。** 上游 `T-Auto/dsh-ops` 已发到 0.5.7（2026-11-27），本地 `main` 不是它的后代——`git merge-base --is-ancestor v0.5.7 main` 返回 1，上游 0.5.4 到 0.5.7 之间那 181 个提交只有少数几项被手工搬进来（例如 `lib/adapter/dsh/root.js` 的 `Symbol.for('cordis.root')` 已搬，`ops_glob`/`ops_grep` 的 `includeHidden` 与 0.5.5 删掉 `global.forceDefaultOpsPtc` 都还没搬）。继续叫 `0.5.4-local.N` 既不说明「上游到哪了」，也不说明「我们自己改了多少」——两个含义都没有。
+
+**新规则。** 版本号只反映本地产物：`<基线>-local.<构建号>`，基线每次由我们自己铲定，`-local.N` 记同一基线下的第 N 次构建。本次基线取 0.6.0（0.5.4 血统 + 部分 0.5.7 移植 + 27 项本地修复 + FastCtx 移除），首构建 `0.6.0-local.1`。上游具体到 0.5.7 这件事由 `runtime/*/provenance.json` 的 `upstream_version` 字段说明，不再压在包版本号上。
+
+**改动面（17 处，含 receipts）。**
+- `package.json`、`dsh-plugin.json` 的 `version`
+- `runtime/{win32-x64,linux-x64,darwin-x64,darwin-arm64}/provenance.json` 的 `version` 与 `accepted_for`（各 2 处）——收据的 `version` 必须等于包版本，否则 `provenanceVerdict` 判定失配、原生 worker 的接受理由失效
+- `lib/execution/runtime.js` 与 `test/local/runtime-provenance.test.mjs` 的说明文字
+- `README.md`（2 处）、`README.en.md`、`docs/ci-troubleshooting.md`、`docs/ci-troubleshooting.zh.md` 里引用当前版本的地方
+
+**故意不改。** 本文档前文把 `0.5.4-local.4`、`0.5.4-local.5` 当历史记录写下的段落保持原样——那是当时的决定，不是当前状态。
+
+**验证。** `node scripts/test-local.mjs` 639/639；`node bin/check-release.mjs` 输出 `Release closure OK: dsh-ops-local@0.6.0-local.1` 并报 `Validated 4 native runtime(s)`；`check:client` exit 0。

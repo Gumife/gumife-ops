@@ -17,6 +17,359 @@ guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `pt
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
 
+- The local version now says which checkout this is: `0.6.0-local.1` (was `0.5.4-local.5`). Upstream
+  shipped 0.5.5–0.5.7 after our base, and this branch is not their descendant (only selected commits were
+  hand-ported), so the number is ours to set: baseline plus our own build count. Which upstream the
+  staged binaries came from stays recorded separately in `runtime/*/provenance.json` as
+  `upstream_version: "0.5.7"`. Receipt `version` and `accepted_for` moved with the package, so
+  `provenanceVerdict` still accepts the staged native worker. 17 occurrences across 12 files.
+- 本地版本号改成能说明「这是哪一份」的形式：`0.6.0-local.1`（原 `0.5.4-local.5`）。上游在我们的基线上又发了
+  0.5.5–0.5.7，而本分支不是它们的后代（只手工搬了少数提交），所以号由我们自己定：基线加本地构建次数。原生载荷
+  来自哪个上游版本，另行记在 `runtime/*/provenance.json` 的 `upstream_version: "0.5.7"`。收据的 `version` 与
+  `accepted_for` 随包一起改，`provenanceVerdict` 仍接受已 staged 的 worker。共 12 个文件 17 处。
+- Twenty-five leftover `.bak-*` backups are gone from `lib/` (437 KB in tree). They never reached a
+  tarball — `lib/.npmignore` excludes `*.bak-*`, and `npm pack --dry-run` lists none of them — so this
+  is working-tree hygiene, not a packaging change. `lib/client.js.bak-20261201-settings-draft` is kept
+  on purpose: it is the only second copy of the baked bundle and the reference a future rebake can
+  diff against. Every deleted file had its live counterpart beside it and no reference in the tree.
+- 本地改动：`lib/` 下 25 个遗留 `.bak-*` 备份删掉了（树上合计约 437 KB）。它们本来就进不了 tarball
+  ——`lib/.npmignore` 排除了 `*.bak-*`，`npm pack --dry-run` 里一条都没有——所以这是工作树卫生，不是发布面
+  改动。`lib/client.js.bak-20261201-settings-draft` 刻意保留：它是烘焙产物的唯一第二份，将来重烘焙要靠它
+  做对照。删掉的每个文件都有同名现役文件，且全仓零引用。
+- The migration marker now says where it cannot live. `configUpdateVersion` is only ever read and
+  written on a row body, and the merged single-row shape refuses it as a section, inside `global` and
+  inside a preset — so updates 1–2 are frozen at their pre-merge meaning instead of looking like a
+  migration that silently never ran. The cleanup the merged row does need (dropping a retired preset
+  section) already has its own entry point in `mountRetiredSectionCleanup`. A future update for
+  merged rows must give the marker a home (`global`, or a new `metadata` section) in the same change
+  that reads it; the reason is recorded above `CONFIG_UPDATE_VERSION` and
+  `test/local/merged-marker-home.test.mjs` keeps the claim executable. No behaviour change.
+- 本地改动：迁移标记现在明确写下「它不能住在哪」。`configUpdateVersion` 只会在行体上被读写，而合并后的单行形状
+  把它当未知段、未知 global 键、未知 preset 键一律拒掉——所以 update 1–2 冻结在合并前的语义，不再像是「一次
+  悄悄没跑过的迁移」。合并行真正需要的清理（丢弃退役 preset 段）本来就有独立入口
+  `mountRetiredSectionCleanup`。将来若要为合并行写迁移，必须在读它的同一次改动里给标记安排落点（`global`，
+  或新开 `metadata` 段）；理由写在 `CONFIG_UPDATE_VERSION` 上方，`test/local/merged-marker-home.test.mjs`
+  让「无处可放」这句话可执行。行为无变化。
+- `npm run check:client` pins its known differences instead of failing on them every run.
+  `bin/client-baseline.json` names the three modules (`client/row-form.js`, `client/row-schema.js`,
+  `settings/runtime-contract.js`) whose `../local/profile.js` import the bake inlined and froze; entries
+  match on structure — module, kind, and the specifier or name involved — never on wording, so messages
+  can be rephrased without invalidating the file. `bin/check-client.mjs` exits 0 only while the pinned
+  set is exactly what it finds: a new difference fails, an entry that stops matching fails (a baseline
+  that matches nothing is a guard that stopped guarding without saying so), a malformed baseline exits 2,
+  and a missing one means "no baseline" so every difference is reported again. Exit code now means
+  something, which it could not while three deliberate differences kept it red. Tests in
+  `test/local/client-baseline.test.mjs`.
+- 本地改动：`npm run check:client` 改成「钉住已知差异」，不再每次都红。`bin/client-baseline.json` 点名那三个
+  被烘焙内联并冻结的 `../local/profile.js` 导入（`client/row-form.js`、`client/row-schema.js`、
+  `settings/runtime-contract.js`），匹配按结构——模块、种类、涉及的 specifier 或名字——不按措辞，所以改文案
+  不会让基线失效。`bin/check-client.mjs` 只在「钉住的集合与实见完全一致」时退出 0：出现新差异失败、有条目
+  再也匹配不上也失败（一个什么都不匹配的基线，就是悄悄失效的护栏）、基线文件畸形退出 2、文件不存在则视作
+  「没有基线」、所有差异照常报出。退出码从「永远红」变成有意义，测试在 `test/local/client-baseline.test.mjs`。
+- `presetOf` no longer answers from the session header. A session keeps the preset it was *created* with in
+  `session.header.agentPreset`, while the value that decides which OPS mode applies is the last
+  `agent-preset/selected` event; the third tier therefore returned the creation-time default whenever the
+  registry and the projection were silent, and `modeOf` turned that id into a tool surface the Agent may no
+  longer run. OPS now answers from the registry composition and the `agentPreset` projection only — absent
+  is better than wrong, and `hasPresetRegistry` already defines the headless case as Standard. The header
+  stays readable through `declaredPreset()` for diagnosis, where a scope with no live answer now raises
+  `PRESET_DECLARED_ONLY` (low) instead of silently believing the default. Local fork change in
+  `lib/consumer/identity.js`, `lib/integration/diagnostics.js`, `lib/integration/receipts.js`; tests in
+  `test/local/preset-source.test.mjs`.
+- 本地改动：`presetOf` 不再从会话头取答案。会话头 `session.header.agentPreset` 记的是会话**创建时**的
+  preset，而决定挂哪套 OPS 模式的是最后一条 `agent-preset/selected` 事件；第三档兜底在注册表与投影都沉默时
+  把这个创建默认值当答案交给 `modeOf`，于是可能挂上一套该 Agent 早就不再运行的模式。现在只认注册表的
+  组合结果和 `agentPreset` 投影——「答不上来」比「答错」好，且 `hasPresetRegistry` 本来就把无注册表的
+  headless 情形定为 Standard。会话头仍可由 `declaredPreset()` 读出供诊断，此时该作用域的诊断会报一条
+  `PRESET_DECLARED_ONLY`（低），而不是默默采信那个默认值。改动在 `lib/consumer/identity.js`、
+  `lib/integration/diagnostics.js`、`lib/integration/receipts.js`，测试在 `test/local/preset-source.test.mjs`。
+- Every host lifecycle listener is now contained. `agent/created` runs inside the host's serial creation
+  dispatch, which catches nothing, and `agent/disposed` is emitted with no waiter; a rejection in either
+  aborts every listener queued behind it or ends the process through the boot watchdog, and a throwing
+  `session/event` listener loses the events queued behind it. Twelve registrations still reasoned about
+  that by hand (each with its own try/catch or `.catch()`) and `session/event` sat outside the audit
+  entirely. All 28 registrations in 12 modules now route through `containListener` with a literal ledger
+  site (ptc, shell, native, replace, deny, discovery, diagnostics, legacy host, kernel, projections, panel,
+  tui, config guard), and `test/local/lifecycle-listeners.test.mjs` now audits `session/event` too, with
+  an empty exception list. Local fork change across `lib/`; no behaviour depends on a listener's return
+  value.
+- 本地改动：宿主生命周期监听一律收进 containListener。agent/created 在宿主串行创建派发里运行、没人 catch，
+  agent/disposed 发出后没人 await；两者任一 reject 就会拖死后面排队的监听或经 boot watchdog 直接结束进程，
+  而 session/event 里抛错会丢掉其后排队的事件。此前仍有 12 处注册各自用 try/catch 或 .catch() 手写理由，
+  session/event 更是完全在审计之外。现在 12 个模块的 28 处注册全部走 containListener，并给台账留字面量 site
+  （ptc、shell、native、replace、deny、discovery、diagnostics、legacy host、kernel、projections、panel、tui、
+  config guard）；test/local/lifecycle-listeners.test.mjs 的审计范围扩到 session/event，例外清单清空。
+  改动遍布 lib/；没有调用方依赖监听器的返回值。
+- The "is this step a PTC presentation?" test lives in one module. Seven modules asked it in nine
+  places, each spelling out `section.name === 'tools:ptc-only'` (and some, the `run_code`-only tool set) by
+  hand: `lib/publication/presentation.js` itself, `lib/discovery/controller.js`, `lib/publication/native.js`,
+  `lib/publication/ptc.js` (twice), `lib/publication/result-admission.js`, `lib/integration/diagnostics.js`
+  and `lib/official-tool-hiding.js`. A change to the host's marker would have to find all nine, and a
+  near-miss (missing `.trim()`) would only show up as one layer disagreeing with another. They now read
+  `PTC_ONLY_SECTION`, `isPtcTools()`, `hasPtcSection()` and `isPtcAssembly()` from that one module; the
+  literal appears nowhere else in `lib/`. Tests in `test/local/ptc-presentation-predicate.test.mjs`, which
+  also fails if the literal is copied back into another module.
+- 本地改动：「这一步是不是 PTC 呈现」的判据收成一处。七个模块在九处各写一遍
+  `section.name === 'tools:ptc-only'`（有的还连着 `run_code` 单工具判断）：`lib/publication/presentation.js`
+  自己、`lib/discovery/controller.js`、`lib/publication/native.js`、`lib/publication/ptc.js`（两处）、
+  `lib/publication/result-admission.js`、`lib/integration/diagnostics.js`、`lib/official-tool-hiding.js`。
+  宿主换了标记就得改九处，差一个字（漏 `.trim()`）只表现为某一层和别层判断不一致。现在统一读该模块导出的
+  `PTC_ONLY_SECTION`、`isPtcTools()`、`hasPtcSection()`、`isPtcAssembly()`，字面量在 `lib/` 下再无第二份。
+  测试在 `test/local/ptc-presentation-predicate.test.mjs`，字面量被抄回别的模块时同样会失败。
+- The global tool publisher is gone. `lib/shells/publish.js` exported `publishShellTools`, a helper that
+  registered `ops_bash` in the global registry; nothing imported it (the barrel's re-export was the only
+  other mention) and nothing tested it, while its admission checks had drifted from `mountSessionBash`
+  (`lib/session-shells.js`), the path every mount actually uses. Its two surviving rules — the
+  `publishBashTool` switch and "an unavailable rung publishes nothing and says why" — are now pinned on the
+  live path by `test/local/shell-publish-single-path.test.mjs`, which also fails if the module comes back.
+- 本地改动：删掉无调用方的全局发布器。`lib/shells/publish.js` 的 `publishShellTools` 往全局注册表注册
+  `ops_bash`，全仓没有模块 import 它（只剩 barrel 的再导出），也没有任何测试；它的准入判据和现役
+  `mountSessionBash`（`lib/session-shells.js`）已经分叉。活下来的两条判据——`publishBashTool` 开关、
+  「rung 不可用就什么都不发并说明原因」——改由 `test/local/shell-publish-single-path.test.mjs` 钉在活路径上，
+  该测试同时会在模块被重新加回来时失败。
+- The preset drift check can no longer pass without checking. `lib/presets/preset-sync.js` defaulted the
+  host root to one absolute path (`D:/Ruanjian/DeepSeek Harness/resources/app/dsh/node_modules`), which does
+  not exist on a packaged install; `readHostPreset` returned null, the verdict was `missing`, and
+  `npm run preset:check` printed "drift check skipped" and exited 0 forever. Discovery now takes
+  `DSH_HOST_PACKAGES_DIR`, then two layouts under the cwd and under the executable, and accepts only a
+  directory that really holds the host preset. A missing host is exit 2 with the fix in the message, and
+  `--allow-missing` is the explicit opt-out for CI images that have no host on disk. Local fork change in
+  `lib/presets/preset-sync.js`, `scripts/check-preset-drift.mjs`, `scripts/sync-preset-ops-ptc.mjs`; tests in
+  `test/local/preset-host-root.test.mjs`.
+- 本地改动：预设漂移检查不再「查不了也算过」。`lib/presets/preset-sync.js` 把宿主根写死成
+  `D:/Ruanjian/DeepSeek Harness/resources/app/dsh/node_modules`，而打包版这个目录不存在，于是
+  `readHostPreset` 返回 null、判定是 `missing`、`npm run preset:check` 打印「drift check skipped」并永远 exit 0。
+  现在按 `DSH_HOST_PACKAGES_DIR`、cwd 与可执行文件下的两种布局依次找，且只有真的装着宿主预设的目录才算宿主根；
+  找不到就是 exit 2 并在消息里给出做法，盘上确实没有宿主的 CI 镜像显式加 `--allow-missing`。
+  改动在 `lib/presets/preset-sync.js`、`scripts/check-preset-drift.mjs`、`scripts/sync-preset-ops-ptc.mjs`，
+  测试在 `test/local/preset-host-root.test.mjs`。
+- The delivery gate reads the git state with one `git status --porcelain=v2 --branch` instead of
+  `rev-parse` plus `status`. Both calls were synchronous with a 10s ceiling, so a slow or wedged index
+  could freeze the host for 20s at a turn boundary; `--branch` prints `# branch.oid`, which is the HEAD
+  the digest needs, so one spawn answers both questions. An `(initial)` oid reads as "not a git state",
+  as the failed `rev-parse --verify HEAD` did. Local fork change in `lib/delivery-gate/gate.js`; tests in
+  `test/local/delivery-gate-digest.test.mjs`.
+- 本地改动：交付门判断 git 状态的方式从 `rev-parse` + `status` 两次 `spawnSync` 改成一次
+  `git status --porcelain=v2 --branch`。两次调用都是同步的、各自带 10 秒上限，索引慢或卡住时能把宿主线程冻 20 秒；
+  `--branch` 会打出 `# branch.oid`，正好是摘要需要的 HEAD，所以一次进程搞定两件事。空仓库的 `(initial)` 按
+  「不是 git 状态」处理，与原先 `rev-parse --verify HEAD` 失败时一致。
+- The confined child's PATH puts all three verified directories before anything inherited. `privateRuntimePath`
+  built `[usr/bin, ...inherited, ucrt64/bin, cmd]`, so a stale or hostile `git.exe` / `tar.exe` earlier on the
+  process PATH won over the copy `treeDigest()` had just hashed — the verification of two of the three
+  verified directories could never bite (F172). The inherited PATH still follows, so the child keeps the
+  user's toolchains. Local fork change in `lib/bash-ipc.js`; tests in `test/local/private-path-order.test.mjs`.
+- 本地改动：受限子进程的 PATH 把三个**被验证**的目录整体放在继承 PATH 之前。原来拼的是
+  `[usr/bin, ...继承 PATH, ucrt64/bin, cmd]`，于是进程 PATH 里更靠前的一个旧/被换过的 `git.exe`、`tar.exe` 会压过
+  `treeDigest()` 刚校验过的副本——三个被验证目录里的两个永远用不上（F172）。继承 PATH 仍然接在后面，用户自己的工具链照常能用。
+  改动在 `lib/bash-ipc.js`，测试在 `test/local/private-path-order.test.mjs`。
+- The batching notice reads regex literals, and a program with no dispatch is judged on its own file calls.
+  `readProgram` separated comments and string bodies but not regex bodies, so `/["']/` ended the line at the
+  quote: `const re = /["]/; tools.ops_read_files(...)` reported zero dispatch sites and earned no notice at
+  all, and a raw `fs.` call later on the same line was invisible. A regex now starts only where a value may
+  start and never spans a line, so division keeps reading as division. The zero-site rule also stopped
+  exempting the bypass category: a program that never dispatches a tool but calls `fs.x(...)` or `spawn(...)`
+  is exactly the case that rule was made for, while a bare `import fs from 'node:fs'` still earns nothing.
+  Local fork change in `lib/ptc/batching-guidance.js`; tests in `test/local/batching-regex.test.mjs`.
+- 本地改动：批处理提示能正确读正则字面量，且「没有 dispatch」不再一票免掉越权判据。`readProgram` 原本只分开了注释与字符串，
+  没分开正则体，于是 `/["']/` 会在引号处提前结束该行：`const re = /["]/; tools.ops_read_files(...)` 会被读成 0 个
+  dispatch、完全拿不到提示，同一行后面真正调用 `fs.` 也看不见。现在正则只在「值可以开始的地方」起头、且不跨行，所以除法
+  仍旧读成除法。零 dispatch 也不再免掉 bypass 这一类：从不调用工具、只用 `fs.x(...)` 或 `spawn(...)` 做文件活儿，正是这条
+  判据要抓的情形；而光有 `import fs from 'node:fs'` 仍然不算。改动在 `lib/ptc/batching-guidance.js`，测试在
+  `test/local/batching-regex.test.mjs`。
+- The PTC admission check no longer re-assembles the whole system prompt on every accepted call. It asked
+  "is this step PTC?" by running a full `prompt.assemble`, once per admitted API call (F282). The answer cannot
+  change while the presentation revision holds, so `revisionMemo()` answers from a per-agent memo keyed by that
+  revision; the new `system-prompt/change` that follows any republish makes the next question recompute. Only
+  completed probes are memoized — an in-flight probe can nest into another assembly, and awaiting the outer
+  promise from inside it would hang. The host-facing `presentation` hook deliberately stays on the uncached
+  probe: it is asked while a prompt is being assembled, where a stale answer could claim a presentation that no
+  longer holds. Local fork change in `lib/publication/presentation.js` and `lib/publication/ptc.js`; tests in
+  `test/local/presentation-memo.test.mjs`.
+- 本地改动：PTC 的准入检查不再每次被接受的调用都重新组装整份系统提示。它本来靠跑一次完整的 `prompt.assemble` 来回答
+  「这一步是不是 PTC」，每个准入的 API 调用一次（F282）。只要发布修订号不变，这个答案就不会变，于是新增
+  `revisionMemo()`：按 agent 记忆、以修订号为键；任何重新发布都会触发 `system-prompt/change`，下一次提问便重新计算。
+  只有**已完成**的探测才入缓存——进行中的探测可能嵌套进另一次组装，若在它内部 await 外层同一个 promise 会挂死。给宿主的
+  `presentation` 钩子刻意留在未缓存的探测上：它是在一次组装进行中被问到的，那里用旧答案可能声称一个已经不成立的展示。
+  改动在 `lib/publication/presentation.js` 与 `lib/publication/ptc.js`，测试在 `test/local/presentation-memo.test.mjs`。
+- The repeat cache no longer keeps the call arguments. `lib/kernel/tool-usage.js` keyed its ten-minute window on
+  `session\0api\0<full argument JSON>`, so a single large `ops_write` body became part of a key that stays resident
+  while the window holds up to 512 of them (measured: 512 calls carrying 256 KB of arguments each retained 128.1 MB
+  before, 0.4 MB now; the real ceiling used to scale with the largest calls, ~1 GiB at 2 MB bodies). Keys are now
+  `session\0api\0sha256(arguments)` truncated to 128 bits, always 44 characters; repeat detection is unchanged.
+  Local fork change in `lib/kernel/tool-usage.js` (new `repeatKey`); tests in `test/local/tool-usage.test.mjs`.
+- 本地改动：重复调用缓存不再保存调用参数。`lib/kernel/tool-usage.js` 原来用
+  `session\0api\0<完整参数 JSON>` 当十分钟窗口的键，一次大体积 `ops_write` 的参数就成了一直驻留的键，而窗口最多
+  留 512 个（实测：512 次各带 256 KB 参数的调用，改动前驻留 128.1 MB，现在 0.4 MB；原来的上限随最大调用规模走，
+  2 MB 参数体时约 1 GiB）。现在键是 `session\0api\0sha256(参数)` 截到 128 位，恒为 44 字符；重复判定不变。
+  改动在 `lib/kernel/tool-usage.js`（新增 `repeatKey`），测试在 `test/local/tool-usage.test.mjs`。
+- A failing SDK selection now says why. The `load_sdk` wrapper caught every throw, dropped the error and answered
+  `effectState: 'none'` with "SDK selection is unavailable; no file operation ran." — a claim it cannot make, because
+  the selection mutates the session's loaded set name by name, and a diagnosis with no cause (measured against the
+  previous build: the same throw reported `effectState:none`, `retry:after-state-change`, and no trace of the
+  reason; it now reports `unknown`, `retry:never` and the cause, clipped at 400 characters). Local fork change in
+  `lib/projections/ptc/loader.js`; tests in `test/local/loader-failure.test.mjs`.
+- 本地改动：SDK 选择失败现在会说清原因。`load_sdk` 的包装层原先吞掉一切异常、丢掉原始错误，并断言
+  `effectState: 'none'` 配一句「SDK selection is unavailable; no file operation ran.」——这个断言它证明不了，
+  因为选择过程是逐个名字改会话的已加载集合；而且完全没有原因的诊断等于没有诊断（对上一版实测：同一次异常报
+  `effectState:none`、`retry:after-state-change`、原因一个字不留；现在报 `unknown`、`retry:never`，
+  并带 400 字符截断后的原始错误）。改动在 `lib/projections/ptc/loader.js`，测试在
+  `test/local/loader-failure.test.mjs`。
+- The admission refusal class `predicate-failed` is now an enumerated row class. `lib/publication/registrar.js` files it
+  when a grant's `present` predicate throws — the case an operator most needs to read back — but the ledger's
+  class list never contained it, so `record()` refused the whole row and that refusal was lost without a trace
+  (measured: `record({ reason: 'predicate-failed' })` returned false and wrote nothing while `grant-absent`
+  wrote a line). A new test now scans every `publicationRecord` call site and requires each class it can write,
+  literal or forwarded, to be enumerated. Local fork change in `lib/publication/publication-ledger.js`;
+  tests in `test/local/publication-ledger.test.mjs`.
+- 本地改动：准入拒绝类 `predicate-failed` 现在是一条可写的枚举行类。当某个 grant 的 `present` 谓词抛错时，
+  `lib/publication/registrar.js` 会记这一类——恰恰是排障最需要读回的情况——但账本的类枚举里从来没有它，
+  于是 `record()` 整行拒收，这条拒绝就此无声消失（实测：`record({ reason: 'predicate-failed' })` 返回 false、
+  盘上零行，而 `grant-absent` 正常落一行）。新增测试会扫描所有 `publicationRecord` 调用点，要求它能写的每一类
+  （字面量或变量转发）都已在枚举里。改动在 `lib/publication/publication-ledger.js`，测试在
+  `test/local/publication-ledger.test.mjs`。
+- One failed append no longer silences the publication ledger for the rest of the process. A single refused
+  write — a scanner holding the file during rotation, a momentary permission change, a full disk that is then
+  cleared — used to set the sink closed forever, so every later row was dropped silently (measured against the
+  previous build: one transient failure left zero lines on disk for the whole process; the current build
+  resumes at the third record). Failures are now counted: three consecutive failures close the sink, and any
+  successful write resets the count. A refused rotation is not a failed append either — the line still goes to
+  the current file. Local fork change in `lib/publication/publication-ledger.js` (new `MAX_WRITE_FAILURES`);
+  tests in `test/local/publication-ledger.test.mjs`.
+- 本地改动：一次追加失败不再让发布账本在整个进程里永久闭嘴。单次写被拒——轮转时扫描器占着文件、权限短暂变化、磁盘
+  满后又被清出空间——过去会把 sink 永久置为 closed，之后所有行都被静默丢掉（对上一版实测：一次瞬时失败后整进程
+  一行都写不进；当前版本第 3 条记录就恢复）。现在改为计数：连续失败 3 次才关闭，任意一次成功即清零；轮转改名被拒
+  也不再算作追加失败，这一行照样写进当前文件。改动在 `lib/publication/publication-ledger.js`（新增
+  `MAX_WRITE_FAILURES`），测试在 `test/local/publication-ledger.test.mjs`。
+- A session closes its cache roots four at a time instead of one after another. Each purge is its own
+  subprocess with a five-second cap, and the closing loop awaited them serially, so a session that had opened
+  N roots could hold host teardown for up to 5 s × N (measured on eight 20 ms stand-ins: 254 ms serial against
+  59 ms batched, peak four in flight). The roots are independent, so `expireResultSession` now closes them in
+  batches of `CLEANUP_CONCURRENCY`; one refused purge still records its deferred retry and does not stop the
+  others in its batch. Local fork change in `lib/kernel/result-lifecycle.js`; tests in
+  `test/local/session-cleanup-concurrency.test.mjs`.
+- 本地改动：会话收尾的缓存根本清理改为每次并发 4 个，不再逐个串行。每个 purge 都是一个带 5 秒上限的子进程，串行
+  await 意味着开过 N 个根的会话最坏能让宿主拆除卡住 5 s × N（八个 20 ms 桩实测：串行 254 ms，并发 59 ms，峰值 4 个
+  在飞）。这些根彼此独立，`expireResultSession` 现在按 `CLEANUP_CONCURRENCY` 分批；某一个 purge 被拒仍会记录
+  延迟重试，但不会拖住同批的其它根。改动在 `lib/kernel/result-lifecycle.js`，测试在
+  `test/local/session-cleanup-concurrency.test.mjs`。
+- A live result-cache root is recognized through any spelling of its path. The collector asked
+  `live.has(inspection.root)` with a key it built by joining the directory it scans, while the live set
+  held whatever the sandbox grant named — a lower-case drive letter, a trailing separator or an 8.3 short
+  name is the same root and a different string, so a root still in use could be classified as garbage (only
+  the `empty` and `lock-only` states are ever candidates; a root holding data is never reclaimed). Both
+  sides now go through `cacheRootKey()`, which resolves the path, drops a trailing separator, upper-cases
+  the drive letter on Windows, and records the OS's long form beside the spelling it was given. Local fork
+  change in `lib/kernel/result-cleanup-registry.js` and `lib/kernel/result-cache-gc.js`; tests in
+  `test/local/cache-root-key.test.mjs`.
+- 本地改动：结果缓存根目录按「任意一种写法」都能认出是不是活的。此前回收器用「扫描目录 join 子目录名」拼出的键去
+  查活根集合，而集合里存的是沙箱授予时写下的那个路径——Windows 上盘符大小写、尾部反斜杠、8.3 短名都会让同一目录变成
+  两个不同字符串，于是仍在使用的根可能被判成垃圾（只有 `empty` 与 `lock-only` 两种状态会成为候选，装有数据的根
+  永不回收）。现在两侧都走 `cacheRootKey()`：resolve、去掉尾部反斜杠、Windows 上大写盘符，并把操作系统解析出的
+  长名与传入写法一起记下。改动在 `lib/kernel/result-cleanup-registry.js`、`lib/kernel/result-cache-gc.js`，
+  测试在 `test/local/cache-root-key.test.mjs`。
+- A crashed install sibling no longer resolves as the provisioned shell, and the next install reclaims it.
+  `provision-shells` unpacks into `<version>.stage-<uuid>` and displaces the previous tree as
+  `<version>.previous-<uuid>`; a hard kill left either behind, the version comparison read the name as a
+  higher version, and an unverified staging tree was handed out as the shell the shell rungs prefer. The
+  resolver now skips both marker names (`isShellSiblingName`), and `reclaimShellSiblings()` removes those
+  siblings on the next successful install — with the receipt every verified tree carries (`.provisioned.json`)
+  as the ownership evidence, so a directory that merely has the name shape is reported and kept. Local fork
+  change in `lib/shells/paths.js`, `lib/shells.js` and `lib/cli/provision-shells.js`; tests in
+  `test/local/shell-siblings.test.mjs`.
+- 本地改动：崩掉的安装残留目录不再被当成已安装的 shell，且会在下一次安装时被回收。`provision-shells` 先解包到
+  `<version>.stage-<uuid>`、把旧树挪成 `<version>.previous-<uuid>`；硬中断会让其中之一留下，而版本比较会把这种名字
+  读成更大的版本号，于是一棵**从未改名就位、也未验证完**的 staging 树被当成 shell 选走。现在解析侧跳过这两种名字
+  （`isShellSiblingName`），`reclaimShellSiblings()` 在下一次成功安装时删除它们——归属证据是每个已验证树里的收据
+  `.provisioned.json`，只有名字长得像的目录会被保留并报出来。改动在 `lib/shells/paths.js`、`lib/shells.js`、
+  `lib/cli/provision-shells.js`，测试在 `test/local/shell-siblings.test.mjs`。
+- The retired-generation sweep runs in a detached child process. A sweep that found an old generation
+  deleted it synchronously inside the command path — 300 MB over 4,782 files measured 3.0 s on Windows, and
+  the lifecycle lock can add a bounded wait of 6.3 s when a staging sibling holds it. `maybeReclaim` now
+  spawns `sweepCommand()` detached and unrefs it: the command path paid 34.6 ms while a 450 MB cache was
+  swept, and the sweep still finishes (measured: 3 generations → 2 within 3.2 s). Nothing about eligibility
+  changed: the child calls the same `reclaimBashGenerations`, and it is rate-limited per root and identity
+  as before, so a child that dies only means the next window retries. The sweep's log line now goes to the
+  child's discarded stderr, so it is no longer in the host log. Local fork change in `lib/bash-ipc.js`;
+  tests in `test/local/bash-sweep-child.test.mjs`.
+- 本地改动：过期代的清理由宿主线程搬进一个独立子进程。此前每次清扫一旦找到旧代就在命令路径里同步删除——Windows
+  上 300 MB / 4,782 文件实测 3.0 s，若同时有 staging 兄弟进程握锁还要再等最多 6.3 s。现在 `maybeReclaim` 用
+  `sweepCommand()` 以 detached 方式 spawn 并 unref：450 MB 的缓存被清扫期间，命令路径只花 34.6 ms，而清扫照旧完成
+  （实测 3 代 → 3.2 s 内变 2 代）。可清理判据一个字节没改——子进程调用的还是同一个 `reclaimBashGenerations`，限流也
+  仍旧按 root|identity 计，所以子进程半路死掉只是等下一个窗口重试。副作用：清扫那行日志现在进子进程被丢弃的 stderr，
+  不再出现在宿主日志里。改动在 `lib/bash-ipc.js`，测试在 `test/local/bash-sweep-child.test.mjs`。
+- The credential fence follows `DSH_HOME` for the two `.dsh/…` entries. Every suffix was resolved
+  below `HOME`, so on an installation that keeps its DSH home elsewhere the live `<DSH_HOME>/.credentials.yaml`
+  was never a deny root: the direct path still failed the name regex, but a recursive listing of the DSH home
+  disclosed the credential file's name — the same disclosure L24 closed for the home directory. The OS-level
+  suffixes (`.ssh`, `.aws`, `.npmrc`, …) still resolve below the user home; the `.dsh/…` ones now resolve
+  below both, because an old copy can outlive the move. Local fork change in `lib/credential-policy.js`; tests
+  in `test/local/credential-roots.test.mjs`.
+- 本地改动：凭据栅栏里那两个 `.dsh/…` 项现在跟 `DSH_HOME` 走。所有后缀原本一律以 `HOME` 为基准，于是把 DSH 家目录
+  放在别处的安装里，真正的 `<DSH_HOME>/.credentials.yaml` 从来不是 deny root：直接访问仍会被文件名正则拦下，但对 DSH
+  家目录做递归列举会把凭据文件的名字漏出去——正是 L24 为家目录封掉的那种泄露。OS 级后缀（`.ssh`、`.aws`、`.npmrc`…）
+  照旧跟用户家目录走；`.dsh/…` 两项现在两边都挡，因为搬家前的旧副本可能还在。改动在 `lib/credential-policy.js`，测试在
+  `test/local/credential-roots.test.mjs`。
+- One authority decides which file tools a native profile mounts resident. `NATIVE_RESIDENT_RAW`
+  (`inspect_local_file`, `glob`, `grep`) is what the consumer mount, the options validator and the preset
+  defaults read; the legacy component host started its worker from the registry's derived list, which held
+  `read_files` alone — the only file capability marked resident by hand. The two entry points therefore shared
+  no resident file tool, and `read_files` was eager in a host that has no discovery fallback. The registry now
+  derives both `availability` and `NATIVE_RESIDENT_FILE_TOOLS` from that one list, so the catalogue field cannot
+  disagree with what a mount loads again. Local fork change in `lib/capabilities/registry.js` and
+  `lib/capabilities/profiles.js`; tests in `test/local/resident-list-invariant.test.mjs`.
+- 本地改动：native profile 常驻哪几个文件工具，现在是**一份**名单说了算。`NATIVE_RESIDENT_RAW`
+  （`inspect_local_file`、`glob`、`grep`）是 consumer 挂载、选项校验与预设默认读的那份；legacy 组件入口却按 registry
+  的派生列表启动 worker，而那份只有 `read_files` 一个——手工给它标了 resident。于是两个入口一个常驻文件工具都不重合，
+  `read_files` 在一条没有 discovery 兜底的路径上成了唯一可见项。现在 registry 的 `availability` 与
+  `NATIVE_RESIDENT_FILE_TOOLS` 都从这份名单推出，目录字段不会再和挂载结果打架。改动在
+  `lib/capabilities/registry.js` 与 `lib/capabilities/profiles.js`，测试在 `test/local/resident-list-invariant.test.mjs`。
+- The fail-open latch on a broken counterpart can lift again. `broken` was a controller-owned `WeakSet`
+  with no release point: the first unrecoverable Bash stage kept the official tools for that agent for the rest of the
+  process, so a runtime repaired mid-session (installed, unstuck, re-staged) never restored the replacement, and
+  nothing in the log or the ledger said it had. The latch is now `counterpartLatch()`: per Agent object, released on
+  disposal, and reset at a turn boundary — the same point where `lib/session-shells.js` drops its per-generation
+  failure latch (#873), because whatever blocked the previous attempt may already be gone. A cleared latch reconciles
+  the surfaces it re-hides. Fail-open is unchanged: an environment that stays broken costs one failed call per turn,
+  the trade the shell layer already makes. Local fork change in `lib/publication/replacements.js`; tests in
+  `test/local/counterpart-latch.test.mjs`.
+- 本地改动：损坏对应项上的 fail-open 锁存器现在能解开了。`broken` 原本是控制器私有的 `WeakSet`、没有任何释放点：
+  某个 agent 一旦撞上不可恢复的 Bash 阶段，官方工具就跟着它到进程结束；会话中途修好的运行时（装上、解锁、重新分阶段）
+  再也换不回替换件，日志与账本里也没有一句交代。现在锁存器是 `counterpartLatch()`：按 Agent 对象计、销毁时释放、
+  在回合边界复位——即 `lib/session-shells.js` 丢弃 per-generation 失败锁存器（#873）的同一个点，因为挡住上一次尝试的
+  东西可能已经不在了；复位后会 reconcile 被重新隐藏的面向。fail-open 语义不变：环境一直坏就每回合付一次失败调用，
+  这也是 shell 层已经接受的取舍。改动在 `lib/publication/replacements.js`，测试在 `test/local/counterpart-latch.test.mjs`。
+- A mixed `presets.<id>` shape no longer rejects the whole row. The envelope unwrap was all-or-nothing,
+  so an old row keeping `{options:{…}}` plus one sibling key written by the page (`shell`, `enabled`, …) reached the
+  integration validator as `options`, which it refuses — same outcome as a stale `ops-ptc:` section: no ops tool is
+  published at all. Each preset is now unwrapped on its own, a sibling key wins over the stale envelope, and a
+  malformed `options` still fails loud. Local fork change in `lib/settings/merged.js`; tests in
+  `test/local/preset-envelope.test.mjs`.
+- 本地改动：`presets.<id>` 的混合形状不再把整行拒掉。旧信封的拆解原本是全有或全无，于是「保留 `{options:{…}}` 的旧行 + 页面写下的一个同级键（`shell`、`enabled` 等）」会以 `options` 这个名字撞进集成校验器并被拒——后果和残留的 `ops-ptc:` 段一样：一个 ops 工具都不发布。现在逐个 preset 拆解，同级键压过旧信封，畸形的 `options` 照旧按名报错。改动在 `lib/settings/merged.js`，测试在 `test/local/preset-envelope.test.mjs`。
+- A saved `ops-ptc:` section no longer unloads the whole row. The section allowlist was built from the
+  filtered `MODE_IDS`, so a row restored from an upstream-compatible profile was rejected as an unknown section and
+  every ops tool went with it — the same silent loss #1049 describes. The retired name is now tolerated: its body is
+  validated exactly like a live mode and then dropped from the resolved object, so no mode row is published for it and
+  nothing reads it, while a name that is not retired still rejects. Config update 3 removes the leftover section from
+  the saved row. Local fork change in `lib/settings/merged.js` and `lib/config-updates.js`; tests in
+  `test/local/retired-mode-section.test.mjs`.
+- 本地改动：保存着的 `ops-ptc:` 段不再把整个行卸载掉。段名白名单由被本 fork 过滤过的 `MODE_IDS` 推出，于是从上游
+  兼容配置恢复回来的行会被判成未知段，连同全部 ops 工具一起消失——正是 #1049 描述的那种无声丢失。现在退役段名予以放行：
+  它的内容仍按活模式逐项校验，然后从解析结果里丢掉，因此不会为它发布任何模式行、也没有读者；未退役的名字照旧拒绝。
+  配置更新 3 会把残留段从存盘行里删掉。改动在 `lib/settings/merged.js` 与 `lib/config-updates.js`，测试在
+  `test/local/retired-mode-section.test.mjs`。
+- One refused owner record no longer strands the Bash cache lifecycle lock. `withLifecycleLock` created
+  `.ops-lifecycle-lock` and then wrote `owner.json` outside the guarded region: a refused write (EACCES, a full disk,
+  a read-only volume) left the directory behind, so the next caller spent the whole bounded wait on `EEXIST` and
+  reported `bash-lifecycle-lock-busy` — a stage the replacement layer treats as unrecoverable (#962), which lifted the
+  official-shell fallback for that agent for the rest of its life. The write is now guarded, a failure removes the
+  directory again, and the new `bash-lifecycle-lock-unrecorded` stage is retryable. Local fork change in
+  `lib/bash-ipc-lifecycle.js` and `lib/bash-runtime-failure.js`; tests 19–23 in
+  `test/local/bash-lock-contention.test.mjs`.
+- 本地改动：一次失败的 owner 记录不再把 Bash 缓存生命周期锁锁死。`withLifecycleLock` 先建 `.ops-lifecycle-lock`，
+  再在受保护区域之外写 `owner.json`：写被拒（EACCES、磁盘满、只读卷）会把目录留下，下一个调用者把整段有界等待耗在
+  `EEXIST` 上，最后报 `bash-lifecycle-lock-busy`——替换层视其为不可恢复（#962），该 agent 余下一生都不再回退到官方
+  shell。现在写入在 `try` 内，失败会删掉刚建的目录，并改报可重试的新阶段 `bash-lifecycle-lock-unrecorded`。改动在
+  `lib/bash-ipc-lifecycle.js` 与 `lib/bash-runtime-failure.js`，测试在 `test/local/bash-lock-contention.test.mjs`（19–23）。
 - A rejected row configuration no longer takes every ops tool with it. `resolveMergedConfig` throwing inside
   `apply` used to leave the row unmounted and silent — the failure that cost one long-lived session its entire
   tool set on 2026-11-17, after which the model switched to `pwsh` for nine days. Only a `ConfigError` is caught:
@@ -367,6 +720,70 @@ upstream releases verbatim.
   语义保持兼容；若某 API 既非常驻又没 loader（不可服务），就保留官方工具，而不是让模型失去搜索路径。断言见
   `test/local/hide-official.test.mjs`（20 条）。已知未修缺口：外部预设装配路径（`lib/integration/index.js:27`）
   仍按 native 方式算文件目标，本次不动。
+- The shipped client bundle is checked against the sources it was baked from, and today it is older (F70/F447).
+  `lib/client.js` is the only client artifact a host loads, so a source module can gain an import, an export or
+  exist at all while the page keeps running whatever the module map on disk carries — the settings page cannot
+  show the `ops-ptc` group switch for exactly that reason. A byte-exact rebake cannot be verified in this
+  checkout: the sources are themselves transpiled JSX, no bundler is configured and `node_modules` is empty.
+  The new `bin/check-client.mjs` therefore compares the structural contract — the module set, each module's
+  import map, and the names each module exports — and reports three real differences today:
+  `client/row-form.js`, `client/row-schema.js` and `settings/runtime-contract.js` import `../local/profile.js`,
+  which the bake inlined instead of mapping, so `EXECUTOR_FALLBACK`, `keepGroups` and the rest froze at bake
+  time. `npm run check:client` exits 1 while that stands. It is deliberately not part of `check-release`:
+  only a machine with the bake toolchain can produce the fix. Tests in `test/local/client-bundle-drift.test.mjs`.
+- 本地改动：出货的客户端 bundle 现在会与它的源文件对账，而今天就对不上（F70/F447）。宿主只加载 `lib/client.js`，
+  所以某个源模块多了 import、多了导出、甚至整份新增，页面都可能还跑着盘上那份旧映射——设置页看不到 `ops-ptc`
+  分组开关就是这么来的。本 checkout 无法验证「重新烘焙后字节一致」：源文件本身已是转译后的 JSX，没有配 bundler，
+  `node_modules` 也是空的。为此新增 `bin/check-client.mjs`，改比结构契约：携带哪些模块、每个模块的 import 映射、
+  每个模块导出的名字。它今天报出三处真实差异：`client/row-form.js`、`client/row-schema.js` 与
+  `settings/runtime-contract.js` 都 import 了 `../local/profile.js`，而烘焙时是把这些常量内联进去的（没建映射），
+  于是 `EXECUTOR_FALLBACK`、`keepGroups` 等就冻结在烘焙那一刻。`npm run check:client` 在这种情形下退出码为 1；
+  它故意不接进 `check-release`——只有装了烘焙工具链的机器才能给出修复。测试在
+  `test/local/client-bundle-drift.test.mjs`。
+- `*.bak-*` copies no longer ride in the tarball (F69). `files` is an include list, so a negation
+  inside it (`!**/*.bak-*`) changes nothing — 40 backups, 793 KB, were packed into every tarball,
+  including a 92 KB `lib/client.js.bak-*` that reads exactly like the real bundle. `lib/`, `docs/`
+  and `prompts/` now each carry an `.npmignore` with `*.bak-*`: npm applies it even when `files`
+  decides the set, and it never packs the ignore file itself. The dry-run drops from 1220 files to
+  1180 with no other file leaving; the backups themselves stay where they are.
+- Packing a checkout that cannot rebuild its payload now says so (F68). `bin/prepack.mjs` read a
+  missing `scripts/build.mjs` as "this is an unpacked package" (#713) and exited without a word, so a
+  trimmed checkout shipped `lib/` exactly as it sat on disk with nothing said about it — including a
+  stale client bundle. A checkout is recognised by `scripts/` being present (it is repository-only and
+  never packed); when its build script is missing the pack still proceeds, but prints that `lib/` rides
+  along as-is and names the gates that do apply: `npm run verify:release` and `npm run check:client`.
+  Tests in `test/local/packaging-surface.test.mjs` cover the ignore mechanism against a real `npm pack`,
+  the backup-coverage rule, and the three prepack cases (checkout without build, package without
+  `scripts/`, build that runs or fails).
+- 本地改动：`*.bak-*` 备份不再随包发布（F69）。`files` 是包含清单，在里面写 `!**/*.bak-*` 一点用都没有——
+  每个 tarball 都带着 40 个备份、共 793 KB，其中 `lib/client.js.bak-*` 92 KB，读起来和真 bundle 一模一样。
+  现在 `lib/`、`docs/`、`prompts/` 各带一个 `.npmignore` 写 `*.bak-*`：`files` 决定集合时 npm 仍会应用它，
+  且它自己从不进包。dry-run 从 1220 个文件降到 1180，此外没有任何文件被排除；备份原地不动。
+- 本地改动：打包一个无法重建产物的检出时，现在会说出来（F68）。`bin/prepack.mjs` 把「没有 `scripts/build.mjs`」
+  读成「这是一个已解包的包」（#713），然后一声不响地退出，于是被裁剪过的检出会按盘上原样发出 `lib/`——其中可能是一份
+  过期的客户端 bundle，而没有任何提示。现在「是不是检出」由 `scripts/` 是否存在判定（它只在仓库里有、从不进包）；
+  检出缺构建脚本时打包照旧进行，但会打出「`lib/` 原样随包」并点明真正生效的门：`npm run verify:release` 与
+  `npm run check:client`。测试在 `test/local/packaging-surface.test.mjs`，覆盖真实 `npm pack` 下的忽略机制、
+  备份覆盖规则，以及 prepack 的三种情形（检出无构建、包无 `scripts/`、构建跑通或失败）。
+- The Windows bash rung is `bashPath` or the pinned Niubash payload, and nothing else — the
+  system-shell ladder it appeared to carry was unreachable, so `allowSystemShellFallback` could not
+  change any answer on any platform (F344). `resolveBash` becomes `resolvePosixBash` with the
+  win32-only gate gone; a configured path stays authoritative on both platforms, and the Windows miss
+  sentence now quotes the pinned copy's own cause through `bashRemedy`, so a package the registry
+  never published points at the registry-free provisioner instead of a generic line. The key is still
+  accepted — `lib/config-updates.js` keeps forcing it to `false` for rows written before update 1,
+  and rejecting it would take such a row down with it. Local fork change in `lib/shells/resolve.js`,
+  `lib/config.js` and `lib/settings/preset-schema.js`; tests in
+  `test/local/shell-resolution-platform.test.mjs`.
+- 本地改动：Windows 的 bash 只有两条路——显式 `bashPath` 或随包的 Niubash 载荷，没有第三条（F344）。
+  它看起来带着的那段系统 shell 阶梯在 win32 上永远到不了，所以 `allowSystemShellFallback` 在任何平台都
+  影响不了结果。`resolveBash` 改成 `resolvePosixBash`，那把 win32 专属的门连同死分支一起删掉；显式配置的
+  路径在两个平台都同样权威，而 Windows 的失败句现在会引用随包载荷自己的失败原因（`bashRemedy`），
+  于是「注册表根本没发布过那个平台包」会指向免注册表的补装命令，而不是一句通用提示。键仍然接受——
+  `lib/config-updates.js` 继续把 update 1 之前的行压成 `false`，直接拒收会把整行连同配置一起打掉。
+  改动在 `lib/shells/resolve.js`、`lib/config.js` 与 `lib/settings/preset-schema.js`，测试在
+  `test/local/shell-resolution-platform.test.mjs`。
+
 ## [0.5.4] — 2026-11-11 — Patch release
 
 - Fix `ops-ptc` silently losing batching guidance when an older profile replaces the whole bundle row config and omits the new mode section. The code now defaults `batchingGuidance` to true for `ops-ptc` only; explicit false still disables it, other modes remain off, and telemetry remains opt-in.
