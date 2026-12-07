@@ -224,7 +224,7 @@ check('no per-entry taught field or latch survives', () => {
 // --- #1045 section 3: the lesson belongs to the surface this step publishes ---
 
 check('teaching is gated to the surface this step publishes', () => {
-  assert.match(SRC, /const teachesHere = async \(signal\) => \{[\s\S]*?await isPtc\(agent, signal\);/, 'the probe must ask the presentation which tools exist');
+  assert.match(SRC, /const teachesHere = async \(signal\) => \{[\s\S]*?await probePtc\(agent, signal\);/, 'the probe must ask the presentation which tools exist');
   assert.match(SRC, /const teachesHere = async \(signal\) => \{[\s\S]*?catch \{[\s\S]*?return false;/, 'an unreadable presentation must fail closed');
   assert.match(SRC, /async provide\(context\) \{/, 'provide must be async to probe the presentation');
   const gate = SRC.indexOf('if (!(await teachesHere(context?.signal)))');

@@ -8,5 +8,17 @@ export interface ReplacementPublication {
     gate: PublicationGate;
     keepOfficial(): boolean;
 }
+/** The visible outcome of one settled counterpart value: an unrecoverable Bash runtime stage (#962). */
+export declare function unrecoverableCounterpartRuntime(value: unknown): boolean;
+/** Per-agent fail-open latch: readable, releasable, resettable at a turn boundary. */
+export interface CounterpartLatch {
+    has(agent: object): boolean;
+    /** True only for the first latch, so one warning per latch. */
+    latch(agent: object): boolean;
+    release(agent: object): void;
+    /** True when at least one listed agent was latched. */
+    reset(agents: Iterable<object>): boolean;
+}
+export declare function counterpartLatch(): CounterpartLatch;
 /** Select the official fallback and its counterpart in the same host resolve. */
 export declare function mountReplacements(root: Context, publication: ReplacementPublication): void;

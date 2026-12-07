@@ -51,6 +51,33 @@ ok('L24 a relative env entry resolves below home', extraNorm.includes(slashed(pa
 ok('L24 an env entry repeating a suffix adds no second copy',
     extraNorm.filter(r => r === slashed(at('.npmrc'))).length === 1, extraNorm.join(' | '));
 
+// F158: the two `.dsh/…` suffixes name DSH-owned files, and a deployment may keep its DSH home
+// elsewhere through DSH_HOME. Resolving them below the OS home alone left the live copy unfenced:
+// the direct path was still refused by the name regex, but it was not a deny root, so a recursive
+// listing of the DSH home disclosed the credential file's name — the case L24 fixed for the home.
+const dshElsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ops-cred-dsh-'));
+const dshEnv = { DSH_HOME: dshElsewhere };
+const dshRoots = credentialRoots({ home, env: dshEnv }).map(slashed);
+ok('F158 the DSH_HOME credential file is a deny root',
+    dshRoots.includes(slashed(path.join(dshElsewhere, '.credentials.yaml'))), dshRoots.join(' | '));
+ok('F158 both .dsh credential names follow the DSH home',
+    dshRoots.includes(slashed(path.join(dshElsewhere, '.credentials.yml'))), dshRoots.join(' | '));
+ok('F158 the old home copy stays a root, because it can outlive the move',
+    dshRoots.includes(slashed(at('.dsh/.credentials.yaml'))) && dshRoots.includes(slashed(at('.dsh/.credentials.yml'))),
+    dshRoots.join(' | '));
+ok('F158 the OS-level stores still follow the OS home, not the DSH home',
+    dshRoots.includes(slashed(at('.ssh'))) && dshRoots.includes(slashed(at('.npmrc')))
+    && !dshRoots.includes(slashed(path.join(dshElsewhere, '.ssh'))), dshRoots.join(' | '));
+ok('F158 the fence refuses a credential file under the DSH home',
+    credentialPath(path.join(dshElsewhere, '.credentials.yaml'), { home, env: dshEnv }).denied === true);
+ok('F158 moving DSH_HOME adds roots without duplicating the default ones',
+    new Set(dshRoots).size === dshRoots.length && dshRoots.length === norm.length + 2, String(dshRoots.length) + ' vs ' + String(norm.length));
+const relativeExtra = credentialRoots({ home, env: { ...dshEnv, [DENY_ENV]: 'custom/dir' } }).map(slashed);
+ok('F158 a relative env entry still resolves below the OS home',
+    relativeExtra.includes(slashed(path.join(home, 'custom/dir'))) && !relativeExtra.includes(slashed(path.join(dshElsewhere, 'custom/dir'))),
+    relativeExtra.join(' | '));
+fs.rmSync(dshElsewhere, { recursive: true, force: true });
+
 // Source guard: the dead "directory-shaped only" subdivision must not be reintroduced silently.
 const policy = fs.readFileSync(new URL('../../lib/credential-policy.js', import.meta.url), 'utf8');
 ok('L24 no directory-only suffix list survives', !/CREDENTIAL_DIR_SUFFIXES/u.test(policy));

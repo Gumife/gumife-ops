@@ -50,7 +50,7 @@ test('the replacement controller refuses to cache a lease it never got', () => {
 test('an unrecoverable counterpart failure lifts the official fallback for that agent only', () => {
     const source = read('publication/replacements.js');
     assert.ok(source.includes("'tools/post-execute'"), 'the failure is observed where the model sees it');
-    assert.ok(source.includes('broken.has(exec.agent)'), 'the latch is per agent, not global');
+    assert.ok(source.includes('broken.latch(exec.agent)'), 'the latch is per agent, not global, and only its first stage warns');
     assert.ok(source.includes("'counterpart-broken'"), 'a broken counterpart keeps the official tool');
     assert.equal(unrecoverableCounterpartRuntime({ error: 'EXECUTOR_UNAVAILABLE: bash-runtime-missing: nope' }), true);
     assert.equal(unrecoverableCounterpartRuntime({ error: 'EXECUTOR_UNAVAILABLE: bash-ipc-mismatch: x' }), true);

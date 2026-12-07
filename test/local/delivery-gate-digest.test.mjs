@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { workspaceDigest } from '../../lib/delivery-gate/gate.js';
+import { gitStateText, workspaceDigest } from '../../lib/delivery-gate/gate.js';
 import { resolveDeliveryGateConfig } from '../../lib/delivery-gate/config.js';
 import { onTurnStopping } from '../../lib/components/delivery-gate/index.js';
 
@@ -90,4 +90,28 @@ test('the digest is only consulted after a pass', async () => {
     const run = source.indexOf('result = await run(');
     assert.notEqual(guard, -1, 'the guard exists');
     assert.ok(guard < run, 'the unchanged check happens before the run');
+});
+
+test('one porcelain-v2 status yields the HEAD the digest needs', () => {
+    // F138: the gate runs this at every turn boundary, and each spawnSync blocks the host thread
+    // with its own 10s ceiling. One `git status --porcelain=v2 --branch` call answers both
+    // questions because it prints `# branch.oid` ahead of the entries.
+    const text = '# branch.oid 1a2b3c4d\n# branch.head main\n1 .M N... 100644 100644 100644 0 0 a/b\n';
+    const state = gitStateText(text);
+    assert.ok(state.startsWith('1a2b3c4d'), state);
+    assert.ok(state.includes(text), 'the entries stay in the digest input');
+    assert.equal(gitStateText('# branch.head main\n1 .M N... 100644 100644 100644 0 0 a/b\n'), null,
+        'a status without an oid is not a HEAD');
+    assert.equal(gitStateText('# branch.oid (initial)\n'), null,
+        'an uncommitted repository is not in a git state, or every empty repo shares one digest');
+    assert.equal(gitStateText(''), null);
+});
+
+test('the git state costs one spawn, not two', async () => {
+    const { readFileSync } = await import('node:fs');
+    const gate = readFileSync(new URL('../../lib/delivery-gate/gate.js', import.meta.url), 'utf8');
+    const spawns = gate.match(/spawnSync\(/gu) ?? [];
+    assert.equal(spawns.length, 1, 'one synchronous git call: two of them stack two 10s ceilings');
+    assert.ok(gate.includes("'--porcelain=v2'") && gate.includes("'--branch'"), 'the branch header carries the HEAD');
+    assert.ok(!gate.includes("'rev-parse'"), 'the second spawn is gone, not renamed');
 });

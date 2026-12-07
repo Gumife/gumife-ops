@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { noteRepeat, outcomeStatus, readUsage, recordUsage, summarizeUsage, usagePath } from '../../lib/kernel/tool-usage.js';
+import { noteRepeat, outcomeStatus, readUsage, recordUsage, repeatKey, summarizeUsage, usagePath } from '../../lib/kernel/tool-usage.js';
 import { commandUsage } from '../../lib/cli/usage.js';
 
 const home = () => mkdtempSync(join(tmpdir(), 'dsh-ops-usage-'));
@@ -128,6 +128,35 @@ test('a completed worker page that was truncated is recorded as partial', () => 
     assert.equal(outcomeStatus({ status: 'completed', complete: true }), 'completed');
     assert.equal(outcomeStatus({ status: 'error' }), 'error');
     assert.equal(outcomeStatus(undefined), undefined);
+});
+
+// The repeat cache keeps 512 keys for ten minutes, so a key that carries the arguments makes its
+// ceiling the size of the largest calls instead of a constant (F6).
+test('the repeat key is a fixed-size digest of the arguments', () => {
+    const small = '{"q":1}';
+    const large = '{"content":"' + 'A'.repeat(1024 * 1024) + '"}';
+    assert.equal(repeatKey('s', 'ops_write', small), repeatKey('s', 'ops_write', small), 'the same arguments are the same key');
+    assert.notEqual(repeatKey('s', 'ops_write', large), repeatKey('s', 'ops_write', large.slice(0, -2) + 'B"}'), 'one byte apart is a different key');
+    assert.ok(repeatKey('s', 'ops_write', large).length < 64, 'a megabyte of arguments costs a key under 64 characters');
+    assert.equal(repeatKey('s', 'ops_write', small).length, repeatKey('s', 'ops_write', large).length, 'the key size does not follow the payload');
+    assert.notEqual(repeatKey('a', 'ops_write', small), repeatKey('b', 'ops_write', small), 'the session is part of the key');
+    assert.notEqual(repeatKey('s', 'ops_write', small), repeatKey('s', 'grep', small), 'the API is part of the key');
+    assert.doesNotMatch(repeatKey('s', 'ops_write', large), /AAAA/u, 'the arguments themselves are never kept');
+});
+
+test('a megabyte of identical arguments is still recognised as a repeat', () => {
+    const at = 5_000_000;
+    const args = '{"content":"' + 'z'.repeat(1024 * 1024) + '"}';
+    assert.equal(noteRepeat('big', 'ops_write', args, at), false);
+    assert.equal(noteRepeat('big', 'ops_write', args, at + 1), true);
+});
+
+test('the repeat cache is keyed through that helper, not on the raw text', async () => {
+    const { readFileSync } = await import('node:fs');
+    const source = readFileSync(new URL('../../lib/kernel/tool-usage.js', import.meta.url), 'utf8');
+    const body = source.slice(source.indexOf('export function noteRepeat'), source.indexOf('/**', source.indexOf('export function noteRepeat')));
+    assert.match(body, /const key = repeatKey\(session, api, argsText\)/u);
+    assert.doesNotMatch(body, /recent\.set\([^)]*argsText/u, 'the raw arguments never reach the map');
 });
 
 test('both recorders take their status through that derivation', async () => {

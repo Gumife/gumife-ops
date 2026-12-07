@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
     createPublicationLog,
+    MAX_WRITE_FAILURES,
     publicationTarget,
     sessionIdOf,
     PUBLICATION_LOG_ENV,
@@ -81,13 +82,70 @@ test('every declared layer and reason is accepted', () => {
         assert.equal(log.record({ kind: 'error', layer: 'shell', reason }), true, reason);
 });
 
-test('a write failure closes the sink instead of throwing at the publish site', () => {
+test('a write failure is reported, never thrown at the publish site', () => {
+    const file = path.join(scratch(), 'pub.jsonl');
+    const log = createPublicationLog({ target: file, write: () => { throw new Error('disk gone'); } });
+    assert.equal(log.record({ kind: 'publish', layer: 'shell' }), false);
+});
+
+test('one transient write failure does not silence the ledger', () => {
+    let attempts = 0;
+    const file = path.join(scratch(), 'pub.jsonl');
+    const log = createPublicationLog({
+        target: file,
+        write: (line) => {
+            attempts += 1;
+            if (attempts === 1)
+                throw new Error('EBUSY: the file is being scanned');
+            appendFileSync(file, line);
+        },
+    });
+    assert.equal(log.record({ kind: 'publish', layer: 'shell' }), false);
+    assert.equal(log.record({ kind: 'publish', layer: 'shell' }), true, 'the next record is written');
+    assert.equal(attempts, 2);
+    assert.equal(lines(file).length, 1);
+});
+
+test('the sink closes only after repeated consecutive failures', () => {
     let attempts = 0;
     const file = path.join(scratch(), 'pub.jsonl');
     const log = createPublicationLog({ target: file, write: () => { attempts += 1; throw new Error('disk gone'); } });
+    for (let index = 0; index < MAX_WRITE_FAILURES - 1; index += 1)
+        assert.equal(log.record({ kind: 'publish', layer: 'shell' }), false);
+    assert.equal(attempts, MAX_WRITE_FAILURES - 1, 'a sink that still might recover keeps trying');
     assert.equal(log.record({ kind: 'publish', layer: 'shell' }), false);
+    assert.equal(attempts, MAX_WRITE_FAILURES);
     assert.equal(log.record({ kind: 'publish', layer: 'shell' }), false);
-    assert.equal(attempts, 1, 'the second record is declined without another attempt');
+    assert.equal(attempts, MAX_WRITE_FAILURES, 'a closed sink stops trying');
+});
+
+test('a success in between resets the count', () => {
+    const file = path.join(scratch(), 'pub.jsonl');
+    const outcomes = [false, false, true, false, false, true];
+    let index = 0;
+    const log = createPublicationLog({
+        target: file,
+        write: (line) => {
+            const outcome = outcomes[index] ?? true;
+            index += 1;
+            if (!outcome)
+                throw new Error('temporarily unavailable');
+            appendFileSync(file, line);
+        },
+    });
+    assert.deepEqual(outcomes.map(() => log.record({ kind: 'publish', layer: 'shell' })), outcomes);
+});
+
+test('a refused rotation keeps the line instead of losing it', () => {
+    const file = path.join(scratch(), 'pub.jsonl');
+    writeFileSync(file, 'x'.repeat(64), 'utf8');
+    // The rotation target already exists as a directory, so the rename cannot succeed.
+    mkdirSync(file + '.1');
+    const log = createPublicationLog({ target: file, limit: 16 });
+    assert.equal(log.record({ kind: 'publish', layer: 'shell' }), true);
+    assert.equal(statSync(file).isFile(), true);
+    assert.ok(statSync(file).size > 64, 'the line was appended to the existing file');
+    assert.equal(existsSync(file + '.1'), true);
 });
 
 test('one rotation per process, then the sink keeps appending', () => {
@@ -210,6 +268,56 @@ test('the failure classes an operator needs are the ones written', () => {
     assert.equal(reasonOf('prompt-injection/index.js', "site: 'prompt:tail'"), 'duplicate');
     assert.ok(read('publication/registrar.js').includes("site: 'registrar:cleanup'"), 'a cleanup failure is written, not just thrown');
     assert.ok(read('publication/ptc.js').includes("site: 'ptc:detach'"), 'a deliberate withdrawal is written, not just dropped');
+});
+
+test('every class the code asks the ledger to write is accepted', () => {
+    const files = [];
+    const walk = (dir) => {
+        for (const name of readdirSync(dir)) {
+            const full = path.join(dir, name);
+            if (statSync(full).isDirectory())
+                walk(full);
+            else if (name.endsWith('.js'))
+                files.push(full);
+        }
+    };
+    walk(path.join(root, 'lib'));
+    const dropped = [];
+    const dynamic = [];
+    for (const file of files) {
+        const source = readFileSync(file, 'utf8');
+        let at = source.indexOf('publicationRecord({');
+        while (at >= 0) {
+            const open = source.indexOf('(', at);
+            let depth = 0;
+            let index = open;
+            for (; index < source.length; index += 1) {
+                if (source[index] === '(')
+                    depth += 1;
+                else if (source[index] === ')' && --depth === 0)
+                    break;
+            }
+            const body = source.slice(open + 1, index);
+            const literal = /reason: '([a-z-]+)'/u.exec(body);
+            const forwards = /(?:^|[{,\s])reason(?:\s*,|\s*\})/u.test(body);
+            const where = path.relative(root, file).split(path.sep).join('/');
+            if (literal) {
+                if (!REASONS.includes(literal[1]))
+                    dropped.push(where + ' → ' + literal[1]);
+            }
+            else if (forwards)
+                dynamic.push(where);
+            at = source.indexOf('publicationRecord({', index);
+        }
+    }
+    assert.deepEqual(dropped, [], 'a class the ledger refuses is a row lost without a trace');
+    // The one call site that forwards a reason by variable is registrar's helper; every class it
+    // can be handed has to be enumerated too, or that whole branch writes nothing.
+    assert.deepEqual([...new Set(dynamic)], ['lib/publication/registrar.js'], 'only the refusal helper forwards a variable');
+    const forwarded = [...read('publication/registrar.js').matchAll(/noteRefusal\('([a-z-]+)'/gu)].map((hit) => hit[1]);
+    assert.deepEqual(forwarded.sort(), ['dispatch-mismatch', 'grant-absent', 'no-match', 'predicate-failed']);
+    for (const reason of forwarded)
+        assert.ok(REASONS.includes(reason), reason + ' must be an enumerated class');
 });
 
 test('an admission refusal is recorded once per reason and session', () => {
