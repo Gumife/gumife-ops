@@ -3,10 +3,17 @@
 // after registration had already succeeded — and because the throw happened before ctx.effect(),
 // the store, the attention store and the registration's disposer were never wired to unload.
 
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+// A declined panel registration is a real finding, so the code records it — into whatever sink
+// the environment names. Left alone, every run of this file appended a "tui:panel declined" line
+// to the operator's own publication ledger, where it read as a production fault (F-CLEANUP).
+process.env.DSH_OPS_PUBLICATION_LOG = join(mkdtempSync(join(tmpdir(), 'dsh-ops-tui-panel-')), 'publication.jsonl');
 const { apply, overviewPanelId } = await import('../../lib/components/tui/index.js');
 
 // The retired-row guard would otherwise return before apply() does anything; this is the

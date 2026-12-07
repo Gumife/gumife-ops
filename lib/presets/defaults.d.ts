@@ -8,7 +8,7 @@
  */
 import type { OfficialReplacement } from '../capabilities/replacements.js';
 import type { ModeId } from './types.js';
-export { NATIVE_RESIDENT_RAW, SHELL_OFFICIAL_NAMES } from '../capabilities/profiles.js';
+export { NATIVE_RESIDENT_RAW } from '../capabilities/profiles.js';
 /** One mode's publication and replacement policy. */
 export interface ModePlan {
     /** Publish the resident native file tools for matching Agents. */
