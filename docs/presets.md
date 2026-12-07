@@ -48,16 +48,20 @@ so the only local differences are three identity fields.
   verbatim - including `interrupt: false` on `tool-subagent-control` and the `tool-office` row that the old
   anchored generator dropped - so a host upgrade needs no hand-patched anchors.
 - Drift is a four-state verdict: `match` (recorded sha equals the host one), `drift` (the host changed),
-  `missing` (no host preset in this tree, the check skips), `unrecorded` (the fragment records no source sha).
+  `missing` (the host preset is not where this checkout can see it), `unrecorded` (the fragment records no
+  source sha). A `missing` host is exit 2, not a silent skip: a packaged DSH keeps the host's sources inside
+  `resources/app.asar`, so `preset:check` on such an install has to be pointed at an unpacked tree with
+  `--root` or `DSH_HOST_PACKAGES_DIR`, and `--allow-missing` is the explicit way to skip.
 - The fragment header still records the source path, its sha256 and the upstream version.
 
 Common commands:
 
 ```console
 npm run preset:sync                 # re-derive from the installed host, rewrite compatibility.json
-npm run preset:check                # exit 0 on match or no host, 1 on drift, 2 when nothing was recorded
+npm run preset:check                # exit 0 on match; 1 on drift; 2 on a missing host, nothing recorded, or a bad --root
 node scripts/sync-preset-ops-ptc.mjs --root <node_modules dir>   # point at another host tree
 node scripts/check-preset-drift.mjs --quiet                     # CI form, silent on success
+node scripts/check-preset-drift.mjs --allow-missing              # CI image with no host sources on disk
 ```
 
 The old `--check`, `--stdout` and `--source` flags are gone: the generator no longer edits upstream text in

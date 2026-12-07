@@ -147,6 +147,10 @@ presets:
     externalDisabled: []
 ```
 
+A row saved by an older page may carry a preset body under `options:` instead of the flat keys. Both
+shapes are accepted, one preset at a time: a key written beside `options` (the page's newest edit)
+wins over the value inside it, and a malformed `options` is still refused by name.
+
 The map key is the exact preset id; do not repeat `preset` inside it. Custom records appear on the
 same native-switch page, with enabled/files/resident/Shell/hiding/discovery/guidance switches. The
 host descriptor also accepts the detailed validated options; name lists and executor paths can be
@@ -180,7 +184,7 @@ falling back to the built-in surface; scoped diagnostics remain accessible.
 | `delivery-gate.scripts` | first existing name wins; Windows defaults `verify.ps1`→`verify.sh`, elsewhere the reverse |
 | `delivery-gate.maxRounds` / `timeoutMs` / `minGapMs` / `tailChars` | 2 / 900000 / 15000 / 1200; re-steer budget per session (the run keeps happening past it), single-run timeout, minimum gap between two automatic runs, tail characters kept |
 | `delivery-gate.shell` | empty; bash that runs a non-`.ps1` script. Empty means Git Bash is looked up on Windows and `/bin/bash` is used elsewhere; no usable bash disables the row instead of failing every turn |
-| `allowSystemShellFallback` | false; retained for compatibility, never enables implicit Windows Bash fallback; use explicit `bashPath` |
+| `allowSystemShellFallback` | false; retained for compatibility and read by nothing: Windows never falls back to an ambient Bash and a POSIX host's own Bash is already the rung; use explicit `bashPath` |
 
 In 0.5, enabling official-tool replacement does not guarantee that a conditional official tool disappears from the model's tool table. When the OPS counterpart has conditional admission, OPS keeps the official registration visible and guards its dispatch only when the same captured step toolSet admits the counterpart and the consumer still has current authority. An absent, revoked or not-yet-ready counterpart cannot disable the official tool as well. Safe unconditional resident replacements may still use host restrictions. OPS never wraps official definitions or hides tools from inside admission conditions or prompt assembly.
 
@@ -286,7 +290,19 @@ old executor. `configUpdateVersion` is a migration marker, not a capability swit
 `deniedHostTools`, `replaceTools` and related old hiding keys do not belong to current consumers:
 the single row has no `shell` section, so a saved `shellPolicy` or `deniedHostTools` there is rejected
 as an unknown section and the whole row publishes no ops tool. Retire those keys and use each
-preset's `hidePwsh` instead.
+preset's `hidePwsh` instead. The one exception is a retired preset's own section (`ops-ptc`): it
+is validated and then dropped instead of rejecting the row, so a restored upstream config keeps its tools, and
+config update 3 removes the section from the saved row.
+
+Because the marker lives in the row body, it has no place in the single-row shape:
+`resolveMergedConfig` rejects `configUpdateVersion` as a section, inside `global` and inside a
+preset, so updates 1–2 only ever ran for pre-merge component rows and never will for a merged
+profile. That is the decision, not an oversight — nothing in the merged shape needs those two steps
+(a stale switch fails loud as an unknown key instead of being quietly rewritten), and the one cleanup
+it does need, dropping a retired preset section, is update 3 through `mountRetiredSectionCleanup`.
+A future update written for merged rows needs the marker's home added in the same change as the key
+that is read (`global`, or a `metadata` section); `lib/config-updates.js` records why, and
+`test/local/merged-marker-home.test.mjs` keeps the "nowhere" claim executable.
 
 ## See also
 

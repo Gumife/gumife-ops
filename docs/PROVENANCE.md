@@ -588,7 +588,7 @@ Rules that follow, and that this repository must not regress:
 - **A real DSH boot where the host supplies the shell.** The shipped
   `cordis.patch.yml` carries no shell probe at all: 78 lines, no `!!js` expression
   (`!!js` appears only in `presets/ops-ptc.patch.yml`, as a `disabled:` predicate), and
-  PowerShell ownership sits with the host (`lib/shells/publish.js:10-16`). An earlier
+  PowerShell ownership sits with the host (`lib/shells/resolve.js:2`). An earlier
   revision of this file claimed that patch expressed the probe rule and that a suite
   compared the two; the suite never existed and the expression was never there, so the
   claim is removed rather than left standing as provenance. What no boot has shown is

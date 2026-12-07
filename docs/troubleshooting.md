@@ -111,13 +111,14 @@ What to do:
 
 ### Restricted Bash is still preparing, or its last preparation was interrupted
 
-Symptom, in a read-only or workspace-write session: an `EXECUTOR_UNAVAILABLE` whose second segment names a stage, for example `EXECUTOR_UNAVAILABLE: bash-staging-failed: …`, `bash-generation-quarantine-failed: …`, `bash-lifecycle-lock-busy: …` or `bash-lifecycle-lock-contended: …`.
+Symptom, in a read-only or workspace-write session: an `EXECUTOR_UNAVAILABLE` whose second segment names a stage, for example `EXECUTOR_UNAVAILABLE: bash-staging-failed: …`, `bash-generation-quarantine-failed: …`, `bash-lifecycle-lock-busy: …`, `bash-lifecycle-lock-contended: …` or `bash-lifecycle-lock-unrecorded: …`.
 
 Restricted calls run the pinned Bash from a private, verified copy under `<DSH_HOME>/dsh-ops/bash-ipc/<identity>`. The first confined call stages it (about 10 seconds for the 412 MB payload); later calls reuse it. The stage name says whether another call can help:
 
 - `bash-staging-failed` — the copy did not finish (an interrupted host, antivirus holding the freshly written tree, a full disk). The next call stages a fresh copy, so retry once; if it repeats, stop every confined shell and run `dsh-ops bash-runtime clean-cache --yes --all-hosts-stopped`, then retry.
 - `bash-generation-quarantine-failed` — an unverifiable generation is still in use. Stop the confined shells that may own it, then retry; the retry quarantines it and stages a fresh copy.
 - `bash-lifecycle-lock-contended (<pid>)` — another running process is staging or verifying the private copy and still holds `<DSH_HOME>/dsh-ops/bash-ipc/.ops-lifecycle-lock`. Nothing is broken: wait a few seconds and retry; the retry reuses the generation that process publishes. Do not stop hosts and do not clear the cache for this stage.
+- `bash-lifecycle-lock-unrecorded` — the lock directory was created but `owner.json` could not be written (a write refusal, a full disk, a read-only volume), so that attempt removed the directory again and nothing holds the lock. Retry; if it repeats, check that the OPS host user can create a file under the cache path.
 - `bash-lifecycle-lock-busy (<pid>, no longer running)` — a host died while holding that lock; the message names the recorded owner only when it is gone. The lock is never stolen automatically. Stop every OPS host and confined shell, run `dsh-ops bash-runtime clean-cache --yes --all-hosts-stopped`, then retry.
 - `bash-runtime-missing` / `bash-ipc-mismatch` — the pinned payload or the IPC compatibility receipt is absent or changed. Restore the profile dependencies or run `dsh-ops provision-shells --bash`; a retry cannot repair these.
 
