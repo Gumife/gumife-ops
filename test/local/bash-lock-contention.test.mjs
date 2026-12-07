@@ -8,6 +8,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { withLifecycleLock, lockOwnerState } from '../../lib/bash-ipc-lifecycle.js';
 import { bashRuntimeFailure, bashRuntimeFailureCode, executorUnavailableMessage, isRetryableBashRuntimeFailure } from '../../lib/bash-runtime-failure.js';
 import { unrecoverableCounterpartRuntime } from '../../lib/publication/replacements.js';
@@ -93,13 +95,74 @@ ok('16 the leftover-lock message keeps the operator remedy', /clean-cache --yes 
 ok('17 contention never lifts the official fallback', unrecoverableCounterpartRuntime({ error: contendedText }) === false);
 ok('18 a leftover lock still does', unrecoverableCounterpartRuntime({ error: executorUnavailableMessage(busy) }) === true);
 
+// A lock directory that cannot name its owner must not outlive the attempt that created it (F164):
+// leaving it behind turned one refused write into a permanent `bash-lifecycle-lock-busy`.
+const unrecorded = sandbox();
+let unrecordedFailure;
+const refuseWrite = () => {
+    const error = new Error('a refused write');
+    error.code = 'EACCES';
+    throw error;
+};
+try { withLifecycleLock(unrecorded, () => 'ran', { attempts: 2, delayMs: 1, wait: () => {}, writeOwner: refuseWrite }); }
+catch (error) { unrecordedFailure = error; }
+const lockGone = !fs.existsSync(path.join(unrecorded, '.ops-lifecycle-lock'));
+ok('19 a refused owner record releases the lock directory', lockGone, String(unrecordedFailure?.message));
+ok('20 the refused record is its own retryable stage', bashRuntimeFailureCode(unrecordedFailure) === 'bash-lifecycle-lock-unrecorded' && isRetryableBashRuntimeFailure(unrecordedFailure) === true, String(unrecordedFailure?.message));
+ok('21 the refused record names the filesystem cause', String(unrecordedFailure?.message).includes('EACCES') && String(unrecordedFailure?.message).includes('no command was executed'), String(unrecordedFailure?.message));
+ok('22 a refused record does not lift the official fallback', unrecoverableCounterpartRuntime({ error: executorUnavailableMessage(unrecordedFailure) }) === false, executorUnavailableMessage(unrecordedFailure));
+ok('23 the next attempt after a refused record is clean', attempt(unrecorded).ran === true);
+const recorded = sandbox();
+const recordedBody = JSON.parse(withLifecycleLock(recorded, () => fs.readFileSync(path.join(recorded, '.ops-lifecycle-lock', 'owner.json'), 'utf8'), { attempts: 2, delayMs: 1, wait: () => {} }));
+ok('24 the default writer still records this pid and a token', recordedBody.pid === process.pid && typeof recordedBody.token === 'string' && recordedBody.token.length > 8, JSON.stringify(recordedBody));
+
 // Static gates: the two answers must stay separate in the source.
 const lifecycle = fs.readFileSync(path.join(ROOT, 'lib', 'bash-ipc-lifecycle.js'), 'utf8');
 const remedies = fs.readFileSync(path.join(ROOT, 'lib', 'bash-runtime-failure.js'), 'utf8');
 const replacements = fs.readFileSync(path.join(ROOT, 'lib', 'publication', 'replacements.js'), 'utf8');
-ok('19 the lock asks liveness before classifying', lifecycle.includes('const owner = lockOwnerState(lock);') && lifecycle.includes('if (owner.alive)\n            throw bashRuntimeFailure(\'bash-lifecycle-lock-contended\''));
-ok('20 the contended stage is not on the unrecoverable list', !/UNRECOVERABLE_BASH_STAGES = new Set\(\[[^\]]*bash-lifecycle-lock-contended/u.test(replacements));
-ok('21 every stage still has one remedy', ['bash-runtime-missing', 'bash-runtime-incompatible', 'bash-ipc-mismatch', 'bash-staging-failed', 'bash-generation-quarantine-failed', 'bash-lifecycle-lock-busy', 'bash-lifecycle-lock-contended', 'bash-cache-unusable'].every(code => remedies.includes("'" + code + "': {")));
+ok('25 the lock asks liveness before classifying', lifecycle.includes('const owner = lockOwnerState(lock);') && lifecycle.includes('if (owner.alive)\n            throw bashRuntimeFailure(\'bash-lifecycle-lock-contended\''));
+ok('26 the contended stage is not on the unrecoverable list', !/UNRECOVERABLE_BASH_STAGES = new Set\(\[[^\]]*bash-lifecycle-lock-contended/u.test(replacements));
+ok('27 every stage still has one remedy', ['bash-runtime-missing', 'bash-runtime-incompatible', 'bash-ipc-mismatch', 'bash-staging-failed', 'bash-generation-quarantine-failed', 'bash-lifecycle-lock-busy', 'bash-lifecycle-lock-contended', 'bash-lifecycle-lock-unrecorded', 'bash-cache-unusable'].every(code => remedies.includes("'" + code + "': {")));
+
+// Two real processes on one cache root: owner.json names a live pid, so the loser must be told it is
+// contention rather than a crash, and the holder's release must hand the directory over.
+const raceDir = sandbox();
+const raceRoot = path.join(raceDir, 'cache');
+const childScript = path.join(raceDir, 'lock-concurrency-child.mjs');
+const moduleUrl = pathToFileURL(path.join(ROOT, 'lib', 'bash-ipc-lifecycle.js')).href;
+fs.writeFileSync(childScript, [
+    "import fs from 'node:fs';",
+    'import { withLifecycleLock } from ' + JSON.stringify(moduleUrl) + ';',
+    "const [, , root, holdMs, resultPath] = process.argv;",
+    'let bag;',
+    'try {',
+    '    withLifecycleLock(root, () => {',
+    '        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(holdMs));',
+    "        return 'ran';",
+    '    }, { attempts: 2, delayMs: 50 });',
+    '    bag = { acquired: true };',
+    '} catch (error) {',
+    '    bag = { acquired: false, code: error?.code, message: error?.message };',
+    '}',
+    'fs.writeFileSync(resultPath, JSON.stringify(bag));',
+].join('\n'));
+const runChild = (label, holdMs) => new Promise((resolve) => {
+    const resultPath = path.join(raceDir, label + '.json');
+    const child = spawn(process.execPath, [childScript, raceRoot, String(holdMs), resultPath], { stdio: 'ignore' });
+    child.on('exit', () => resolve(fs.existsSync(resultPath) ? JSON.parse(fs.readFileSync(resultPath, 'utf8')) : { missing: true }));
+});
+const holderRun = runChild('holder', 1500);
+const ownerPath = path.join(raceRoot, '.ops-lifecycle-lock', 'owner.json');
+const deadline = Date.now() + 5_000;
+while (!fs.existsSync(ownerPath) && Date.now() < deadline)
+    await new Promise((resolve) => setTimeout(resolve, 25));
+const challengerRun = runChild('challenger', 0);
+const [heldRace, blockedRace] = await Promise.all([holderRun, challengerRun]);
+ok('28 a second process is contention, not a crash', heldRace.acquired === true && blockedRace.code === 'bash-lifecycle-lock-contended', JSON.stringify(blockedRace));
+ok('29 the contention message names the live holder pid', /\(pid \d+\)/u.test(String(blockedRace.message)), String(blockedRace.message));
+const handedOver = await runChild('after', 0);
+ok('30 the holder release hands the lock over', handedOver.acquired === true, JSON.stringify(handedOver));
+ok('31 no lock directory is left behind', !fs.existsSync(path.join(raceRoot, '.ops-lifecycle-lock')));
 
 for (const dir of temporary) fs.rmSync(dir, { recursive: true, force: true });
 console.log('=== ' + passed + ' passed, ' + failures.length + ' failed');

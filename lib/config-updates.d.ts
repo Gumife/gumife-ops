@@ -8,7 +8,11 @@
  * Explicit legacy panel capture:false is retained; no migration may start capture.
  */
 import type { Context } from './adapter/dsh/types.js';
-export declare const CONFIG_UPDATE_VERSION = 2;
+export declare const CONFIG_UPDATE_VERSION = 3;
+/** Remove a retired preset's leftover section from a raw row; returns the input when nothing to strip. */
+export declare function stripRetiredSections(value: unknown): unknown;
+/** Delete a retired preset's leftover section from the saved row through the profile config editor. */
+export declare function mountRetiredSectionCleanup(ctx: Context, value: unknown): void;
 /** Apply every pending step in order; each step runs exactly once per row. */
 export declare function updatedConfig(value?: unknown, disableEvaluatedFallback?: boolean): Record<string, unknown>;
 /** Save only this component's raw owning row through the profile config editor.

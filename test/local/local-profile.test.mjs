@@ -1,7 +1,7 @@
 /**
- * Guards the local seam layer: every mode table drops the retired preset, the
- * retired preset stays parseable for upstream-compatible configs, and this fork's
- * identity strings live in lib/local/ alone.
+ * Guards the local seam layer: every mode table drops the retired preset, a row
+ * that still carries its section stays parseable (validated, then dropped, so the
+ * tools mount), and this fork's identity strings live in lib/local/ alone.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -43,7 +43,21 @@ const merged = resolveMergedConfig({});
 ok('resolved config has no retired section', merged['ops-ptc'] === undefined);
 ok('upstream forceDefaultOpsPtc key stays accepted', merged.global.forceDefaultOpsPtc === true, JSON.stringify(merged.global));
 ok('upstream forceDefaultOpsPtc key accepts false', resolveMergedConfig({ global: { forceDefaultOpsPtc: false } }).global.forceDefaultOpsPtc === false);
-ok('retired preset section is still rejected', (() => { try { resolveMergedConfig({ 'ops-ptc': {} }); return false; } catch { return true; } })());
+// An upstream-compatible row can still carry the section (the file header's promise). The name
+// is tolerated so the row keeps its tools, the body is validated exactly like a live mode, and
+// the entry never reaches the resolved object; config update 3 removes it from the saved row.
+ok('retired preset section is tolerated, validated and dropped', (() => {
+    const tolerated = resolveMergedConfig({ 'ops-ptc': { enabled: true } });
+    if ('ops-ptc' in tolerated)
+        return false;
+    try {
+        resolveMergedConfig({ 'ops-ptc': 5 });
+        return false;
+    }
+    catch {
+        return true;
+    }
+})());
 ok('guidance defaults on for ptc', resolveModeConfig({}, 'ptc').batchingGuidance === true);
 ok('guidance defaults on for standard', resolveModeConfig({}, 'standard').batchingGuidance === true);
 ok('guidance defaults off for minimal', resolveModeConfig({}, 'minimal').batchingGuidance === false);

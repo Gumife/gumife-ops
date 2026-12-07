@@ -30,6 +30,14 @@ export declare function setCleanupRegistryDir(dir: string | undefined): void;
 export declare function cleanupRegistryDir(): string;
 /** Replace the boot id; only a test that simulates a restart needs this. */
 export declare function resetCleanupHostBoot(): void;
+/**
+ * The one spelling a root path is compared by: resolved, without a trailing separator, with an
+ * upper-case drive letter on Windows. A live root recorded in one spelling must still be
+ * recognized when the sandbox grant or the collector names it in another (F216).
+ */
+export declare function cacheRootKey(root: string, platform?: string): string;
+/** Every spelling of one root that names the same directory, including the OS's long form. */
+export declare function comparableRootKeys(root: string, platform?: string): string[];
 /** Record that this process currently owns the root (GC must exclude it). */
 export declare function markCleanupRootLive(root: string): void;
 /** Record that this process no longer owns the root; a pending record may still exist. */

@@ -4,14 +4,15 @@
  * **This module is a barrel.** The implementation lives under `lib/shells/`:
  * the frozen numbers in `lib/shells/constants.js`, the upstream pins in
  * `lib/shells/pins.js`, the layout probes in `lib/shells/paths.js`, resolution
- * in `lib/shells/resolve.js`, the tool definition and renderer in
- * `lib/shells/tool.js`, and publishing in `lib/shells/publish.js`. This file
- * re-exports the public names so every existing importer keeps its import path
- * and the exported surface is unchanged.
+ * in `lib/shells/resolve.js`, and the tool definition and renderer in
+ * `lib/shells/tool.js`. This file re-exports the public names so every existing
+ * importer keeps its import path and the exported surface is unchanged.
  *
- * The two halves of the contract are {@link resolveShells}
- * (`lib/shells/resolve.js`) and {@link publishShellTools}
- * (`lib/shells/publish.js`).
+ * The two halves of the contract are {@link resolveShells} (`lib/shells/resolve.js`)
+ * and {@link mountSessionBash} (`lib/session-shells.js`), which publishes `ops_bash`
+ * per agent. There is no second, global publisher: the old `publishShellTools` helper
+ * was never called and its admission checks had drifted from the live path (F207), so
+ * it was removed instead of being kept as a dead affordance.
  *
  * Invariants the package keeps as a whole (PLAN §2.7):
  * - the child environment is exactly the terminal overrides; credential-shaped
@@ -28,5 +29,4 @@ export { PLATFORM_PACKAGES, SHELL_UPSTREAM_PINS, provisionedShellStore, provisio
 export { BUNDLED_LAYOUT_ORDER, POSIX_BASH_REMEDY, POSIX_BASH_WELL_KNOWN, PWSH_LAYOUT_ORDER, bundledShell, bundledShellPath, preferredBundledFile, provisionedShell, } from './shells/paths.js';
 export { resolveShells } from './shells/resolve.js';
 export { bashToolDefinition, bashToolDescription, renderBashResult, withBashStatus, } from './shells/tool.js';
-export { publishShellTools } from './shells/publish.js';
 export type { ShellResolution } from './shells/paths.js';

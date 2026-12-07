@@ -1,21 +1,41 @@
 #!/usr/bin/env node
 /**
  * Fail loudly when the derived preset no longer matches the installed host.
- * Exit 0 on a match or when no host bundle is present (a plain checkout, CI),
- * exit 1 on drift, exit 2 when the host file exists but the preset records nothing.
- * Usage: node scripts/check-preset-drift.mjs [--root <node_modules dir>] [--quiet]
+ *
+ * Exit 0 on a match; exit 1 on drift; exit 2 when the host source cannot be found on this machine,
+ * when the preset records nothing, or when --root is malformed. `--allow-missing` restores the old
+ * "drift check skipped, exit 0" behaviour for CI images that legitimately have no host on disk: a
+ * check that silently passes when it cannot check is the bug this script used to have.
+ * Usage: node scripts/check-preset-drift.mjs [--root <node_modules dir>] [--allow-missing] [--quiet]
  */
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkDrift, hostPresetPath, hostRoot, readHostPreset } from '../lib/presets/preset-sync.js';
+import { checkDrift, hostPresetPath, hostRoot, hostRootInstruction, readHostPreset } from '../lib/presets/preset-sync.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
 const rootFlag = argv.indexOf('--root');
-const packages = rootFlag >= 0 ? argv[rootFlag + 1] : hostRoot();
+const explicit = rootFlag >= 0 ? argv[rootFlag + 1] : undefined;
 const quiet = argv.includes('--quiet');
+const allowMissing = argv.includes('--allow-missing');
 const presetPath = join(root, 'presets/ops-ptc.patch.yml');
+
+if (rootFlag >= 0 && (explicit === undefined || explicit.startsWith('--'))) {
+    console.error('--root needs the directory that holds the host packages');
+    process.exit(2);
+}
+const packages = explicit === undefined ? hostRoot() : resolve(explicit);
+
+if (packages === undefined) {
+    if (allowMissing) {
+        if (!quiet)
+            console.log('no host preset source on this machine - drift check skipped (--allow-missing)');
+        process.exit(0);
+    }
+    console.error('preset drift cannot be checked: ' + hostRootInstruction());
+    process.exit(2);
+}
 
 let presetText = '';
 try {
@@ -34,9 +54,13 @@ if (verdict.status === 'match') {
     process.exit(0);
 }
 if (verdict.status === 'missing') {
-    if (!quiet)
-        console.log('no host preset at', hostPresetPath(packages), '- drift check skipped');
-    process.exit(0);
+    if (allowMissing) {
+        if (!quiet)
+            console.log('no host preset at', hostPresetPath(packages), '- drift check skipped (--allow-missing)');
+        process.exit(0);
+    }
+    console.error('the host preset is not at ' + hostPresetPath(packages) + '; ' + hostRootInstruction());
+    process.exit(2);
 }
 if (verdict.status === 'unrecorded') {
     console.error('the preset records no source sha256; run npm run preset:sync');

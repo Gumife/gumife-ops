@@ -10,14 +10,24 @@
  *
  * Contract: {@link resolveShells} is called synchronously during mount and its
  * result feeds the prompt ladder (`lib/policy.js` renders only the available
- * rungs). The other half of the contract — `publishShellTools`, called inside
- * one `ctx.effect` during mount — lives in `lib/shells/publish.js`.
+ * rungs). The other half — `mountSessionBash` in `lib/session-shells.js` —
+ * publishes `ops_bash` per agent from that same resolution.
  *
- * The bash rung's order is explicit config, the provisioned copy, the plugin's
- * own copy, then — only while the deployment allows a system shell — `PATH`
- * and the well-known install locations. On POSIX the machine's own bash IS the
- * rung (see `lib/shells/pins.js` for why there is no pinned POSIX payload), so
- * that gate is skipped there.
+ * The bash question has two platform answers, and they are not rungs of one
+ * ladder:
+ *
+ * - Windows: explicit `bashPath` when it names a spawnable file, otherwise the
+ *   pinned Niubash payload. Ambient Git Bash / MSYS / `PATH` is never
+ *   consulted, and `bashPath` stays authoritative — an unusable value fails
+ *   closed rather than falling through.
+ * - POSIX: explicit config, the provisioned copy, the plugin's own copy, then
+ *   the host's own bash — `PATH` first, then the well-known locations. There
+ *   is no pinned POSIX payload (see `lib/shells/pins.js`), so the host bash IS
+ *   the rung rather than a fallback to something else.
+ *
+ * `allowSystemShellFallback` gates nothing on either platform and is not read
+ * here; the key is still accepted so rows written before config update 1 keep
+ * loading.
  *
  * @module dsh-ops/shells/resolve
  */
@@ -29,7 +39,7 @@ export interface ShellResolutionOptions {
     platform?: string;
     arch?: string;
 }
-type ShellConfig = Partial<Pick<ResolvedConfig, 'bashPath' | 'publishBashTool' | 'allowSystemShellFallback'>>;
+type ShellConfig = Partial<Pick<ResolvedConfig, 'bashPath' | 'publishBashTool'>>;
 /**
  * Resolve both shell rungs for this configuration.
  *

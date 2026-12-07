@@ -28,6 +28,8 @@ export interface ProgramShape {
     readonly isWaiting: boolean;
     /** File work routed through the shell or raw Node IO instead of the OPS APIs. */
     readonly bypassesFileTools: boolean;
+    /** A direct Node IO call (`fs.x(...)`, `spawn(...)`), judged even with no dispatch site (F181). */
+    readonly directFileCalls: boolean;
     readonly chars: number;
     /** Every dispatch is a terminal tool (present / todo_write / ask_user_question). */
     readonly terminalOnly: boolean;

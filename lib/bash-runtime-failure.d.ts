@@ -42,6 +42,8 @@ export type BashRuntimeFailureCode =
  | 'bash-lifecycle-lock-busy'
 /** A running process holds the cache lifecycle lock; it releases it when the copy is ready. */
  | 'bash-lifecycle-lock-contended'
+/** The lock directory could not record its owner; that attempt released it and a retry starts clean. */
+ | 'bash-lifecycle-lock-unrecorded'
 /** The cache path itself is unusable (a link, or not a directory). */
  | 'bash-cache-unusable';
 /** One classified preparation failure: an `Error` carrying its stage. */

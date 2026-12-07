@@ -5,9 +5,10 @@
  * listener and catches nothing: one rejection aborts the creation of that agent and
  * starves every listener queued behind it. `agent/disposed` is emitted with no waiter,
  * so a rejection there becomes an unhandled rejection and the boot watchdog exits the
- * process. Neither event is a place to throw, so the helper is tested as a function
- * and every registration in lib/ must either route through it or carry its own reason
- * for being safe.
+ * process. `session/event` is emitted from the committed event observer, where a throwing
+ * listener loses the events queued behind it. None of the three is a place to throw, so the
+ * helper is tested as a function and every registration in lib/ must either route through it
+ * or carry its own reason for being safe.
  */
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -18,23 +19,15 @@ import { containListener } from '../../lib/lifecycle/contain.js';
 
 const LIB = fileURLToPath(new URL('../../lib/', import.meta.url));
 const ROOT = path.dirname(LIB);
-const LIFECYCLE = /ctx\.on\('agent\/(created|disposed)'/u;
+const LIFECYCLE = /ctx\.on\('(?:agent\/(?:created|disposed)|session\/event)'/u;
 
-/** Registrations that do not call the helper, each with the reason it cannot reject. */
-const AUDITED = new Map([
-    ['lib/legacy/host.js|agent/created', 'hide() wraps the whole registration in try/catch'],
-    ['lib/legacy/host.js|agent/disposed', 'the disposal lift is wrapped in try/catch'],
-    ['lib/official-tool-hiding.js|agent/created', 'reconcile() catches every per-plan failure'],
-    ['lib/official-tool-hiding.js|agent/disposed', 'clear() disposes each lift through safeDispose()'],
-    ['lib/publication/native.js|agent/created', 'the awaited ready already carries .catch(() => {})'],
-    ['lib/publication/native.js|agent/disposed', 'detach() schedules dispose with its own .catch()'],
-    ['lib/publication/ptc.js|agent/created', 'attachSafely() catches and reports the failure'],
-    ['lib/publication/replacements.js|agent/created', 'refresh() catches and reports the action'],
-    ['lib/publication/replacements.js|agent/disposed', 'retire() wraps lift() in try/catch'],
-    ['lib/projections/native/read-dedup.js|agent/disposed', 'forget() only clears local collections'],
-    ['lib/session-shells.js|agent/disposed', 'detach() handles its own deferred rejection'],
-    ['lib/settings/config-guard.js|agent/created', 'attach() is a try/catch around register()'],
-]);
+/**
+ * Registrations that do not call the helper, each with the reason it cannot reject.
+ *
+ * Empty since F171: every lifecycle registration in lib/ now routes through the helper, so a
+ * new exception has to be declared here with a reason instead of slipping in as "it looked safe".
+ */
+const AUDITED = new Map([]);
 
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
     const full = path.join(dir, entry.name);
@@ -43,7 +36,7 @@ const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
     return entry.name.endsWith('.js') ? [full] : [];
 });
 
-const eventOf = (line) => line.includes('agent/created') ? 'agent/created' : 'agent/disposed';
+const eventOf = (line) => line.includes('agent/created') ? 'agent/created' : line.includes('agent/disposed') ? 'agent/disposed' : 'session/event';
 
 /** Every registration line in one file that neither contains itself nor is audited. */
 const violations = (rel, text) => text.split('\n').flatMap(line => {

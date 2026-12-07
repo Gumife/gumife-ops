@@ -99,6 +99,17 @@ export interface BashIpcReclaimResult {
     bytes: number;
 }
 /**
+ * The sweep as a child process: `{ file, args }` for `spawn`.
+ *
+ * A sweep that finds a retired generation deletes it — 300 MB over 4,782 files measured 3.0 s of
+ * synchronous work on this machine — and the command path used to pay that on the host thread.
+ * The child pays it instead (F14); the next window retries anything it missed.
+ */
+export declare function sweepCommand(root: string, identity: string): {
+    file: string;
+    args: string[];
+};
+/**
  * Retire every generation beyond the current one and one retained predecessor.
  *
  * Only managed, never-leased trees are automatically eligible. Leased/legacy trees are retained:
