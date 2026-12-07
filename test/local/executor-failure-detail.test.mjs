@@ -9,6 +9,10 @@ import * as jobs from '../../lib/execution/jobs.js';
 import { tryWslRead } from '../../lib/execution/wsl-worker.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+// The usage ledger lives under DSH_HOME and is written by the tool path itself, after a call
+// fails. Without this, two probe calls landed in the operator's real usage.jsonl on every run.
+process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ops-executor-detail-'));
 let passed = 0;
 const failures = [];
 function check(name, run) {

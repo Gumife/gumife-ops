@@ -16,6 +16,18 @@ here. Evidence: `lib/local/profile.js:29` lists `ops-ptc` in `RETIRED_MODES`, `:
 default is ever forced. The fragment, the derivation and the drift check stay in the tree for the opt-in case
 only; `test/local/local-profile.test.mjs` guards the retirement.
 
+### Before re-enabling: add the mount diagnosis first
+
+Flipping `REGISTER_RETIRED_PRESETS` to `true` turns on `activate` → `forceDefault`, and `forceDefault` trusts
+`registry.register()` alone (`lib/presets/ops-ptc/register.js:438-455`): nothing re-reads the host after that
+call, so a preset that registers and then fails to mount becomes the default of every new session, and the only
+trace is a log line written at registration time saying the registration succeeded. Upstream deep-ptc publishes
+the same way but verifies afterwards: it reads `compositionInventory().broken`, splits the lines with
+`classifyDiagnosis` (a row still `waiting for <services>` is pending, not failed — it can come up by itself),
+falls back only on real failures, and keeps the operator's shell unless an execution row is what failed. Add
+that diagnosis (or an equivalent) before the constant goes to `true`; the retirement itself stays guarded by
+`test/local/local-profile.test.mjs` and `test/local/retired-catalog-shape.test.mjs`.
+
 ## Runtime registration
 
 - **Entry point**: `src/index.ts` calls `registerOpsPtcPreset(root)` at the start of `apply`; the

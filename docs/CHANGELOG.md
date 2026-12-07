@@ -9,14 +9,60 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Local fork (dsh-ops-local)
 
-This checkout tracks upstream `dsh-ops` and deliberately omits the `ops-ptc` preset: the runtime
-registration in `lib/index.js`, the `mode-ops-ptc` component, the `global.forceDefaultOpsPtc` switch and
-its settings/UI surface are all removed, so the default preset is never overridden. The derived
+This checkout tracks upstream `dsh-ops` and deliberately retires the `ops-ptc` preset: the runtime
+registration in `lib/index.js` sits behind `REGISTER_RETIRED_PRESETS = false`, the `mode-ops-ptc` component and
+the `ops-ptc` mode are retired, and `global.forceDefaultOpsPtc` is parsed but dropped from the settings page
+(its default stays in the client table), so the default preset is never overridden. The derived
 `presets/ops-ptc.patch.yml` and its drift check stay in the tree for the opt-in case only. The batch-call
 guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `ptc` and `cordis` sections
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
 
+- The `SHELL_OFFICIAL_NAMES` re-export is gone from `lib/presets/defaults.js` and
+  `lib/presets/defaults.d.ts`. Upstream retired it in `7312f9e8`; here it survived as a pass-through that
+  nothing imported — the one real consumer, `lib/consumer/replacements.js:3`, takes it from
+  `../capabilities/profiles.js` directly. `lib/modes/plan.js` carried it one hop further through `export *`,
+  and nothing imported it from there either. No behaviour change; the suite and the release check are unchanged.
+- 本地改动：停掉 `SHELL_OFFICIAL_NAMES` 的死转出——`lib/presets/defaults.js` 与 `lib/presets/defaults.d.ts` 里
+  那行 `export { NATIVE_RESIDENT_RAW, SHELL_OFFICIAL_NAMES } from '../capabilities/profiles.js'` 只剩
+  `NATIVE_RESIDENT_RAW`。上游在 `7312f9e8` 就删了它；本地这条没有任何导入者，唯一真用它的
+  `lib/consumer/replacements.js:3` 直接从 `../capabilities/profiles.js` 取；`lib/modes/plan.js` 的 `export *`
+  少带一个名字，也没有任何地方从那里取。行为不变。
+- `node --test` on this checkout no longer appends to the operator's own ledgers.
+  `test/local/tui-panel-lookup.test.mjs` exercised a declined panel registration and
+  `test/local/session-cleanup-concurrency.test.mjs` a failed result purge; both wrote the failure to
+  `<DSH_HOME>/dsh-ops/publication/publication.jsonl`, and `test/local/executor-failure-detail.test.mjs` wrote two
+  probe rows to `usage.jsonl`. A full suite run therefore left `tui:panel declined` and `kernel:result
+  cleanup-failed` lines in the ledger an operator reads: of 253 error rows, 145 were dated today. Each of the three
+  files now points its sink at a temporary directory before the module that binds it is imported — the publication
+  sink is created at `lib/publication/publication-ledger.js:144`, so a static import captures the real path first.
+  New `test/local/ledger-in-test-hygiene.test.mjs` reruns the three files under a fresh `DSH_HOME` and requires that
+  no `*.jsonl` appears anywhere below it; the child's `NODE_TEST_CONTEXT` is stripped, because a nested runner that
+  inherits it exits 0 without running a single test, which would let the guard pass while the leak stayed. Removing
+  each of the three redirections in turn makes exactly the matching case fail.
+- 本地改动：`node --test` 不再往操作者自己的台账里追加记录。`test/local/tui-panel-lookup.test.mjs` 演练「面板注册
+  被拒」、`test/local/session-cleanup-concurrency.test.mjs` 演练「结果清理失败」，两个都把失败写进了
+  `<DSH_HOME>/dsh-ops/publication/publication.jsonl`；`test/local/executor-failure-detail.test.mjs` 还往
+  `usage.jsonl` 写了 2 行探测记录。于是跑一次全量测试，就会在操作者真正要读的台账里留下 `tui:panel declined`
+  与 `kernel:result cleanup-failed`——253 行错误里有 145 行是当天写进去的。现在三个文件都在导入「绑定 sink 的那个
+  模块」之前把路径指向临时目录：发布 sink 在 `lib/publication/publication-ledger.js:144` 建好，静态导入会先抓到
+  真实路径。新增 `test/local/ledger-in-test-hygiene.test.mjs`，在全新的 `DSH_HOME` 下重跑这三个文件，要求目录下
+  不出现任何 `*.jsonl`；子进程要去掉 `NODE_TEST_CONTEXT`，否则嵌套 runner 会以 0 退出却一条测试都不跑，守卫会
+  假通过。三个重定向逐个摘掉，对应用例分别报红。
+- Two precondition notes for the retired `ops-ptc` preset, in both languages: re-enabling it needs a mount
+  diagnosis first. `forceDefault` trusts `registry.register()` alone and would hand every new session a preset
+  that registered and then failed to mount; upstream deep-ptc reads `compositionInventory().broken` after
+  publishing and treats a row still `waiting for <services>` as pending rather than failed. Also corrected the
+  paragraph above, which said the registration was removed: it is still in `lib/index.js`, behind
+  `REGISTER_RETIRED_PRESETS = false`. Local fork change in `docs/presets.md`, `docs/预设与默认模式.md` and the
+  `lib/presets/ops-ptc/register.js` header. No behaviour change and no new test: the retirement itself is
+  already pinned by `test/local/local-profile.test.mjs` and `test/local/retired-catalog-shape.test.mjs`.
+- 本地改动：给退役的 `ops-ptc` 预设补两处中英对照的前置条件说明——重新启用前必须先补挂载诊断。`forceDefault`
+  只信 `registry.register()` 的返回值，会把「注册成功但挂不上」的预设设成每个新会话的默认；上游 deep-ptc 在
+  发布后读 `compositionInventory().broken`，并把仍在等宿主服务的行算 pending 而不是失败。同时更正上文那句
+  「注册被移除」：注册代码一直在 `lib/index.js`，只是被 `REGISTER_RETIRED_PRESETS = false` 挡着。落点
+  `docs/presets.md`、`docs/预设与默认模式.md` 与 `lib/presets/ops-ptc/register.js` 头注释；不改行为、不新增
+  测试（退役本身已由 `test/local/local-profile.test.mjs` 与 `test/local/retired-catalog-shape.test.mjs` 钉住）。
 - The delivery gate registers its prompt paragraph through `ctx.inject(['systemPrompt'], ...)` instead of
   reading the service off the row context. In the live host `ctx.systemPrompt` is not attached at mount, so the
   direct call threw and the paragraph never reached the model; the gate itself kept working, which is why the

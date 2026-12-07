@@ -4,8 +4,19 @@
 // serially, so a session that had opened N roots could hold host teardown for 5 s × N. Roots are
 // independent, so the work is bounded-parallel: at most CLEANUP_CONCURRENCY purges at once.
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
-import { CLEANUP_CONCURRENCY, expireResultSession, registerResultCleanup } from '../../lib/kernel/result-lifecycle.js';
+
+// A purge that fails is a real finding, so the code records it — into whatever sink the
+// environment names. Left alone, every run of this file appended a "kernel:result
+// cleanup-failed" line to the operator's own publication ledger, where it read as a live fault.
+process.env.DSH_OPS_PUBLICATION_LOG = join(mkdtempSync(join(tmpdir(), 'dsh-ops-cleanup-race-')), 'publication.jsonl');
+
+// The sink binds at import (publication-ledger.js:144), so the environment has to be set first —
+// a static import here would capture the operator's real ledger before this line runs.
+const { CLEANUP_CONCURRENCY, expireResultSession, registerResultCleanup } = await import('../../lib/kernel/result-lifecycle.js');
 
 /** A context whose root is itself; the lifecycle keys its state off rootOf(ctx). */
 function ctxWithLog() {
