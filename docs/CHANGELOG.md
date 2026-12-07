@@ -17,6 +17,9 @@ guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `pt
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
 
+- Five documents still quoted the old `engines.dsh` upper bound `<0.2.3-0` after the declared range had been widened to `<0.3.0-0` (`docs/host-integration.md`, `docs/usage.md`, `docs/使用指南.md`, `docs/宿主集成.md`, `FORK-NOTES.md`); all five now quote the range the manifest declares. The floor stays `0.2.2-rc.1`: `test/local/engines-range.test.mjs` pins it deliberately, the development dependencies target it, and a 2026-12-07 comparison against a peer plugin built for `0.2.2-rc.5` found the host contracts this fork uses unchanged from rc.1 through rc.5, so tightening the floor would only refuse hosts it already runs on.
+- 五处文档把 `engines.dsh` 的上界还写着旧值 `<0.2.3-0`（实际声明早已放宽到 `<0.3.0-0`）：`docs/host-integration.md`、`docs/usage.md`、`docs/使用指南.md`、`docs/宿主集成.md`、`FORK-NOTES.md`，现在都按 manifest 实际声明写。下界仍是 `0.2.2-rc.1`：`test/local/engines-range.test.mjs` 是刻意钉住的，开发依赖也面向它；2026-12-07 对照一个面向 `0.2.2-rc.5` 的同宿主插件后确认，本 fork 用到的宿主契约从 rc.1 到 rc.5 没有变化，收紧下界只会拒绝掉本来跑得起来的宿主。
+
 - The delivery gate takes the fixes still open from `dsh-flash-presets` 0.3.5: on Windows a `.ps1`
   falls back from `pwsh` to the shipped `powershell.exe` instead of being called a missing interpreter; a
   timeout or cancel kills the script's process tree with `taskkill /T` instead of only the shell, and the
