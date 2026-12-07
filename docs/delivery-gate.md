@@ -87,6 +87,21 @@ digest is recorded, so the next stop knows whether the tree moved. A run that ne
 not steered, and does not consume `maxRounds`; only a script that ran and failed
 spends the re-steer budget.
 
+## Where a verdict is written
+
+The gate narrates itself through the host logger, and the host persists no logger output: after a
+restart nothing on disk says whether the script ran. Every decision is therefore also appended to
+`~/.dsh/dsh-ops/gate/verdicts.jsonl` — `DSH_OPS_GATE_LOG` redirects it, `0` disables it, and it rotates
+once at 2 MiB. One line per decision: `verdict` (`pass`, `fail`, `broken`, `skipped`, `unchanged`,
+`throttled`, `cancelled`, `disabled`, `unavailable`), plus `session`, `turn`, `code`, `digest`, `scope`,
+`durationMs`, `rounds`, `steered` and an enumerated `reason` where one applies. Only those fields are
+written: `digest` is a hash, `scope` and `reason` are short words, and no prompt, tool argument or path
+reaches the file. `unavailable` with `reason: "no-script"` or `"no-workspace"` is written once per
+session, so the file distinguishes "not applicable" from "the gate broke". A test run never appends to the real
+file: `node --test` marks its children, a suite run by hand is the file named `.test.mjs`, and the default
+sink stays inert in both, while an explicitly named target or an explicit `DSH_OPS_GATE_LOG` still writes.
+
+
 ## Saving the row
 
 Every key above except `enabled` is read while a turn is stopping, so the row takes

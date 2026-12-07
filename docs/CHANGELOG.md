@@ -17,6 +17,46 @@ guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `pt
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
 
+- The delivery gate registers its prompt paragraph through `ctx.inject(['systemPrompt'], ...)` instead of
+  reading the service off the row context. In the live host `ctx.systemPrompt` is not attached at mount, so the
+  direct call threw and the paragraph never reached the model; the gate itself kept working, which is why the
+  miss stayed invisible until verdicts were written to disk (the first row was `unavailable` with
+  `reason: "prompt-section"`). A host without `inject` still gets the direct call, a throwing section is
+  recorded, and a throwing `inject` falls back instead of unmounting the row. Local fork change in
+  `lib/components/delivery-gate/index.js`; tests in `test/local/gate-prompt-section.test.mjs` (6 cases, and
+  three mutations - dropping the inject branch, swallowing the record, ignoring the inject result - each
+  turn the suite red).
+- 本地改动：交付门改用 `ctx.inject(['systemPrompt'], ...)` 注册那段提示词，不再从行上下文直接取服务。真实
+  宿主里挂载那一刻 `ctx.systemPrompt` 还没挂上，直接调用会抛错，那段说明从来没进过系统提示词；门本身照常
+  工作，所以这个缺失一直看不见，直到判决开始落盘（第一行就是 `unavailable` + `reason: "prompt-section"`）。
+  没有 `inject` 的宿主仍走直连；注册抛错会记一行；`inject` 自己抛错则回退到直连，不会把这一行整个卸掉。
+  落点 `lib/components/delivery-gate/index.js`；测试 `test/local/gate-prompt-section.test.mjs`（6 条，另有
+  三个变异：去掉 inject 分支、吞掉记录、无视 inject 结果，都会让测试变红）。
+- The delivery gate now writes every decision to `~/.dsh/dsh-ops/gate/verdicts.jsonl` (`DSH_OPS_GATE_LOG`
+  redirects it, `0` disables it, one rotation at 2 MiB). The gate speaks only through the host logger and the
+  host persists no logger output, so after a restart nothing on disk proved whether the acceptance script ran.
+  Each line names the `verdict` (`pass` / `fail` / `broken` / `skipped` / `unchanged` / `throttled` /
+  `cancelled` / `disabled` / `unavailable`) with `session`, `turn`, `digest`, `scope`, `rounds`, `steered` and an
+  enumerated `reason`, and only those fields: a hash, short words and counters, never a prompt, tool argument
+  or path. `unavailable` is written once per session (`reason: "no-script"` or `"no-workspace"`), so "the gate
+  does not apply here" stays distinguishable from "the gate broke". Local fork change in
+  `lib/delivery-gate/verdict-log.js` and `lib/components/delivery-gate/index.js`; tests in
+  `test/local/gate-verdict-log.test.mjs` (11 cases, plus five mutation probes: a dropped pass record, a
+  once-per-session record that repeats, clipping, shape checking and rotation each turn the suite red; the
+  default sink is also inert inside `node --test` children and in a `.test.mjs` file run by hand - a hand-run
+  suite really did append a `disabled` row while the guard only knew the runner mark - so driving the gate from
+  a suite cannot append fake verdicts to the file the user reads back).
+- 本地改动：交付门把每个判决都写进 `~/.dsh/dsh-ops/gate/verdicts.jsonl`（`DSH_OPS_GATE_LOG` 给路径就改址、
+  `0` 关掉，超过 2 MiB 轮转一次）。门只往宿主 logger 说话，而宿主不落盘日志，所以重启之后磁盘上没有任何
+  东西能证明验收脚本跑过。每行写明 `verdict`（`pass` / `fail` / `broken` / `skipped` / `unchanged` /
+  `throttled` / `cancelled` / `disabled` / `unavailable`）连同 `session`、`turn`、`digest`、`scope`、
+  `rounds`、`steered` 与枚举 `reason`，并且只写这些字段：哈希、短词、计数，提示词、工具参数、路径都不进文件。
+  `unavailable` 每会话只写一次（`reason: "no-script"` 或 `"no-workspace"`），这样「这段不适用」和
+  「门坏了」能分开。落点 `lib/delivery-gate/verdict-log.js`、`lib/components/delivery-gate/index.js`；测试
+  `test/local/gate-verdict-log.test.mjs`（11 条，另有五个变异：删掉 pass 记录、把每会话一次改成每次、
+  去掉截断、放宽字段校验、关掉轮转，都会让测试变红；默认 sink 在 `node --test` 子进程里也是惰性的，
+  所以测试驱动交付门不会把假判决追加进用户真正会读的那份文件；只认 `node --test` 标记是不够的，手跑的
+  `.test.mjs` 曾真的追加过一行 `disabled`，后来把文件名也算作判据）。
 - Five documents still quoted the old `engines.dsh` upper bound `<0.2.3-0` after the declared range had been widened to `<0.3.0-0` (`docs/host-integration.md`, `docs/usage.md`, `docs/使用指南.md`, `docs/宿主集成.md`, `FORK-NOTES.md`); all five now quote the range the manifest declares. The floor stays `0.2.2-rc.1`: `test/local/engines-range.test.mjs` pins it deliberately, the development dependencies target it, and a 2026-12-07 comparison against a peer plugin built for `0.2.2-rc.5` found the host contracts this fork uses unchanged from rc.1 through rc.5, so tightening the floor would only refuse hosts it already runs on.
 - 五处文档把 `engines.dsh` 的上界还写着旧值 `<0.2.3-0`（实际声明早已放宽到 `<0.3.0-0`）：`docs/host-integration.md`、`docs/usage.md`、`docs/使用指南.md`、`docs/宿主集成.md`、`FORK-NOTES.md`，现在都按 manifest 实际声明写。下界仍是 `0.2.2-rc.1`：`test/local/engines-range.test.mjs` 是刻意钉住的，开发依赖也面向它；2026-12-07 对照一个面向 `0.2.2-rc.5` 的同宿主插件后确认，本 fork 用到的宿主契约从 rc.1 到 rc.5 没有变化，收紧下界只会拒绝掉本来跑得起来的宿主。
 

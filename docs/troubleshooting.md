@@ -421,6 +421,18 @@ carries the enumerated `reason` for a refusal or a swallow that used to leave no
 (`grant-absent` / `cleanup-failed` / `declined` / `save-failed` / and the rest). The sink keeps one line per
 record and rotates at 2 MB.
 
+### The delivery gate ran, and what it decided
+
+The gate has the same problem in a smaller place: it reports through the host logger, the host persists no
+logger output, so after a restart nothing says whether the acceptance script ran. Each decision is appended
+to `~/.dsh/dsh-ops/gate/verdicts.jsonl` (`DSH_OPS_GATE_LOG` redirects it, `0` disables it, rotation at
+2 MiB): one line per decision with `verdict` (`pass` / `fail` / `broken` / `skipped` / `unchanged` /
+`throttled` / `cancelled` / `disabled` / `unavailable`), `session`, `turn`, `digest`, `scope`, `rounds`,
+`steered` and an enumerated `reason`. `unchanged` means the tree matched the last pass and the suite was
+not re-run; `throttled` means a stop fell inside `minGapMs` without a moved failure; `broken` carries
+`reason: "interpreter-missing"` (exit 127) or `"timeout"` (exit 124). `unavailable` appears once per
+session, with `reason: "no-script"` or `"no-workspace"`, when the gate had nothing to run.
+
 ### `todo_write` is blocked by the quote rule
 
 The resident quote rule compares every `「…」` / `『…』` / curly-quoted / straight-quoted span in a todo item
