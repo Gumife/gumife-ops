@@ -34,28 +34,35 @@ row.
 installed it prints a message and exits 1 without running the script, which the
 gate would otherwise report as a failed acceptance on every turn. Leave `shell`
 empty and the gate looks for `%ProgramFiles%\Git\bin\bash.exe` and
-`%ProgramFiles(x86)%\Git\bin\bash.exe`; set it when Git Bash lives elsewhere or a
+`%ProgramFiles(x86)%\Git\bin\bash.exe`, then for a `bash.exe` on `PATH` outside
+`System32` and `WindowsApps` (a launcher that cannot run anything); set it when a
 different shell should run the suite. If no usable bash is found the gate writes
 one `disabled:` log line and stays out of the turn — a gate that blocks every turn
 on a script that never ran is worse than a gate that is off.
 
 Mechanism: on `agent/turn-stopping` the gate resolves the session workspace, runs
-the script once, and reads its exit code. Exit 0 clears the session's failure
+the script once, and reads its exit code. Exit 0 clears the turn's failure
 budget. A non-zero exit appends a user-role message carrying the last
 `tailChars` characters of the output and a "do not deliver yet" instruction, at
-most `maxRounds` times per session. Any run, pass or fail, resets after a
-successful acceptance. `maxRounds` bounds the steering only: past the budget the
-gate keeps running the script and logging the result, and stops asking the model
-to retry, so a suite already known to fail cannot loop forever; `0` keeps the
-diagnostic run and turns the steering off. Two runs of one turn are separated by
-`minGapMs`; runs are never overlapped.
+most `maxRounds` times in one turn. A new turn starts with a fresh budget, a
+pass clears it, and a spent budget never silences a later turn. `maxRounds`
+bounds the steering only: past the budget the gate keeps running the script and
+logging the result, and stops asking the model to retry, so a suite already known
+to fail cannot loop forever; `0` keeps the diagnostic run and turns the steering
+off. Two runs inside one turn are separated by `minGapMs`, except when the last
+run failed and the tree has changed since: the model was told to fix it, so the
+next stop gets a verdict immediately instead of after the gap. Runs are never
+overlapped, and the lock is taken before the workspace lookup awaits.
 
 The gate is an addition to a turn, never a replacement for it:
 
 - No workspace (or no script) means no run: the gate never falls back to the host
   process directory.
 - A missing interpreter (`ENOENT`), a spawn failure, or an internal error is a
-  skip, not a failure.
+  skip, not a failure. A `.ps1` falls back from `pwsh` to the shipped
+  `powershell.exe` before it is called missing.
+- A nested subagent session does not run the gate: it delivers nothing of its own,
+  and steering it would spend its budget on the parent's script.
 - The script leaves in its own process group (`taskkill /T` on Windows), and
   whatever it left running is discarded after each run.
 - Only the tail of the output is kept (128 KiB ring per stream), and the model
@@ -71,9 +78,11 @@ answer. Operators who want a hard stop keep the script's own failure handling.
 
 
 A pass is recorded with a digest of the script bytes plus, inside a git worktree,
-`HEAD` and its porcelain status. While that digest is unchanged the gate reports
-`acceptance UNCHANGED` and does not run the suite again; a script edit or a
-working-tree change makes the next turn run it. A run that never reached a verdict
+`HEAD` and its porcelain status. While a pass's digest is unchanged the gate
+reports `acceptance UNCHANGED` and does not run the suite again; a script edit or
+a working-tree change makes the next turn run it. A failure is never skipped that
+way — a repeated verdict is what keeps a model from delivering anyway — but its
+digest is recorded, so the next stop knows whether the tree moved. A run that never reached a verdict
 — a timeout, or exit 127 from a missing interpreter — is reported as `BROKEN`, is
 not steered, and does not consume `maxRounds`; only a script that ran and failed
 spends the re-steer budget.

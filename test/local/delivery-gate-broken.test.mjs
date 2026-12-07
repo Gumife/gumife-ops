@@ -62,13 +62,20 @@ test('a pass after a broken run resets the budget', async () => {
     assert.equal(store.map.get('s4').last.ok, true);
 });
 
-test('the gate classifies before it charges the budget', async () => {
-    const { readFileSync } = await import('node:fs');
-    const source = readFileSync(new URL('../../lib/components/delivery-gate/index.js', import.meta.url), 'utf8');
-    const broken = source.indexOf('result.broken === true');
-    const charge = source.indexOf('const rounds = prev.rounds + 1;');
-    assert.notEqual(broken, -1, 'the broken branch exists');
-    assert.ok(broken < charge, 'the broken branch runs before the budget is charged');
-    const gate = readFileSync(new URL('../../lib/delivery-gate/gate.js', import.meta.url), 'utf8');
-    assert.match(gate, /broken: acceptanceBroken\(\{ code, timedOut \}\)/u);
+test('a broken run is classified before the budget is charged', async () => {
+    // The classification is an ordering rule: a run that never reached a verdict
+    // keeps the budget it found, even when that budget is already spent. This used
+    // to be asserted against the source text, which pinned wording instead of
+    // behaviour.
+    const store = state();
+    const log = ctx();
+    const target = agent('s5');
+    let steers = 0;
+    target.steer = () => { steers += 1; };
+    store.remember('s5', { rounds: 2, turn: 2, last: { ok: false, code: 1, at: 1, script: join(workdir, 'verify.sh') }, at: Date.now(), inflight: false });
+    await onTurnStopping(log, config, store.map, store.remember, { agent: target, signal: { aborted: false }, turn: 2 }, async () => ({ ok: false, broken: true, code: null, out: 'timed out', seconds: 30, timedOut: true }));
+    const record = store.map.get('s5');
+    assert.equal(record.rounds, 2, 'a spent budget stays where it was');
+    assert.equal(record.last.broken, true);
+    assert.equal(steers, 0, 'a broken instrument never steers');
 });

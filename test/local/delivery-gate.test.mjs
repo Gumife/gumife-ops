@@ -6,7 +6,9 @@ import { defaultScripts, deliveryGateOff, resolveDeliveryGateConfig } from '../.
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { onTurnStopping } from '../../lib/components/delivery-gate/index.js';
-import { buildSteerText, findAcceptanceScript, interpreterFor, isWslLauncher, keepTail, resolveBashShell, runAcceptance } from '../../lib/delivery-gate/gate.js';
+import { buildSteerText, findAcceptanceScript, interpreterCandidates, interpreterFor, isWslLauncher, keepTail, resolveBashShell, runAcceptance } from '../../lib/delivery-gate/gate.js';
+
+const WIN = process.platform === 'win32';
 
 // Every check is queued and awaited in order: the runner checks are async and an
 // unawaited assertion would silently pass after the process exits.
@@ -165,8 +167,11 @@ const stopping = async (results, overrides = {}, signal = { aborted: false }) =>
     // rules, and an unchanged digest legitimately skips a rerun after a pass.
     let seq = 0;
     const digest = () => ({ digest: 'd' + (++seq), scope: 'script' });
-    for (let index = 0; index < results.length; index += 1)
-        await onTurnStopping(ctx, config, state, remember, { agent, signal, turn: index + 1 }, run, undefined, digest);
+    // These drive within-turn rules: one user turn, several stops.
+    for (const result of results) {
+        void result;
+        await onTurnStopping(ctx, config, state, remember, { agent, signal, turn: 1 }, run, undefined, digest);
+    }
     return { steers, runs, state, key: 's1' };
 };
 check('the steer budget bounds the steer, not the diagnostic run', async () => {
@@ -279,6 +284,100 @@ check('the resolved shell reaches the runner', async () => {
     const run = async (options) => { seen.push(options.shell); return PASS; };
     await onTurnStopping(ctx, config, state, remember, { agent, signal: { aborted: false }, turn: 1 }, run, 'C:/Program Files/Git/bin/bash.exe');
     assert.deepEqual(seen, ['C:/Program Files/Git/bin/bash.exe']);
+});
+
+// --- per-turn budget, shell fallbacks, nested sessions ---------------------
+check('a new turn starts with a fresh steer budget', async () => {
+    const state = new Map();
+    const remember = (key, value) => state.set(key, value);
+    const steers = [];
+    const agent = { session: { id: 's1', cwd: gateDir }, steer: () => { steers.push('x'); } };
+    const config = gateConfig({ maxRounds: 1 });
+    const ctx = { logger: { debug: () => { } }, get: () => undefined };
+    const run = async () => FAIL;
+    await onTurnStopping(ctx, config, state, remember, { agent, signal: { aborted: false }, turn: 1 }, run);
+    await onTurnStopping(ctx, config, state, remember, { agent, signal: { aborted: false }, turn: 2 }, run);
+    assert.equal(steers.length, 2, 'yesterday\'s spent budget does not silence today\'s failure');
+    assert.equal(state.get('s1').rounds, 1);
+});
+check('a subagent session does not run the acceptance', async () => {
+    const state = new Map();
+    const remember = (key, value) => state.set(key, value);
+    let runs = 0;
+    const agent = { session: { id: 'sub', cwd: gateDir, delegationDepth: 1 }, steer: () => { } };
+    const ctx = { logger: { debug: () => { } }, get: () => undefined };
+    await onTurnStopping(ctx, gateConfig({ maxRounds: 2 }), state, remember, { agent, signal: { aborted: false }, turn: 1 }, async () => { runs += 1; return PASS; });
+    assert.equal(runs, 0, 'the nested turn delivers nothing of its own');
+});
+check('the lock is taken before the workspace lookup resolves', async () => {
+    const state = new Map();
+    const remember = (key, value) => state.set(key, value);
+    let runs = 0;
+    let release;
+    const pendingDir = new Promise((resolve) => { release = resolve; });
+    const ctx = { logger: { debug: () => { } }, get: () => ({ ensure: () => pendingDir }) };
+    const agent = { session: { id: 's9' }, steer: () => { } };
+    const config = gateConfig({ maxRounds: 2 });
+    const run = async () => { runs += 1; return PASS; };
+    const first = onTurnStopping(ctx, config, state, remember, { agent, signal: { aborted: false }, turn: 1 }, run);
+    const second = onTurnStopping(ctx, config, state, remember, { agent, signal: { aborted: false }, turn: 1 }, run);
+    release(gateDir);
+    await Promise.all([first, second]);
+    assert.equal(runs, 1, 'a second stop inside the lookup window does not run the suite');
+});
+check('a fixed tree after a failure is re-verified without the gap', async () => {
+    const state = new Map();
+    const remember = (key, value) => state.set(key, value);
+    const agent = { session: { id: 's3', cwd: gateDir }, steer: () => { } };
+    const config = gateConfig({ minGapMs: 60 * 1000, maxRounds: 5 });
+    const ctx = { logger: { debug: () => { } }, get: () => undefined };
+    let runs = 0;
+    const run = async () => { runs += 1; return runs === 1 ? FAIL : PASS; };
+    let seq = 0;
+    const digest = () => ({ digest: 'd' + (++seq), scope: 'script+git' });
+    await onTurnStopping(ctx, config, state, remember, { agent, signal: { aborted: false }, turn: 1 }, run, undefined, digest);
+    await onTurnStopping(ctx, config, state, remember, { agent, signal: { aborted: false }, turn: 1 }, run, undefined, digest);
+    assert.equal(runs, 2, 'the model just fixed it; a verdict is owed now');
+});
+check('a .ps1 has a shipped-PowerShell fallback', () => {
+    const primary = interpreterFor('/w/verify.ps1', 'win32');
+    const candidates = interpreterCandidates('/w/verify.ps1', 'win32');
+    if (WIN) {
+        assert.deepEqual(candidates.map((entry) => entry.command), ['pwsh', 'powershell.exe']);
+        assert.deepEqual(candidates[1].args, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', '/w/verify.ps1']);
+    }
+    else {
+        assert.deepEqual(candidates, [primary]);
+    }
+    assert.deepEqual(interpreterCandidates('/w/verify.sh', 'win32', 'D:/Git/bin/bash.exe'), [interpreterFor('/w/verify.sh', 'win32', 'D:/Git/bin/bash.exe')]);
+    assert.deepEqual(interpreterCandidates('/w/verify.ps1', 'linux'), [primary]);
+});
+check('a missing pwsh falls back to powershell.exe', async () => {
+    if (!WIN) return;
+    const child = fakeChild();
+    const calls = [];
+    const spawnFn = (command) => {
+        calls.push(command);
+        if (command === 'pwsh') {
+            const error = new Error('spawn pwsh ENOENT');
+            error.code = 'ENOENT';
+            throw error;
+        }
+        return child;
+    };
+    const pending = runAcceptance({ script: '/w/verify.ps1', cwd: '/w', signal: undefined, spawnFn, timeoutMs: 5000 });
+    child.emit('exit', 0);
+    const result = await pending;
+    assert.deepEqual(calls, ['pwsh', 'powershell.exe']);
+    assert.equal(result.ok, true);
+});
+check('a bash on PATH is used when Git is not installed', () => {
+    const present = (file) => /msys64[\\/]usr[\\/]bin[\\/]bash\.exe$/i.test(file) || /system32[\\/]bash\.exe$/i.test(file);
+    const shell = resolveBashShell({ platform: 'win32', env: { PATH: 'C:\\Windows\\System32;D:\\msys64\\usr\\bin', ProgramFiles: 'C:\\Program Files' }, exists: present });
+    assert.equal(shell.usable, true);
+    assert.ok(/msys64/i.test(shell.command), 'the real shell wins over the launcher: ' + shell.command);
+    const nowhere = resolveBashShell({ platform: 'win32', env: { PATH: 'C:\\Windows\\System32' }, exists: present });
+    assert.equal(nowhere.usable, false, 'the launcher directory alone is not a shell');
 });
 
 let failed = 0;
