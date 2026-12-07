@@ -178,7 +178,7 @@ Niubash 1.5.0 载荷保留随包（`runtime/win32-x64/niubash/`，本机实测 1
 | 4 | dsh-flash-presets | [LarryE135/dsh-flash-presets](https://github.com/LarryE135/dsh-flash-presets) | 交付门 `lib/delivery-gate.js`（0.3.4 那版） | `FORK-NOTES.md` 第四十八节 |
 | 5 | dsh-live-compact | [Tranquillitatis-Lab/dsh-live-compact](https://github.com/Tranquillitatis-Lab/dsh-live-compact) | 只做横评对照，结论「不装、抄机制」 | 横评文档 |
 
-名单出自 2026-11-27 的会话口述（「四个插件加上主上游五个」）；巡检记录、逐条复查命令和最近一次的实测结果在 `dsh-ops-local-review/UPSTREAM-WATCH.md`（最近一次 2026-12-04）。**动这些代码前先看那份巡检**：2–5 是灵感来源，它们的提交不构成待办，任何情况下都不合并进本地。
+名单出自 2026-11-27 的会话口述（「四个插件加上主上游五个」）；巡检记录、逐条复查命令和最近一次的实测结果在 `dsh-ops-local-review/UPSTREAM-WATCH.md`（最近一次 2026-12-07）。**动这些代码前先看那份巡检**：2–5 是灵感来源，它们的提交不构成待办，任何情况下都不合并进本地。
 
 ### 三、相对上游的行为差异
 

@@ -207,7 +207,7 @@ This checkout combines **five sources** rather than forking one. The first is a 
 | 4 | dsh-flash-presets | [LarryE135/dsh-flash-presets](https://github.com/LarryE135/dsh-flash-presets) | The delivery gate `lib/delivery-gate.js` (the 0.3.4 version) | `FORK-NOTES.md` section 48 |
 | 5 | dsh-live-compact | [Tranquillitatis-Lab/dsh-live-compact](https://github.com/Tranquillitatis-Lab/dsh-live-compact) | Comparison only: "do not install, copy the mechanism" | comparison document |
 
-The list comes from a 2026-11-27 conversation ("four plugins plus the main upstream"); the sweep record, the per-repo recheck commands and the latest measurement live in `dsh-ops-local-review/UPSTREAM-WATCH.md` (latest 2026-12-04). Read that sweep first: 2–5 are inspiration only, their commits are not a to-do list, and none of their code is merged here.
+The list comes from a 2026-11-27 conversation ("four plugins plus the main upstream"); the sweep record, the per-repo recheck commands and the latest measurement live in `dsh-ops-local-review/UPSTREAM-WATCH.md` (latest 2026-12-07). Read that sweep first: 2–5 are inspiration only, their commits are not a to-do list, and none of their code is merged here.
 
 ### Behavioural deltas from upstream
 
