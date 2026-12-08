@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { callWorker, closeResidents } from '../../lib/execution/resident-client.js';
-import { binaryFingerprint, readCapability, writeCapability } from '../../lib/execution/capability-cache.js';
+import { binaryFingerprint, capabilityVerdict, readCapability, writeCapability } from '../../lib/execution/capability-cache.js';
 
 /** The three shapes this client can ask the host for, with a probe counter. */
 function fakeSubprocess(options = {}) {
@@ -16,7 +16,7 @@ function fakeSubprocess(options = {}) {
             const tag = spec.argv[1];
             if (tag === '--capabilities') {
                 seen.probe += 1;
-                const text = JSON.stringify({ protocol: 1, serve: options.serve !== false, version: 'test' });
+                const text = JSON.stringify({ protocol: 1, serve: options.serve !== false, version: 'test', ...(options.bash === true ? { bash: true } : {}) });
                 return {
                     done: Promise.resolve({ exitCode: 0, signal: null }),
                     collected: { stdout: { readFrom: () => ({ text, lossy: false }) }, stderr: { readFrom: () => ({ text: '', lossy: false }) } },
@@ -98,6 +98,59 @@ test('a replaced binary is probed again', async () => {
         await call(service, binary);
         assert.equal(service.seen.probe, 2, 'a new hash must not inherit the old verdict');
     });
+});
+
+function callBash(service, binary) {
+    return callWorker({ subprocess: service, binary, cwd: '.', spec: oneShotSpec(), input: 'frame', timeoutMs: 5000, graceMs: 100, config: {}, channel: 'bash' });
+}
+
+test('an entry written before a channel existed is re-asked, not read as no', async () => {
+    // Measured in the host on 2026-12-08: the previous plugin version recorded {serve:true}
+    // for a payload that does support the bash channel, and every shell call after the
+    // upgrade stayed one-shot because the entry is keyed by the binary and never expires.
+    const { binary, cache } = workspace();
+    writeFileSync(cache, JSON.stringify({ [binaryFingerprint(binary)]: { serve: true, at: '2026-12-08T09:54:21.891Z' } }));
+    await withCache(cache, async () => {
+        const service = fakeSubprocess({ bash: true });
+        const first = await callBash(service, binary);
+        assert.equal(first.value.status, 'completed');
+        assert.equal(service.seen.probe, 1, 'the missing answer is asked for once');
+        assert.equal(service.seen.serve, 1, 'and the command runs on the resident worker');
+        assert.equal(JSON.parse(readFileSync(cache, 'utf8'))[binaryFingerprint(binary)].bash, true, 'the answer is recorded');
+        closeResidents();
+        await callBash(service, binary);
+        assert.equal(service.seen.probe, 1, 'the rewritten entry is a hit, not a second probe');
+    });
+});
+
+test('a recorded no for a channel stays a no', async () => {
+    const { binary, cache } = workspace();
+    await withCache(cache, async () => {
+        writeCapability({ binary, serve: true, bash: false, env: { DSH_OPS_CAPABILITY_CACHE: cache }, argv1: '' });
+        const service = fakeSubprocess({ bash: true });
+        const first = await callBash(service, binary);
+        assert.equal(first.value.via, 'one-shot');
+        assert.equal(service.seen.probe, 0, 'an explicit no is an answer');
+    });
+});
+
+test('the verdict distinguishes hit, miss and never asked', () => {
+    assert.equal(capabilityVerdict(undefined, 'serve'), 'miss');
+    assert.equal(capabilityVerdict({ serve: true, bash: true }, 'bash'), 'hit');
+    assert.equal(capabilityVerdict({ serve: true, bash: false }, 'bash'), 'miss');
+    assert.equal(capabilityVerdict({ serve: true, bash: undefined }, 'bash'), 'unknown');
+    assert.equal(capabilityVerdict({ serve: false, bash: undefined }, 'serve'), 'miss');
+});
+
+test('readCapability keeps a missing field missing', () => {
+    const file = mkdtempSync(join(tmpdir(), 'cap-read-'));
+    const path = join(file, 'capabilities.json');
+    writeFileSync(path, JSON.stringify({ old: { serve: true, at: 'x' }, stated: { serve: true, bash: false, at: 'y' } }));
+    const env = { DSH_OPS_CAPABILITY_CACHE: path };
+    const stale = readCapability({ binary: 'unused', fingerprint: 'old', env, argv1: '' });
+    assert.equal(stale.bash, undefined, 'absent must not be read as false');
+    const stated = readCapability({ binary: 'unused', fingerprint: 'stated', env, argv1: '' });
+    assert.equal(stated.bash, false);
 });
 
 test('a damaged cache is an empty cache', async () => {
