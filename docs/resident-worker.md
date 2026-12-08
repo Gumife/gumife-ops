@@ -30,7 +30,14 @@ instance, and the frame reports unknown effects for a mutating call rather than 
 
 ## Client (`lib/execution/resident.js`)
 
-`createResident({ spawn, spec })` keeps one process alive and serializes frames on it.
+`createResident({ spawn, spec })` keeps processes alive and gives each frame one of them. A process
+answers strictly in order; when every live process is mid-frame and `maxInstances` allows another,
+a new one is started for that frame instead of queueing behind the first. The client uses two
+instances for the file channel and three for shell commands, and an extra instance leaves after a
+quiet minute (`overflowIdleMs`) so the burst does not pin memory for the session.
+
+The single queue this replaced was not a theoretical problem: a background `sleep 12` made an
+unrelated `echo` wait the full twelve seconds, because both frames shared one process.
 
 | Situation | Result |
 | --- | --- |
@@ -38,6 +45,7 @@ instance, and the frame reports unknown effects for a mutating call rather than 
 | Client guard expires (`timeoutMs + graceMs`, clamped to `2^31-1`) | terminate, `{ interrupted: true }` — never a completion |
 | Process exited before answering | `{ exitCode }` from the child, plus `deaths` |
 | Answer is not JSON / not an object | `invalid: 'json'` or `'shape'`, process reused |
+| Every instance is mid-frame and the cap is reached | `{ busy: true }` — the caller takes the host path instead of queueing |
 | Consecutive failures above the limit | the same result plus `restartLimit: true` |
 
 A frame with no deadline arms no timer at all: a budget of `0` or less, and the protocol maximum a
@@ -121,7 +129,7 @@ Test processes never write that file.
 | `restart-limit` | the same worker died repeatedly inside one call; it is closed and the call is retried once |
 | `frame-error` | the frame could not be written at all — a client fault, the shape that once disabled this path silently |
 | `interpreter-broken` | the worker is alive but cannot start the command interpreter on this host |
-| `busy` | another command is still running on the shell channel; a second one would queue behind a background job |
+| `busy` | every instance on that channel is mid-frame and the cap is reached; the call takes the host path rather than queueing behind a background job |
 | `interpreter-crash` | the interpreter crashed at startup (the cygwin `NtCreateDirectoryObject` failure) |
 
 Two readers exist on purpose. The operator reads the counter:

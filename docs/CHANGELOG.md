@@ -17,6 +17,14 @@ the `ops-ptc` mode are retired, and `global.forceDefaultOpsPtc` is parsed but dr
 guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `ptc` and `cordis` sections
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
+- A second shell command no longer waits for the first. The resident client serialized every frame on a
+  single process, so a background job (measured: `sleep 12`) held an unrelated `echo` for the whole twelve
+  seconds. It now starts an extra worker instance on demand (file channel two, shell channel three) and
+  reports `busy` when the cap is reached, which sends that call down the host one-shot path instead of
+  queueing; an extra instance leaves after a quiet minute.
+- 本地改动：第二条 shell 命令不再排队等第一条。常驻客户端原来把所有帧串行在同一个进程上，实测一个后台
+  `sleep 12` 会让无关的 `echo` 等满 12 秒；现在按需再开一个 worker 实例（文件通道 2 个、shell 通道 3 个），
+  达到上限时回 `busy` 让调用方走宿主一次性路径而不是排队，多开的实例空闲一分钟后退出。
 - The Windows worker can be rebuilt from the checkout again. `scripts/build-native-worker.sh` finds
   the newest MSVC and SDK library version under `E:/VS/BuildTools` and `E:/VS/sdk-libs` (both
   overridable with `DSH_OPS_MSVC_ROOT` / `DSH_OPS_SDK_LIBS`), links with the MSVC linker, and prints

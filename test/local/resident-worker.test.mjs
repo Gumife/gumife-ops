@@ -11,12 +11,26 @@ function nodeSpawn() {
     const done = new Promise((resolve) => {
         child.on('exit', (exitCode, signal) => resolve({ exitCode, signal }));
     });
-    return { stdin: child.stdin, stdout: child.stdout, stderr: child.stderr, done, terminate: () => child.kill() };
+    return { pid: child.pid, stdin: child.stdin, stdout: child.stdout, stderr: child.stderr, done, terminate: () => child.kill() };
 }
 
 function resident() {
     return createResident({ spawn: nodeSpawn, spec: {} });
 }
+
+const alive = (pid) => {
+    try { process.kill(pid, 0); return true; }
+    catch { return false; }
+};
+
+const waitFor = async (predicate, timeoutMs) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        if (predicate()) return true;
+        await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    return predicate();
+};
 
 test('one process answers sequential frames', async () => {
     const worker = resident();
@@ -71,16 +85,52 @@ test('answers that are not JSON, or not objects, are invalid rather than fatal',
     assert.equal(worker.stats().spawns, 1, 'a bad answer must not retire the process');
 });
 
-test('concurrent requests are serialized on one process', async () => {
+test('a frame that finds the only process busy reports busy instead of queueing', async () => {
     const worker = resident();
+    const slow = worker.request(JSON.stringify({ op: 'slow', ms: 300 }), { timeoutMs: 5000 });
+    const second = await worker.request(JSON.stringify({ op: 'ping' }), { timeoutMs: 5000 });
+    const first = await slow;
+    worker.close();
+    assert.equal(second.busy, true, 'the caller must learn the cap was reached, not wait on it');
+    assert.equal(second.value, undefined);
+    assert.equal(worker.stats().busy, 1);
+    assert.equal(first.value.status, 'completed');
+    assert.equal(worker.stats().spawns, 1);
+});
+
+test('a concurrent frame gets its own instance when the cap allows it', async () => {
+    const worker = createResident({ spawn: nodeSpawn, spec: {}, maxInstances: 3 });
     const results = await Promise.all([
-        worker.request(JSON.stringify({ op: 'ping', payload: 'a' })),
-        worker.request(JSON.stringify({ op: 'ping', payload: 'b' })),
-        worker.request(JSON.stringify({ op: 'ping', payload: 'c' })),
+        worker.request(JSON.stringify({ op: 'ping', payload: 'a' }), { timeoutMs: 5000 }),
+        worker.request(JSON.stringify({ op: 'ping', payload: 'b' }), { timeoutMs: 5000 }),
+        worker.request(JSON.stringify({ op: 'ping', payload: 'c' }), { timeoutMs: 5000 }),
     ]);
     worker.close();
     assert.deepEqual(results.map((entry) => entry.value.echo), ['a', 'b', 'c']);
-    assert.deepEqual(results.map((entry) => entry.value.served), [1, 2, 3]);
-    assert.equal(worker.stats().spawns, 1);
+    assert.deepEqual(results.map((entry) => entry.value.served), [1, 1, 1], 'each instance starts from a clean state');
+    assert.equal(worker.stats().spawns, 3, 'one process per concurrent frame, never a shared queue');
+    assert.equal(worker.stats().busy, 0);
+});
+
+test('an extra instance leaves on its short idle window while the first one stays', async () => {
+    const pids = [];
+    const spawnWithPid = () => {
+        const handle = nodeSpawn();
+        pids.push(handle.pid);
+        return handle;
+    };
+    const worker = createResident({ spawn: spawnWithPid, spec: {}, maxInstances: 2, idleMs: 30_000, overflowIdleMs: 1500 });
+    const first = await worker.request(JSON.stringify({ op: 'ping' }), { timeoutMs: 5000 });
+    const slow = worker.request(JSON.stringify({ op: 'slow', ms: 400 }), { timeoutMs: 5000 });
+    const extra = await worker.request(JSON.stringify({ op: 'ping' }), { timeoutMs: 5000 });
+    await slow;
+    assert.equal(first.value.served, 1);
+    assert.equal(extra.value.served, 1, 'the extra frame was answered by a second process');
+    assert.equal(pids.length, 2);
+    assert.equal(alive(pids[1]), true);
+    assert.equal(await waitFor(() => !alive(pids[1]), 8000), true, 'the overflow instance is reclaimed');
+    assert.equal(alive(pids[0]), true, 'the first instance keeps its long window');
+    assert.equal(worker.stats().idleCloses, 1);
+    worker.close();
 });
 
