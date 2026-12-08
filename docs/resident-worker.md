@@ -147,6 +147,25 @@ resident: { path: 'one-shot', reason: 'busy' }
 
 and a served resident command carries no `resident` key at all, so the common case stays unchanged.
 
+## Trace (off by default)
+
+`lib/execution/spawn-trace.js` records one line per spawn the resident client could not
+avoid: timing for the one-shot exchange (`spawnMs`, `waitMs`, exit code) and the reasons a
+channel fell back (`probe-error`, `no-serve`, `capability-off`, `resident-frame-error`,
+`resident-unsupported`). It is the file to read when a channel is slower than it should be
+and `dsh-ops resident` already says `resident`.
+
+Arm it either way:
+
+- `DSH_OPS_SPAWN_TRACE=1` for a one-off process;
+- an empty marker file (`~/.dsh/dsh-ops/spawn-trace.on`) for a host that is already running.
+
+Records land in `~/.dsh/dsh-ops/spawn-trace.jsonl` (`DSH_OPS_SPAWN_TRACE_FILE` overrides).
+A trace file is evidence, not a log: at 512 KB the current file is renamed to
+`spawn-trace.jsonl.1` (replacing the previous generation) and appending continues in a fresh
+file, so a marker nobody remembers to remove cannot grow without bound. Tracing costs one
+`existsSync` per spawn when it is off, and any trace failure is swallowed — measuring must
+never fail the call it measures.
 ## Payloads
 
 | Target | Worker payload | Frame protocol |
