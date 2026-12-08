@@ -1,21 +1,5 @@
 {
     "$comment": "Known, reviewed differences between lib/client.js and lib/client/*.js. Matched on key+kind+specifier, never on wording. An entry that stops matching fails the check so this file cannot rot.",
-    "reason": "The bundle was baked before client/row-form.js, client/row-schema.js and settings/runtime-contract.js started importing ../local/profile.js; the bake inlined those constants and froze them. Import maps and exported names otherwise agree, and the page falls back to the same defaults, so this checkout cannot rebake (no bundler, empty node_modules) and the difference is pinned rather than hidden.",
-    "differences": [
-        {
-            "key": "client/row-form.js",
-            "kind": "unmapped-import",
-            "specifier": "../local/profile.js"
-        },
-        {
-            "key": "client/row-schema.js",
-            "kind": "unmapped-import",
-            "specifier": "../local/profile.js"
-        },
-        {
-            "key": "settings/runtime-contract.js",
-            "kind": "unmapped-import",
-            "specifier": "../local/profile.js"
-        }
-    ]
+    "reason": "Empty on purpose: since bin/build-client.mjs rebuilds the bundle from the sources in this checkout, the three staleness entries this file used to carry are gone. A pinned difference is now the last resort for a bundle that cannot be rebuilt here, not the normal state of the tree.",
+    "differences": []
 }

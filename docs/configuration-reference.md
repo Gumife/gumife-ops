@@ -174,6 +174,10 @@ A row saved by an older page may carry a preset body under `options:` instead of
 shapes are accepted, one preset at a time: a key written beside `options` (the page's newest edit)
 wins over the value inside it, and a malformed `options` is still refused by name.
 
+The settings page reads the same shape, because its bundle is generated from these sources: a preset
+saved under `options` shows its real switches instead of defaults, and toggling one switch keeps the
+nested keys it did not touch.
+
 The map key is the exact preset id; do not repeat `preset` inside it. Custom records appear on the
 same native-switch page, with enabled/files/resident/Shell/hiding/discovery/guidance switches. The
 host descriptor also accepts the detailed validated options; name lists and executor paths can be
@@ -326,6 +330,19 @@ it does need, dropping a retired preset section, is update 3 through `mountRetir
 A future update written for merged rows needs the marker's home added in the same change as the key
 that is read (`global`, or a `metadata` section); `lib/config-updates.js` records why, and
 `test/local/merged-marker-home.test.mjs` keeps the "nowhere" claim executable.
+
+## Regenerating the browser bundle
+
+`lib/client.js` is generated from `lib/client/*.js`, `lib/settings/runtime-contract.js`,
+`lib/adapter/dsh/browser.js` and `lib/local/profile.js` by `npm run build:client`
+(`bin/build-client.mjs`, using the TypeScript compiler on `PATH`). The bake wraps every module in
+the `window.__ModuleLoader__` map the host expects and refuses to write text that does not parse.
+
+- Edit any of those sources: run `npm run build:client`, because the committed bundle is what ships.
+- `npm run build:client -- --check` reports up to date or stale without writing (exit 0 or 1).
+- `npm run check:client` compares the bundle's module map and exports against the sources.
+  `bin/client-baseline.json` is empty by design; it stays so a deliberate difference has to be
+  named instead of quietly ignored.
 
 ## See also
 
