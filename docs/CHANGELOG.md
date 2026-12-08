@@ -17,6 +17,33 @@ the `ops-ptc` mode are retired, and `global.forceDefaultOpsPtc` is parsed but dr
 guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `ptc` and `cordis` sections
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
+- The Windows worker can be rebuilt from the checkout again. `scripts/build-native-worker.sh` finds
+  the newest MSVC and SDK library version under `E:/VS/BuildTools` and `E:/VS/sdk-libs` (both
+  overridable with `DSH_OPS_MSVC_ROOT` / `DSH_OPS_SDK_LIBS`), links with the MSVC linker, and prints
+  the resulting size and SHA-256. It probes for a writable temp directory first, because under the
+  file sandbox the linker dies with `LNK1104` against `%TEMP%`. The recipe, the verification
+  commands and the fact that the build is not bit-reproducible all live in
+  `docs/resident-worker.md`, which also says what to update after replacing the payload:
+  `runtime/win32-x64/provenance.json` and a host restart, since the resident worker is keyed by
+  binary hash.
+- 本地改动：Windows 端的 worker 重新可以从本检出构建。`scripts/build-native-worker.sh` 会在
+  `E:/VS/BuildTools` 与 `E:/VS/sdk-libs` 下自动挑选最新的 MSVC 与 SDK 库版本（可用
+  `DSH_OPS_MSVC_ROOT` / `DSH_OPS_SDK_LIBS` 覆盖），用 MSVC 链接器链接，并打印产物体积与 SHA-256。
+  脚本会先探测可写的临时目录——在文件沙箱下链接器对 `%TEMP%` 会报 `LNK1104`。完整配方、验证命令，
+  以及「构建不是逐位可复现」这一点都写进了 `docs/resident-worker.md`，其中也写明替换载荷后要更新
+  `runtime/win32-x64/provenance.json` 并重启宿主（常驻 worker 按二进制哈希做键）。
+- The payload test stopped pretending the build is reproducible. `resident-real-binary` compared the
+  shipped binary to `native/target/release` byte for byte, which can only pass when the payload was
+  copied over the build - an honest rebuild of identical sources gives the same size and a
+  different hash. It now asserts what actually matters: `provenance.json` names the bytes in the
+  tree, and the shipped payload advertises the same capabilities as the local build (`serve`,
+  `protocol: 1`, `bash`). A bogus receipt hash, a reverted pre-frame payload, and a no-`serve`
+  binary with a matching receipt each fail it.
+- 本地改动：载荷测试不再假装构建可复现。`resident-real-binary` 以前把出厂二进制与
+  `native/target/release` 逐字节比较，这种断言只有在「把构建产物复制到载荷位置」时才成立——同样的源码老实重建一次，
+  体积一样、哈希不同。现在断言真正要紧的两件事：`provenance.json` 描述的就是树里那份字节，出厂载荷与本地构建
+  宣称相同的能力（`serve`、`protocol: 1`、`bash`）。伪造回执哈希、换回 pre-frame 载荷、
+  以及「回执正确但没有 `serve`」三种情况都会让它失败。
 - The pending-cleanup ledger can now empty itself. Eighteen records had accumulated in
   `%TEMP%\dsh-ops-cleanup-registry` and no command could clear them: the sweep only walks directories
   named `dsh-ops-results-<64 hex>`, the old settlement step only dropped a record whose root was
