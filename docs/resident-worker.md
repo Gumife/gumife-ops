@@ -70,11 +70,39 @@ The pool is keyed by binary path, mtime and size, and closed when the plugin row
 (`closeResidents` via `root.effect`). A frame that outlives its budget is answered in band with
 `TIMEOUT` and the process is retired, so the next call never writes into a dying pipe.
 
+## Shell commands (`component: "bash"`)
+
+A `bash -c true` call measured 436 ms, and about 345 ms of that was the host starting a fresh
+runner process rather than the command itself, so shell calls use the same resident process as
+file calls: `lib/shells/resident-bash.js` sends one frame with `component: "bash"` and the worker
+(`native/src/bash.rs`) spawns the command. What is shared is the worker; what is not shared is the
+shell — every call starts its own process, so no `cwd`, exported variable or function survives
+between calls. The frame carries the argv the host would have used (absolute program plus
+arguments), `cwd`, the explicit environment, a per-stream text cap and optional spill paths; the
+spill names keep the host shape so the existing retention pass recognises them.
+
+The deadline travels with the frame. A command that outlives it is killed and answered as
+`timedout` while the worker stays alive for the next call; a cancelled call is answered as
+`cancelled`, which is a different fact and stays distinguishable from a timeout.
+
+Two conditions keep this path off, on purpose:
+
+| Condition | Why |
+| --- | --- |
+| The mode is not `danger-full-access` | a confined argv is rewritten by the host sandbox, so handing it to the worker would run something else |
+| The probe does not report `bash` | an older payload cannot run commands; the call stays one host process per command instead of failing |
+
+If the worker is alive but cannot start the interpreter — measured on Windows when the worker
+itself runs inside the ops sandbox job: cygwin fails with
+`NtCreateDirectoryObject(\BaseNamedObjects\msys-2.0S5-…): 0xC0000022` — the crash is recognised
+as a startup failure rather than a command result, remembered for that binary, traced as
+`resident-unsupported`, and the command is re-run through the host one-shot path. That is why the
+path can be enabled without betting the tool on one host chain: the worst case is the old speed.
 ## Payloads
 
 | Target | Worker payload | Frame protocol |
 | --- | --- | --- |
-| win32-x64 | built on this host from this checkout (sha256 `9d0976fe…4a16`, rustc 1.96.0, MSVC 14.44.35207, Windows SDK 10.0.26100 libs) | yes |
+| win32-x64 | built on this host from this checkout (sha256 `a5255d6d…f23f`, rustc 1.96.0, MSVC 14.44.35207, Windows SDK 10.0.26100 libs); rebuilt for the `bash` component | yes |
 | linux-x64, darwin-arm64, darwin-x64 | upstream `0.5.7` prebuilt, accepted for this package version | no |
 
 On a target without the frame protocol the capability probe answers without `serve`, so every call stays one-shot (one process per call): the wiring is inert there rather than broken. Rebuilding those three payloads needs their own toolchains; until then the receipt records where each binary came from.
