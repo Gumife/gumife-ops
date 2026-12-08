@@ -28,6 +28,17 @@ falls back only on real failures, and keeps the operator's shell unless an execu
 that diagnosis (or an equivalent) before the constant goes to `true`; the retirement itself stays guarded by
 `test/local/local-profile.test.mjs` and `test/local/retired-catalog-shape.test.mjs`.
 
+## Legacy per-component rows
+
+A profile written for the old multi-row bundle can still name `dsh-ops-file` or the `dsh-ops-bash & host
+PowerShell` row. The shipped `cordis.patch.yml` declares the merged row, so `lib/settings/legacy.js` refuses
+those saved rows and says so in the log; the merged row mounts the features instead.
+
+`DSH_OPS_LEGACY_ROWS=1` keeps them usable for verifying pre-merge behaviour, and in that mode a `file` row
+starts `inspect_local_file`, `glob` and `grep` only: discovery, PTC and the remaining file tools belong to the
+merged row. That smaller set is the pre-merge shape, not a fault, and the row logs that sentence when the
+escape hatch is on so the difference cannot be mistaken for a broken mount.
+
 ## Runtime registration
 
 - **Entry point**: `src/index.ts` calls `registerOpsPtcPreset(root)` at the start of `apply`; the
