@@ -62,6 +62,61 @@ function oneShotSpec() {
     return { argv: ['fake-worker'], cwd: '.', stdio: { stdin: { data: 'frame' }, stdout: { maxBytes: 4096 } }, graceMs: 1000 };
 }
 
+
+/**
+ * The host hands over a class instance whose spawn touches private state, so a detached
+ * call throws. This client must call it as a method; doing so through a bare reference
+ * made the probe fail silently and sent every call down the one-shot path.
+ */
+function methodBoundSubprocess() {
+    const inner = fakeSubprocess();
+    class Service {
+        #live = new Set();
+        spawn(spec) {
+            this.#live.add(spec);
+            return inner.spawn(spec);
+        }
+    }
+    const service = new Service();
+    return { service, seen: inner.seen };
+}
+
+test('a probe that cannot run leaves a trace line', async () => {
+    closeResidents();
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { readFileSync, mkdtempSync } = await import('node:fs');
+    const file = join(mkdtempSync(join(tmpdir(), 'probe-trace-')), 'trace.jsonl');
+    const saved = { ...process.env };
+    process.env.DSH_OPS_SPAWN_TRACE = '1';
+    process.env.DSH_OPS_SPAWN_TRACE_FILE = file;
+    try {
+        const inner = fakeSubprocess({ capabilities: false });
+        const service = { spawn: (spec) => { if (spec.argv[1] === '--capabilities') throw new TypeError('service detached'); return inner.spawn(spec); } };
+        const result = await callWorker({ subprocess: service, binary: 'fake-p', cwd: '.', spec: oneShotSpec(), input: 'frame', timeoutMs: 5000, graceMs: 100, config: {} });
+        closeResidents();
+        assert.equal(result.value.via, 'one-shot', String(inner.seen.probe));
+        const lines = readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+        assert.equal(lines[0].probe, 'spawn-error');
+                         assert.match(lines[0].message, /service detached/);
+    }
+    finally {
+        process.env = saved;
+    }
+});
+
+test('the host service is used as a method, not a detached function', async () => {
+    closeResidents();
+    const { service, seen } = methodBoundSubprocess();
+    const options = { subprocess: service, binary: 'fake-m', cwd: '.', spec: oneShotSpec(), input: JSON.stringify({ tool: 'stat' }), timeoutMs: 5000, graceMs: 100, config: {} };
+    const result = await callWorker(options);
+    closeResidents();
+    assert.equal(result.value.status, 'completed');
+    assert.equal(seen.probe, 1, 'the probe must reach the service');
+    assert.equal(seen.serve, 1, 'a capable binary must be used resident');
+    assert.equal(seen.oneShot, 0);
+});
+
 test('a serve-capable binary is used once for many calls', async () => {
     closeResidents();
     const subprocess = fakeSubprocess();
