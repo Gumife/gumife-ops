@@ -35,10 +35,17 @@ instance, and the frame reports unknown effects for a mutating call rather than 
 | Situation | Result |
 | --- | --- |
 | Answer received | `{ exitCode: 0, interrupted: false, value }` |
-| Client guard expires (`timeoutMs + graceMs`) | terminate, `{ interrupted: true }` — never a completion |
+| Client guard expires (`timeoutMs + graceMs`, clamped to `2^31-1`) | terminate, `{ interrupted: true }` — never a completion |
 | Process exited before answering | `{ exitCode }` from the child, plus `deaths` |
 | Answer is not JSON / not an object | `invalid: 'json'` or `'shape'`, process reused |
 | Consecutive failures above the limit | the same result plus `restartLimit: true` |
+
+A frame with no deadline arms no timer at all: a budget of `0` or less, and the protocol maximum a
+background job carries, are both "no deadline" in the caller's vocabulary. `setTimeout` stores its delay
+in a signed 32-bit integer, so a delay past `2^31-1` wraps and fires after one millisecond — that is how
+every command without a configured timeout once came back `TIMEOUT` before it had started. Cancellation
+is still honoured through the frame's `signal`, which retires the process and reports the frame as
+interrupted rather than pretending it stopped.
 
 ## Measured
 
