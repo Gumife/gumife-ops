@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { degraded, healthFile, healthSnapshot, recordFallback, recordFrame, resetHealth } from '../../lib/execution/resident-health.js';
+import { PERSIST, degraded, healthFile, healthSnapshot, recordFallback, recordFrame, resetHealth } from '../../lib/execution/resident-health.js';
 
 test('a served frame puts the channel on the resident path', () => {
     resetHealth();
@@ -47,6 +47,57 @@ test('the snapshot is written to an explicit file when one is named', () => {
         const written = JSON.parse(readFileSync(file, 'utf8'));
         assert.equal(written.channels.file.lastReason, 'probe-failed');
         assert.equal(typeof written.pid, 'number');
+    }
+    finally {
+        if (previous === undefined) delete process.env.DSH_OPS_RESIDENT_HEALTH;
+        else process.env.DSH_OPS_RESIDENT_HEALTH = previous;
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('a served frame is written at once, then at most every five seconds', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ops-health-rate-'));
+    const file = join(dir, 'health.json');
+    const previous = process.env.DSH_OPS_RESIDENT_HEALTH;
+    process.env.DSH_OPS_RESIDENT_HEALTH = file;
+    try {
+        resetHealth();
+        recordFrame('file');
+        assert.equal(JSON.parse(readFileSync(file, 'utf8')).channels.file.frames, 1, 'the first frame is on disk');
+        recordFrame('file');
+        assert.equal(JSON.parse(readFileSync(file, 'utf8')).channels.file.frames, 1, 'the second frame is coalesced');
+        assert.equal(healthSnapshot().channels.file.frames, 2, 'but it is still counted in memory');
+        const kept = PERSIST.frameMs;
+        PERSIST.frameMs = 0;
+        try {
+            recordFrame('file');
+        }
+        finally {
+            PERSIST.frameMs = kept;
+        }
+        assert.equal(JSON.parse(readFileSync(file, 'utf8')).channels.file.frames, 3, 'a frame past the window is written');
+    }
+    finally {
+        if (previous === undefined) delete process.env.DSH_OPS_RESIDENT_HEALTH;
+        else process.env.DSH_OPS_RESIDENT_HEALTH = previous;
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('a fallback is written immediately, inside the frame window too', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ops-health-fallback-'));
+    const file = join(dir, 'health.json');
+    const previous = process.env.DSH_OPS_RESIDENT_HEALTH;
+    process.env.DSH_OPS_RESIDENT_HEALTH = file;
+    try {
+        resetHealth();
+        recordFrame('bash');
+        resetHealth();
+        recordFallback('bash', 'busy');
+        recordFallback('bash', 'busy');
+        const written = JSON.parse(readFileSync(file, 'utf8'));
+        assert.equal(written.channels.bash.fallbacks, 2);
+        assert.equal(written.channels.bash.path, 'one-shot');
     }
     finally {
         if (previous === undefined) delete process.env.DSH_OPS_RESIDENT_HEALTH;

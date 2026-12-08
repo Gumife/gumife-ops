@@ -135,8 +135,10 @@ resident worker health
 ```
 
 `dsh-ops resident --json` prints the same snapshot raw, and `dsh-ops resident bogus` exits 2 with the
-usage line. A channel with fallbacks keeps the count and the last reason, so "it was fast yesterday"
-is a fact you can read rather than a guess. The model reads the result instead: a bash value that
+usage line. A fallback is written the moment it happens; a served frame rewrites the file at most
+every five seconds, because a frame is the hot path and diagnostics must not become I/O. A channel
+with fallbacks keeps the count and the last reason, so "it was fast yesterday" is a fact you can read
+rather than a guess. The model reads the result instead: a bash value that
 fell back carries
 
 ```
