@@ -1,0 +1,117 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn as spawnProcess } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createResident } from '../../lib/execution/resident.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+// The shipped payload is now the locally built frame worker; the two must stay identical,
+// because a payload that silently reverts to the pre-frame release would fall back to one-shot
+// calls while every other test still passed.
+const BUILT = path.join(ROOT, 'native', 'target', 'release', 'dsh-ops-worker.exe');
+const SHIPPED = path.join(ROOT, 'runtime', 'win32-x64', 'dsh-ops-worker.exe');
+const usable = process.platform === 'win32' && existsSync(BUILT);
+const shipped = process.platform === 'win32' && existsSync(SHIPPED);
+
+/** Adapt a real child process to the host handle shape the resident client expects. */
+function spawnAdapter(argv, cwd) {
+    const child = spawnProcess(argv[0], argv.slice(1), { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+    const done = new Promise((resolve) => {
+        child.once('exit', (exitCode, signal) => resolve({ exitCode, signal }));
+        child.once('error', () => resolve({ exitCode: null, signal: null }));
+    });
+    return { stdin: child.stdin, stdout: child.stdout, stderr: child.stderr, done, terminate: () => child.kill() };
+}
+
+function runToText(argv, stdinMode) {
+    const child = spawnProcess(argv[0], argv.slice(1), { stdio: [stdinMode, 'pipe', 'pipe'] });
+    let text = '';
+    child.stdout.on('data', (chunk) => { text += chunk.toString('utf8'); });
+    return new Promise((resolve) => {
+        child.once('exit', (exitCode) => resolve({ exitCode, text }));
+        child.once('error', () => resolve({ exitCode: null, text }));
+    });
+}
+
+function envelope(tool, args, root) {
+    return JSON.stringify({
+        version: 1,
+        requestId: 'frame-' + Math.random().toString(16).slice(2),
+        component: 'file',
+        budget: { timeoutMs: 10_000, maxBytes: 131_072 },
+        request: { root, scope: 'resident-real-binary', tool, args, read_only: true, deny_roots: [], deny_credential_names: true },
+    });
+}
+
+test('the built worker advertises the frame protocol', { skip: !usable }, async () => {
+    const outcome = await runToText([BUILT, '--capabilities'], 'ignore');
+    assert.equal(outcome.exitCode, 0);
+    const parsed = JSON.parse(outcome.text);
+    assert.equal(parsed.serve, true);
+    assert.equal(parsed.protocol, 1);
+});
+
+test('the shipped payload is the locally built frame worker', { skip: !(usable && shipped) }, async () => {
+    const digest = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+    assert.equal(digest(SHIPPED), digest(BUILT), 'runtime payload drifted from the local build');
+    const outcome = await runToText([SHIPPED, '--capabilities'], 'ignore');
+    assert.equal(outcome.exitCode, 0);
+    assert.equal(JSON.parse(outcome.text).serve, true);
+});
+
+test('one real process serves several frames', { skip: !usable }, async () => {
+    const resident = createResident({ spawn: (spec) => spawnAdapter([BUILT, '--serve'], spec.cwd), spec: { argv: [BUILT, '--serve'], cwd: ROOT } });
+    try {
+        const targets = ['verify.ps1', 'README.md', 'FORK-NOTES.md'];
+        const answers = [];
+        for (const name of targets) {
+            const result = await resident.request(envelope('stat', { path: path.join(ROOT, name) }, ROOT), { timeoutMs: 10_000, graceMs: 500 });
+            answers.push(result);
+        }
+        const stats = resident.stats();
+        assert.equal(stats.spawns, 1, 'the process is reused across frames');
+        assert.equal(stats.frames, targets.length);
+        for (const [index, answer] of answers.entries()) {
+            assert.equal(answer.interrupted, false);
+            assert.ok(answer.value && typeof answer.value === 'object', 'frame ' + index + ' answered');
+            assert.equal(answer.exitCode, 0);
+        }
+    }
+    finally {
+        resident.close();
+    }
+});
+
+test('a frame that outlives its budget is reported, never invented', { skip: !usable }, async () => {
+    const resident = createResident({ spawn: (spec) => spawnAdapter([BUILT, '--serve'], spec.cwd), spec: { argv: [BUILT, '--serve'], cwd: ROOT } });
+    try {
+        const slow = JSON.stringify({
+            version: 1, requestId: 'slow', component: 'file', budget: { timeoutMs: 5, maxBytes: 131_072 },
+            request: { root: ROOT, scope: 'resident-real-binary', tool: 'glob', args: { path: ROOT, pattern: ['**/*'] }, read_only: true, deny_roots: [], deny_credential_names: true },
+        });
+        const timedOut = await resident.request(slow, { timeoutMs: 5, graceMs: 400 });
+        // A frame timeout is reported in band: the worker answers with a TIMEOUT error frame and
+        // then exits, so the client sees a value, not a transport interruption.
+        assert.equal(timedOut.interrupted, false);
+        assert.equal(timedOut.value?.error?.code, 'TIMEOUT');
+        assert.equal(timedOut.value?.error?.effectState, 'none');
+        const after = await resident.request(envelope('stat', { path: path.join(ROOT, 'verify.ps1') }, ROOT), { timeoutMs: 10_000, graceMs: 500 });
+        assert.equal(after.interrupted, false, 'a fresh process answers after the timeout');
+        assert.equal(resident.stats().spawns, 2);
+    }
+    finally {
+        resident.close();
+    }
+});
+
+test('file and job calls both route through the resident client', () => {
+    const files = [path.join(ROOT, 'lib', 'execution', 'files.js'), path.join(ROOT, 'lib', 'execution', 'jobs.js')];
+    for (const file of files) {
+        const source = readFileSync(file, 'utf8');
+        assert.match(source, /await callWorker\(/u, file + ' calls the resident client');
+        assert.doesNotMatch(source, /await exchange\(subprocess/u, file + ' no longer spawns per call');
+    }
+});
