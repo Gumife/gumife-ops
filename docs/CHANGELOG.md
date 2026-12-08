@@ -17,6 +17,16 @@ the `ops-ptc` mode are retired, and `global.forceDefaultOpsPtc` is parsed but dr
 guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `ptc` and `cordis` sections
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
+- The idle reclaim is now observed instead of assumed. The resident process leaves after thirty minutes
+  without a frame, and nothing in the suite could see it: the window is half an hour and only the constant was ever
+  checked. `test/local/resident-idle-reclaim.test.mjs` drives the packaged worker through the real client with a
+  two-second window, asserts the process is alive right after its frame, then gone with `idleCloses` at one and no
+  replacement spawn. Measured by hand against the real payload first: alive at +300 ms, gone by +1200 ms with
+  `idleCloses` 1. Removing `retire(child)` from `armIdle` leaves the process running and fails the test.
+- 本地改动：空闲回收现在是被观察过的，而不是被假设的。常驻进程在最后一帧之后三十分钟离开，而测试套件里没有任何东西
+  能看见这件事——窗口是半小时，之前只核过那个常量。`test/local/resident-idle-reclaim.test.mjs` 用两秒窗口驱动随包载荷
+  走真实客户端：断言出帧之后进程还活着，随后消失且 `idleCloses` 为 1、没有另起新进程。先用真实载荷手工量过：+300 毫秒
+  还活着，+1200 毫秒已退出、`idleCloses` 为 1。把 `armIdle` 里的 `retire(child)` 去掉，进程不退出，测试就红。
 - A catch that says nothing now fails a check. `catch {}` and `.catch(() => {})` with neither a statement nor a note hide a failure nobody decided to hide, and this fork produced several: a host method called detached, a `setTimeout` delay past the 32-bit range, a cache field read as "no" because it had never been written, a prompt section that threw on mount. Each one worked, silently, for days. `bin/check-silent-catches.mjs` walks `lib` and `bin`, pairs braces instead of matching lines (so a `}).catch(() => {` is a block, not a row), covers the promise form, and exits 1 when a new unannotated block appears or when a pin names a catch that no longer occurs. All 82 silent catches in the tree carry a note - nine of them added here as comments only - so `bin/silent-catch-allowlist.json` is empty and stays as the escape hatch for a silence that genuinely cannot be explained at the call site. `npm run check:catches`; eight tests in `test/local/silent-catch-audit.test.mjs`, and stripping one note or pinning a catch that no longer exists each fails one.
 - 本地改动：一声不响的 catch 现在会被检查拦下。既无语句也无注释的 `catch {}` 与 `.catch(() => {})`，藏起来的是没人主动决定要藏的错误——这个 fork 就出过好几起：宿主方法被脱实例调用、`setTimeout` 延时超出 32 位、缓存里没写过的字段被读成「否」、提示词段落挂载时抛错。它们都「照常工作」，只是静默了好几天。`bin/check-silent-catches.mjs` 扫 `lib` 与 `bin`，用花括号配对而不是按行匹配（所以 `}).catch(() => {` 算一个块而不是一行），覆盖 promise 形式；出现新的无注释块、或 allowlist 钉住的 catch 已经不存在，都以 exit 1 结束。全树 82 处静默 catch 现在都带着注释——其中 9 处是这次补的、纯注释零行为改动——因此 `bin/silent-catch-allowlist.json` 是空的，只作为「确实无法在调用处解释」的出口留着。`npm run check:catches`；`test/local/silent-catch-audit.test.mjs` 8 条，抹掉一处注释或钉一个已不存在的 catch，各挂一条。
 
