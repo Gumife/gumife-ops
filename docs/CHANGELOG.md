@@ -18,6 +18,22 @@ guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `pt
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
 
+- `ops_batch` now names the operand behind its overlap refusal. The native preflight rejects a batch whose
+  operands repeat (`copy a.txt b.txt` then `move b.txt c.txt`) or touch a protected path, and reports one fixed
+  sentence for every case: `Protected, overlapping, cyclic or dependent batch paths`. The host already holds the
+  request, so `lib/execution/batch-advice.js` walks it with the worker's own rule (case-insensitive, equal or
+  nested) and appends the collision — `"b.txt" in operation 2 (move b.txt -> c.txt) was already used by
+  operation 1 (copy a.txt -> b.txt). Split the dependent operations into separate batches.` Any other failure,
+  including a `PATH_RESTRICTED` refusal with a different sentence, passes through untouched; the store, the
+  audit trail and the worker are unchanged. Nine tests in `test/local/batch-overlap-advice.test.mjs`; removing
+  the sentence guard or the walk each fails one.
+- 本地改动：`ops_batch` 的「路径重叠」拒绝现在会点名是哪一条。原生前置检查拒绝同一批里重复引用的操作数
+  （`copy a.txt b.txt` 再 `move b.txt c.txt`）或碰到受保护路径，所有情况只回同一句
+  `Protected, overlapping, cyclic or dependent batch paths`。宿主手里本来就有这份请求，于是
+  `lib/execution/batch-advice.js` 按 worker 同一套规则（大小写不敏感、相等或互为祖先）走一遍，把碰撞补在
+  后面并提示拆批。其它失败，包括句式不同的 `PATH_RESTRICTED`，一律原样透传；存储、审计、worker 都没动。
+  `test/local/batch-overlap-advice.test.mjs` 9 条；去掉句式守卫或去掉遍历，各挂一条。
+
 - The `SHELL_OFFICIAL_NAMES` re-export is gone from `lib/presets/defaults.js` and
   `lib/presets/defaults.d.ts`. Upstream retired it in `7312f9e8`; here it survived as a pass-through that
   nothing imported — the one real consumer, `lib/consumer/replacements.js:3`, takes it from
