@@ -195,6 +195,7 @@
     "stage:ptc": "node bin/native-runtime.mjs stage",
     "check:ptc-runtime": "node bin/native-runtime.mjs check --staged",
     "check:client": "node bin/check-client.mjs",
+    "check:catches": "node bin/check-silent-catches.mjs",
     "test:local": "node scripts/test-local.mjs",
     "preset:sync": "node scripts/sync-preset-ops-ptc.mjs",
     "preset:check": "node scripts/check-preset-drift.mjs",

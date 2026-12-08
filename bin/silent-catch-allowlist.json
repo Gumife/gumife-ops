@@ -1,0 +1,4 @@
+{
+  "reason": "A catch with no statement and no note hides a failure nobody decided to hide. The tree currently has none: all 82 silent catches carry a note, and the nine that did not were annotated where the reason belongs. This list is the deliberate escape hatch for a future silence that genuinely cannot be annotated at the call site - add the file, the normalized snippet and why, and the check accepts it as pinned.",
+  "entries": []
+}
