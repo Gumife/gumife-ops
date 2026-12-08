@@ -24,7 +24,13 @@ Plugin authors can also mount the [public integration API](integration-api.md) i
 
 `auto` (default) probes the worker binary once with `--capabilities`. A binary that answers
 `{"serve":true,"protocol":1}` is kept alive and reused across calls: one process per binary, keyed
-by path, mtime and size. `off` restores one process per call, for operators who would rather not
+by path, mtime and size.
+
+The verdict is also written to `<DSH_HOME>/dsh-ops/capabilities.json`, keyed by the binary's
+SHA-256, because it is a property of the binary rather than of one host process. A restart then
+costs one hash (a few milliseconds) instead of the probe spawn, and a replaced binary gets a new
+key and is probed again. `DSH_OPS_CAPABILITY_CACHE=off` disables the record; a cache that cannot be
+read or written is treated as empty and never fails a call. `off` restores one process per call, for operators who would rather not
 hold a process open.
 
 The probe runs with stdin closed, so a pre-frame binary — which reads stdin to EOF before it
