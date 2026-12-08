@@ -202,3 +202,29 @@ test('closeResidents terminates the pool and counters restart from zero', async 
     assert.equal(before.spawns, 1);
     assert.equal(after.workers, 0);
 });
+
+test('a call that finds every instance busy takes the one-shot path and says why', async () => {
+    closeResidents();
+    const inner = fakeSubprocess();
+    const service = {
+        spawn(spec) {
+            const handle = inner.spawn(spec);
+            // Hold every resident frame so both instances are still mid-frame when the third
+            // call arrives, which is exactly the burst a background job used to block.
+            if (spec.argv[1] === '--serve')
+                handle.stdin.write = () => true;
+            return handle;
+        },
+    };
+    const options = (input) => ({ subprocess: service, binary: 'fake-busy', cwd: '.', spec: oneShotSpec(), input, timeoutMs: 200, graceMs: 60, config: {}, channel: 'file' });
+    const held = [callWorker(options('{"tool":"stat"}')), callWorker(options('{"tool":"glob"}'))];
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const third = await callWorker(options('{"tool":"read_files"}'));
+    const first = await Promise.all(held);
+    closeResidents();
+    assert.equal(third.value.via, 'one-shot', 'the cap sends the call down the host path');
+    assert.equal(inner.seen.serve, 2, 'the file channel caps at two instances');
+    assert.equal(inner.seen.oneShot, 1);
+    assert.equal(first.every((entry) => entry.interrupted === true), true, 'a held frame never pretends to answer');
+});
+

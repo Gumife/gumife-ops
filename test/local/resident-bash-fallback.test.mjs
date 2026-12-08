@@ -66,36 +66,27 @@ test('one crash retires the resident path for that binary', async () => {
     assert.equal(calls, 1, 'the failing frame is paid once, not on every call');
 });
 
-test('a command that arrives mid-run goes to the host instead of queueing behind it', async () => {
+test('a command that arrives mid-run reaches the worker instead of waiting for the first', async () => {
     let calls = 0;
-    let released = false;
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
     const run = createResidentBash({
         subprocess: fakeSubprocess(), binary: 'C:/fake/worker-c.exe', workdir: process.cwd(),
         call: async () => {
             calls += 1;
-            // A concurrent frame would sit on the serialized channel forever; fail fast so
-            // a missing guard reads as a failed assertion, never as a hung suite.
-            if (calls > 1 && !released)
-                throw new Error('a concurrent call reached the worker');
-            await gate;
+            if (calls === 1)
+                await gate;
             return { value: okValue };
         },
     });
     const first = run.run({ argv: ['bash', '-c', 'sleep 5'], timeoutMs: 5000 });
     const second = await run.run({ argv: ['bash', '-c', 'echo hi'], timeoutMs: 5000 });
-    assert.equal(second.unsupported, true, 'the overlapping call must not wait on the channel');
-    assert.match(second.reason, /busy/);
-    released = true;
+    assert.equal(second.unsupported, undefined, 'the second command answers on its own instance');
+    assert.equal(second.exitCode, 0);
+    assert.equal(calls, 2, 'how many commands may overlap is the pool cap, not this object');
     release();
     const firstAnswer = await first;
-    assert.equal(firstAnswer.unsupported, undefined);
     assert.equal(firstAnswer.exitCode, 0);
-    assert.equal(calls, 1, 'the overlapping call never reached the worker');
-    const third = await run.run({ argv: ['bash', '-c', 'echo hi'], timeoutMs: 5000 });
-    assert.equal(third.exitCode, 0, 'the channel works again once the run finished');
-    assert.equal(calls, 2);
 });
 
 test('a healthy answer is returned untouched', async () => {
