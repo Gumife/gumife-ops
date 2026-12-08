@@ -31,6 +31,10 @@ export interface ResultCacheGcReport {
     roots: number;
     totalBytes: number;
     pending: number;
+    /** Pending records this pass dropped because their root was already gone or empty. */
+    settled: number;
+    /** Pending records whose root is a granted temp directory: reported, never swept or dropped here. */
+    legacy: number;
     reclaimable: number;
     reclaimableBytes: number;
     planned: number;
@@ -116,6 +120,22 @@ export declare function resultCacheGcConfigured(): boolean;
 export declare function scheduleStartupResultCacheGc(delayMs?: number): void;
 /** Run the configured sweep now; undefined when no budget is configured. */
 export declare function runConfiguredResultCacheGc(scope: 'all' | 'owned'): ResultCacheGcReport | undefined;
+/**
+ * What one pending record still owes: an empty or missing root owes nothing.
+ * @param record - one pending record from the ledger.
+ * @param live - roots this process is still using.
+ */
+export declare function pendingRecordState(record: { readonly root: string }, live?: Set<string>): 'gone' | 'empty' | 'owe' | 'live' | 'foreign' | 'unreadable';
+/**
+ * Drop ledger records whose root was never a result-cache root; deletes nothing on disk.
+ * @param options - age floor and clock, for tests.
+ */
+export declare function forgetLegacyCleanupRoots(options?: { olderThanMs?: number; now?: number }): {
+    inspected: number;
+    forgotten: number;
+    kept: number;
+    failed: number;
+};
 /**
  * Scan, plan and (optionally) apply one bounded collection pass.
  * @param options - budget, scope and bounds.

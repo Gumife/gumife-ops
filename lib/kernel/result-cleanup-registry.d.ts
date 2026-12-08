@@ -82,7 +82,8 @@ export declare function registerCleanupRoot(root: string, info: CleanupRootInfo,
  */
 export declare function recordCleanupFailure(root: string, reason: CleanupReason, now?: number): CleanupRecord | undefined;
 /** Remove a record whose cleanup completed (or whose root no longer exists). */
-export declare function completeCleanupRoot(root: string): void;
+/** @returns whether the record file is gone; a ledger that refuses the delete is retried next pass. */
+export declare function completeCleanupRoot(root: string): boolean;
 /** Every pending record, in directory order, bounded to {@link MAX_CLEANUP_RECORDS}. */
 export declare function listPendingCleanup(dir?: string): CleanupRecord[];
 /** Number of pending records, without parsing their bodies. */

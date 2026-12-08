@@ -17,6 +17,27 @@ the `ops-ptc` mode are retired, and `global.forceDefaultOpsPtc` is parsed but dr
 guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `ptc` and `cordis` sections
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
+- The pending-cleanup ledger can now empty itself. Eighteen records had accumulated in
+  `%TEMP%\dsh-ops-cleanup-registry` and no command could clear them: the sweep only walks directories
+  named `dsh-ops-results-<64 hex>`, the old settlement step only dropped a record whose root was
+  fully gone, and ten records named a `dsh-XXXXXX` temp directory that an older build had registered
+  as a cache root, so those roots were neither scanned nor judged dead. `pendingRecordState` now
+  classifies a record as `gone`, `empty`, `owe`, `live`, `foreign` or `unreadable`: gone and empty
+  owe nothing and are settled on the next pass, `foreign` names a directory this sweep can never own
+  and is counted on its own `legacy` line, and `forgetLegacyCleanupRoots` (plus
+  `dsh-ops result-cache forget-legacy --yes`) drops those records after a day without touching a
+  single file. `completeCleanupRoot` now returns whether the record is really gone, because a
+  read-only or sandboxed shell turned every refused delete into a silent success - the first run of
+  this fix claimed `settled: 7` while all eighteen records stayed. A refused delete is reported as
+  an error and never counted, so `pending` cannot read lower than the ledger is.
+- 本地改动：pending 账本现在能自己清空。`%TEMP%\dsh-ops-cleanup-registry` 里积了 18 条记录，任何命令都清不掉：清扫只走名为
+  `dsh-ops-results-<64 hex>` 的目录，旧的结算步骤只丢「根彻底不存在」的记录，而其中 10 条记的根是旧版构建当成缓存根登记的
+  `dsh-XXXXXX` 临时目录，于是这些根既不进扫描也不被判死。`pendingRecordState` 现在把记录分成
+  `gone`、`empty`、`owe`、`live`、`foreign`、`unreadable`：gone 与 empty 不再欠任何清理，下一轮直接结算；`foreign` 记的是
+  这份清扫永远无权处置的目录，单独计入 `legacy` 一行；`forgetLegacyCleanupRoots`（及
+  `dsh-ops result-cache forget-legacy --yes`）在满一天后丢弃这些记录，磁盘上一个文件都不动。
+  `completeCleanupRoot` 现在返回记录是否真的没了，因为只读或受限 shell 会把每一次拒绝删除都变成静默成功——这个修复第一次
+  跑起来时就报了 `settled: 7`，而 18 条记录一条没少。拒绝删除现在按错误报告、永不计入已结算，`pending` 不会比账本真实数字更低。
 - The browser bundle is generated again, and the page can finally read a preset envelope. `lib/client.js` was a frozen artifact: three client modules import `../local/profile.js`, nothing in this checkout could rebake it, and `npm run check:client` therefore pinned the gap instead of closing it. `bin/build-client.mjs` transpiles the twelve client modules from the sources, wraps them in the `window.__ModuleLoader__` map the host expects, and validates that the rendered text parses before writing it; `npm run build:client` writes the file and `--check` compares. Regenerating settled the older envelope question on the page side as well: `presetBody` merges a preset saved under `options:` with its sibling keys, siblings winning, so a configured preset shows its real switches instead of defaults and toggling one switch keeps the nested keys it did not touch. `bin/client-baseline.json` is now empty by design, `check:client` compares structure and reports the bundle up to date, and five tests in `test/local/build-client.test.mjs` pin the packer (a missing closing brace and a skipped parse check each fail one; dropping the envelope merge fails three in `client-seam`).
 - 本地改动：浏览器 bundle 重新变成生成物，设置页也终于能读到 preset 信封。`lib/client.js` 原本是冻结的产物：三个客户端模块 import `../local/profile.js`，这个检出里没有任何东西能重烘，于是 `npm run check:client` 只能把差距钉住而不是补上。`bin/build-client.mjs` 从源码转译十二个客户端模块、包进宿主期望的 `window.__ModuleLoader__` 映射，并在写盘前校验文本可解析；`npm run build:client` 写文件，`--check` 只比对。重烘顺带把信封这件事在页面侧收口：`presetBody` 会把存在 `options:` 下的 preset 与同级键合并、同级优先，所以配置过的 preset 显示真实开关而不是默认值，改一个开关也不会丢掉它没动的嵌套键。`bin/client-baseline.json` 现在刻意留空，`check:client` 改成比对结构并报 bundle 最新；`test/local/build-client.test.mjs` 五条钉住打包器（少一个闭合大括号、跳过解析校验各挂一条；去掉信封合并会让 `client-seam` 挂三条）。
 - The silence rule has its own page, and the fork says out loud that it is Windows-only. `docs/code-hygiene.md` records what `npm run check:catches` enforces, which blocks it caught, how the allowlist works, and - measured rather than assumed - why a one-argument `.then(` is out of scope: 35 `.then(` calls, 28 single-argument, 15 already chained into `.catch`/`.finally`, the other 13 assigned or returned to a caller that awaits them, and no `unhandledRejection` handlers anywhere, so the shape cannot tell a propagated rejection from a lost one. `docs/resident-worker.md` now states that this checkout targets Windows: the frame protocol, the `bash` component and the idle window are built and pinned there, and the other three payloads stay upstream prebuilt and one-shot by decision rather than as pending work.

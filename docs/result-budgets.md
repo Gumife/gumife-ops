@@ -37,6 +37,16 @@ prevents reopening disk leftovers as valid references after a restart. Component
 lifetime; unloading the last Native/PTC owner expires its remaining sessions. Cleanup is an
 internal operation and cannot be requested through model tool arguments.
 
+A pending record is dropped once its root no longer holds data: a root that is gone, and a root
+that is only an empty directory, both owe nothing, so the next pass removes the record (and the
+empty directory). A record whose root is not a `dsh-ops-results-<digest>` directory at all is a
+different shape: the Windows sandbox hands the worker whatever `--temp` directory it granted, and
+an older build registered those as cache roots. Such a record is reported as `legacy` and never
+touched by the sweep — the files inside belong to whoever holds the grant — and
+`dsh-ops result-cache forget-legacy --yes` drops the record itself, deleting nothing on disk. A
+record whose own ledger entry cannot be removed is reported as an error instead of being counted as
+settled, so `pending` never reads lower than the ledger actually is.
+
 The native purge deliberately keeps the root directory, its `s-<hash>/` scope directory and the
 stable lock inode, and the root is created eagerly on the first non-read-only call. A host-side
 sweep therefore reclaims roots at start-up and after the last owner unloads. It only touches a
