@@ -449,6 +449,20 @@ An independent `sleep` / `Start-Sleep` / `timeout /t` of 5 s or more, and a `set
 `run_in_background`, or wait for an existing job with `job_output({ jobId, wait: true, timeoutMs })`. The
 `ops_bash` foreground wait is 30 s by default: expiry promotes the same command to a background job instead of
 killing it, so a 45 s command still finishes.
+## Running the suite inside the DSH shell
+
+`node scripts/test-local.mjs` assumes a shell that can write its own temp directory and the npm cache.
+Two environment-only failures show up otherwise, and neither is a defect:
+
+| Symptom | Cause | Workaround |
+| --- | --- | --- |
+| `EPERM ... mkdtemp C:\Users\<you>\AppData\Local\Temp\...` | the sandboxed shell cannot write the user temp directory | point `TEMP` and `TMP` at a directory inside the workspace |
+| `npm error code EPERM ... npm-cache` in `packaging-surface.test.mjs` | `npm pack` wants to write its cache in AppData | set `npm_config_cache` to a workspace directory |
+
+`pwsh` resolves `bash` to the Windows Store stub (`%LOCALAPPDATA%\Microsoft\WindowsApps\bash.exe`),
+which cannot run the packaged worker, so `native-search-exclusions.test.mjs` reports `the worker exited 1`
+there. Run the suite from Git bash, or put `C:\Program Files\Git\bin` first on `PATH`.
+
 ## See also
 
 - [Upgrade and uninstall safely](upgrading.md) — Windows file locks, registry policy checks and 0.3.x migration
