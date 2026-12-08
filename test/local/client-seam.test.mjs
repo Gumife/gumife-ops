@@ -66,6 +66,17 @@ const pinned = 'C:/Program Files/Git/bin/bash.exe';
 eq('an explicit path reads back', readExecutor({ standard: { bashPath: pinned } }), { engine: 'git', path: pinned });
 eq('disagreeing modes read as mixed', readExecutor({ standard: { bashPath: pinned }, ptc: { bashPath: 'C:/other/bash.exe' } }), { engine: 'mixed', path: '' });
 eq('a legacy niubash pin still reads as niubash', readExecutor({ standard: { bashPath: 'C:/payload/niu.exe' } }), { engine: 'niubash', path: '' });
+// Older pages saved the preset body one level down, under `options`; the server merges that
+// envelope and lets a sibling key win, so the page has to read the same shape or it shows
+// defaults (and silently rewrites them) for a preset the operator did configure.
+const env = { presets: { enveloped: { options: { profile: 'shell', residentTools: false }, enabled: true } } };
+eq('an envelope preset reads its profile', readRowValues(env)['presets.enveloped.files'], false);
+eq('an envelope preset keeps its shell profile readable', readRowValues(env)['presets.enveloped.shell'], true);
+eq('an envelope preset keeps its toggle', readRowValues(env)['presets.enveloped.enabled'], true);
+eq('a sibling key wins over the envelope',
+    readRowValues({ presets: { mixed: { options: { profile: 'shell' }, profile: 'native' } } })['presets.mixed.files'], true);
+eq('the executor reads a bashPath kept in the envelope',
+    readExecutor({ presets: { enveloped: { options: { bashPath: pinned } } } }), { engine: 'git', path: pinned });
 const values = readRowValues({});
 ok('the draft has the four gates', ['global.bash', 'global.hidePwsh', 'global.hideOfficialTools', 'global.dynamicTools'].every(key => key in values), JSON.stringify(Object.keys(values)));
 ok('the draft has no unexposed switch', !('tui.enabled' in values) && !('other.pwsh7Link' in values) && !('global.forceDefaultOpsPtc' in values));
@@ -93,9 +104,12 @@ if (captured !== undefined) {
     eq('bundle explicit path matches the source', bundled.readExecutor({ standard: { bashPath: pinned } }), readExecutor({ standard: { bashPath: pinned } }));
     eq('bundle mixed modes match the source', bundled.readExecutor({ standard: { bashPath: pinned }, ptc: { bashPath: 'C:/other/bash.exe' } }), readExecutor({ standard: { bashPath: pinned }, ptc: { bashPath: 'C:/other/bash.exe' } }));
 }
-const flag = /const NIUBASH_OFFERED = (true|false);/.exec(bundleText);
-ok('the bundle carries the offered-rung flag', flag !== null);
-ok('the bundle flag agrees with the profile', flag !== null && (flag[1] === 'true') === EXECUTOR_OFFERED.includes('niubash'));
+// The bundle used to inline the offered-rung flag; since bin/build-client.mjs bakes the
+// sources, it reads the flag from the bundled local/profile.js module instead. Assert the
+// seam rather than the inlined constant: a missing map would leave the page throwing on
+// require('../local/profile.js') at runtime.
+ok('the bundle maps local/profile.js', bundleText.includes('"../local/profile.js":"local/profile.js"'));
+ok('the bundle reads the offered rungs from the profile', bundleText.includes("EXECUTOR_OFFERED.includes('niubash')"));
 ok('the bundle keeps the Niubash markup', bundleText.includes("t('executorNiubash')"));
     ok('the bundle row-form entry evaluates and exports RowForm', (() => {
         let definition;

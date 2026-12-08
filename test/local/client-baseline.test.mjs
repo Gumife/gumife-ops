@@ -1,7 +1,9 @@
 // A pinned client difference must stay a difference (F70/F447 follow-up).
 //
-// bin/check-client.mjs compares the shipped bundle against its sources; three differences are
-// deliberate and cannot be rebaked in this checkout, so they live in bin/client-baseline.json.
+// bin/check-client.mjs compares the shipped bundle against its sources. The bundle used to be a
+// frozen artifact with three deliberate differences, pinned in bin/client-baseline.json; since
+// bin/build-client.mjs can rebake it, the shipped baseline is empty and the check is structural.
+// The pinning machinery stays because a baseline must still fail on anything new or stale.
 // A baseline is only useful while it is honest: it must pass when the pinned set is unchanged,
 // fail on anything new, and fail when an entry stops matching (otherwise the file rots and the
 // check quietly stops checking anything).
@@ -88,5 +90,5 @@ test('a baseline missing its differences array is refused', () => {
 test('the shipped baseline covers the real tree exactly, with nothing left over', () => {
     const done = spawnSync(process.execPath, [checker], { encoding: 'utf8' });
     assert.equal(done.status, 0, done.stderr);
-    assert.match(done.stdout, /matches its baseline: 3 known differences/);
+    assert.match(done.stdout, /Client bundle matches its sources/);
 });

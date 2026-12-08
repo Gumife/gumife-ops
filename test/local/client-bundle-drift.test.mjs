@@ -119,21 +119,20 @@ test('a file that carries no module map is reported rather than read as empty', 
 // ../local/profile.js while the bundle inlined those constants (and froze them). The module set
 // and every exported name already agree. When the bundle is rebaked this list becomes empty and
 // this expectation is updated in the same commit.
-test('the real tree differs only where the bake inlined local/profile.js', () => {
+test('the real tree carries no structural difference', () => {
     const clientDir = path.join(root, 'lib', 'client');
     const files = readdirSync(clientDir).filter((name) => name.endsWith('.js'))
         .map((name) => [path.posix.join('client', name), path.join(clientDir, name)]);
     files.push(['settings/runtime-contract.js', path.join(root, 'lib', 'settings', 'runtime-contract.js')]);
+    // local/profile.js is a bundle module without living under lib/client: the bake carries it
+    // because three client modules import it. Checking it here keeps the module sets comparable.
+    files.push(['local/profile.js', path.join(root, 'lib', 'local', 'profile.js')]);
     const map = sources(files.map(([key, file]) => [key, readFileSync(file, 'utf8')]));
     const text = readFileSync(path.join(root, 'lib', 'client.js'), 'utf8');
     const modules = analyseBundle(text);
     assert.equal(modules.size, map.size);
     for (const [key, module] of modules) assert.ok(module.exports.size > 0, key + ' parsed no exports');
-    const problems = compare({ bundleText: text, sources: map });
-    assert.deepEqual(problems.map((problem) => problem.slice(0, problem.indexOf(': '))).sort(),
-        ['client/row-form.js', 'client/row-schema.js', 'settings/runtime-contract.js']);
-    for (const problem of problems)
-        assert.match(problem, /imports \.\.\/local\/profile\.js, which the bundle does not map/);
+    assert.deepEqual(compare({ bundleText: text, sources: map }), []);
 });
 
 test('the command exits 0 on a consistent root and 1 with the reasons on a stale one', () => {

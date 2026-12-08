@@ -79,7 +79,22 @@ console.log('the text names the JSON directory, not batching');
         check(`the source carries ${label}`, locales.includes(label) && locales.includes(hint));
         check(`the bundle carries ${label}`, bundle.includes(label) && bundle.includes(hint));
     }
-    check('the bundle does not render the retired card', !bundle.includes("modeGroup('ops-ptc'"));
+    // The bundle now bakes the sources, so the retired branch is *declared* there and dropped
+    // at load time by keepGroups. Ask the bundle what it renders; a text search would have to
+    // fail for keeping the upstream branch, which is the structure merges depend on.
+    let captured;
+    globalThis.window = { __ModuleLoader__: { load: (definition) => { captured = definition; } } };
+    let bundleGroups = null;
+    try {
+        new Function(bundle.replace('return load("client/index.js");', 'return load("client/row-schema.js");'))();
+        bundleGroups = captured?.factory(() => ({})).GROUPS ?? null;
+    }
+    finally {
+        delete globalThis.window;
+    }
+    check('the bundle drops the retired card at load time',
+        Array.isArray(bundleGroups) && !bundleGroups.some((group) => group.id === 'ops-ptc'),
+        bundleGroups === null ? 'the bundle row-schema module did not evaluate' : 'rendered ids: ' + bundleGroups.map((group) => group.id).join(','));
 }
 
 console.log(`\n${failed === 0 ? 'PASS' : `FAIL ${failed}`}`);

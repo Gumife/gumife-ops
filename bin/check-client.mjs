@@ -3,9 +3,10 @@
  * Does the shipped client bundle still describe the sources it was baked from?
  *
  * lib/client.js is the only client artifact a running host loads; lib/client/*.js exist for
- * readability, so the two drift silently. A byte-exact rebake is impossible in this checkout
- * (the sources are themselves transpiled JSX, there is no bundler, and node_modules is empty),
- * so this compares the structural contract instead: module set, import maps, exported names.
+ * readability, so the two drift silently. `node bin/build-client.mjs` rebakes the bundle from
+ * those sources, and this compares the structural contract the bake must preserve: module set,
+ * import maps, exported names. It stays useful on its own because it also catches a hand-edited
+ * bundle and a source that lost an export the page still requires.
  *
  * A difference that is known, explained and pinned in bin/client-baseline.json does not fail the
  * command; anything else does, and so does a baseline entry that no longer matches anything (a
@@ -211,7 +212,7 @@ export function main() {
     const sourcePaths = fs.readdirSync(clientDir, { withFileTypes: true })
         .filter((entry) => entry.isFile() && entry.name.endsWith('.js'))
         .map((entry) => path.join(clientDir, entry.name))
-        .concat([path.join(root, 'lib/settings/runtime-contract.js')])
+        .concat([path.join(root, 'lib/settings/runtime-contract.js'), path.join(root, 'lib/local/profile.js')])
         .filter((file) => fs.existsSync(file))
     const sources = new Map(sourcePaths.map((file) => [keyOf(file), fs.readFileSync(file, 'utf8')]))
     const problems = compareDetailed({ bundleText: fs.readFileSync(path.join(root, 'lib/client.js'), 'utf8'), sources })
@@ -234,9 +235,9 @@ export function main() {
         for (const problem of unknown)
             console.error('  - ' + problem.message)
         console.error('')
-        console.error('Rebake lib/client.js where the bake tooling exists. This checkout cannot: the sources are themselves')
-        console.error('transpiled JSX and node_modules is empty, so compiling here yields a different artifact, not these bytes.')
-        console.error('Never hand-edit the bundle to silence this check; pin an explained, reviewed difference in ' + baselineFile + ' instead.')
+        console.error('Rebake it: npm run build:client (node bin/build-client.mjs; needs tsc on PATH or in $TSC).')
+        console.error('Never hand-edit the bundle to silence this check; a difference the bake genuinely cannot reconcile')
+        console.error('belongs in ' + baselineFile + ', explained and reviewed.')
         process.exitCode = 1
         return
     }

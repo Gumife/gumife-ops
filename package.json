@@ -194,6 +194,7 @@
     "build:ptc": "node bin/dsh-ops.mjs build-ptc",
     "stage:ptc": "node bin/native-runtime.mjs stage",
     "check:ptc-runtime": "node bin/native-runtime.mjs check --staged",
+    "build:client": "node bin/build-client.mjs",
     "check:client": "node bin/check-client.mjs",
     "check:catches": "node bin/check-silent-catches.mjs",
     "test:local": "node scripts/test-local.mjs",
