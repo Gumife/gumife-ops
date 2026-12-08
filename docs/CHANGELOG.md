@@ -51,8 +51,8 @@ upstream releases verbatim.
   10 帧 `stat` 109 ms（首帧 57 ms 是进程启动）对 10 个一次性进程 564 ms；进程沉默按中断报，进程死亡带退出码
   一起报，都不会报成完成。文档 `docs/resident-worker.md`，`test/local/resident-worker.test.mjs` 6 条，协议 crate 9 条。
   `runtime/` 二进制与 `files.js` 接线刻意不在本次改动里。
-- The worker can now run resident: `files` and `jobs` send frames to one long-lived `--serve` process when the binary advertises `{"serve":true}` through `--capabilities` (probe cached per binary, ten-minute idle reclaim, `residentWorker: "off"` restores a process per call, five consecutive frame failures fall back automatically). In-host one-shot calls measured 470–560 ms; resident frames reuse the process instead of paying that start-up per call.
-- 本地改动：原生 worker 支持常驻——`files` 与 `jobs` 在 `--capabilities` 自述 `{"serve":true}` 之后复用同一个 `--serve` 进程（每个二进制只探测一次、空闲十分钟回收、`residentWorker: "off"` 退回每次起进程、连续五帧失败自动回退）。宿主内一次性调用实测 470–560 ms，常驻后不必每次再付这笔启动开销。
+- The worker can now run resident: `files` and `jobs` send frames to one long-lived `--serve` process when the binary advertises `{"serve":true}` through `--capabilities` (probe cached per binary, thirty-minute idle reclaim, `residentWorker: "off"` restores a process per call, five consecutive frame failures fall back automatically). In-host one-shot calls measured 470–560 ms; resident frames reuse the process instead of paying that start-up per call.
+- 本地改动：原生 worker 支持常驻——`files` 与 `jobs` 在 `--capabilities` 自述 `{"serve":true}` 之后复用同一个 `--serve` 进程（每个二进制只探测一次、空闲三十分钟回收、`residentWorker: "off"` 退回每次起进程、连续五帧失败自动回退）。宿主内一次性调用实测 470–560 ms，常驻后不必每次再付这笔启动开销。
 - The `SHELL_OFFICIAL_NAMES` re-export is gone from `lib/presets/defaults.js` and
   `lib/presets/defaults.d.ts`. Upstream retired it in `7312f9e8`; here it survived as a pass-through that
   nothing imported — the one real consumer, `lib/consumer/replacements.js:3`, takes it from

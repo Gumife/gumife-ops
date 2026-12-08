@@ -33,7 +33,7 @@ answers — replies instead of hanging the capability check. When the capability
 confinement wrapper (which is rebuilt per call, so it cannot be reused), the call takes the
 one-shot path. Those fallbacks change speed, never the answer.
 
-A resident process is reclaimed after ten minutes idle and terminated when the plugin row unloads.
+A resident process is reclaimed after thirty minutes idle and terminated when the plugin row unloads.
 A frame that outlives its budget is answered in band with a `TIMEOUT` error and the process is
 retired, so the next call starts a fresh one instead of writing into a dying pipe.
 
