@@ -183,6 +183,7 @@ fn capabilities() -> Value {
         "version": env!("CARGO_PKG_VERSION"),
         "protocol": 1,
         "serve": true,
+        "bash": true,
     })
 }
 
@@ -213,6 +214,7 @@ mod tests {
         assert_eq!(value["serve"], serde_json::Value::Bool(true));
         assert_eq!(value["protocol"], serde_json::Value::from(1));
         assert_eq!(value["worker"], serde_json::Value::from("dsh-ops-worker"));
+        assert_eq!(value["bash"], serde_json::Value::from(true));
         assert!(value["version"].as_str().is_some_and(|version| !version.is_empty()));
     }
 }

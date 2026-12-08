@@ -2,11 +2,11 @@
   "version": "0.6.0-local.1",
   "target": "win32-x64",
   "executable": "dsh-ops-worker.exe",
-  "sha256": "9d0976fe3e63650c28307839596aa3b74d9a235225a3c7fa4c732a0fe7074a16",
+  "sha256": "a5255d6dfc0041fa1315593940fc7296cdb80e45272412aae544328449f0f23f",
   "source": "native/Cargo.lock + native/src + native/windows-metadata + native/crates; original MIT Rust core",
   "staged_at": "2026-12-08",
   "toolchain": "rustc 1.96.0 (ac68faa20 2026-05-25), MSVC 14.44.35207, Windows SDK 10.0.26100.0 libs",
   "upstream_version": "0.5.7",
   "upstream_sha256": "08990d881016234cf35587055e72284ae7b0cd30d90107cecb9debceeb788984",
-  "note": "Built on this host from this checkout (cargo build --release, x86_64-pc-windows-msvc) with rustc 1.96.0 and MSVC 14.44.35207 against Windows SDK 10.0.26100 libs. Replaces the upstream 0.5.7 prebuilt recorded in upstream_sha256 so the binary speaks the --serve frame protocol; the Rust sources are unchanged by the fork except for that protocol."
+  "note": "Built on this host from this checkout (cargo build --release, x86_64-pc-windows-msvc) with rustc 1.96.0 and MSVC 14.44.35207 against Windows SDK 10.0.26100 libs. Replaces the upstream 0.5.7 prebuilt recorded in upstream_sha256 so the binary speaks the --serve frame protocol and runs shell commands in-process (component \"bash\"); the Rust sources are unchanged by the fork except for that protocol."
 }

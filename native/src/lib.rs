@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 use cap_std::{ambient_authority, fs::Dir};
 use contract::*;
+mod bash;
 pub use ops_protocol as contract;
 use serde_json::Value;
 
@@ -16,6 +17,11 @@ pub fn dispatch(request: Request) -> Result<Value> {
     }
     if request.tool == "discover_tool" {
         return discover_tool(&request);
+    }
+    // A command needs neither the workspace canonicalization below nor a result
+    // store: it runs the argv it was handed and answers with its streams.
+    if request.tool == "bash" {
+        return bash::run(&request);
     }
     let root = std::fs::canonicalize(&request.root)?;
     let mut request = Request {
@@ -64,6 +70,7 @@ fn discover_tool(request: &Request) -> Result<Value> {
         "remove",
         "result",
         "batch",
+        "bash",
     ];
     let raw = name.strip_prefix("ops_").unwrap_or(name);
     if raw.is_empty() || !ALLOWED.contains(&raw) {

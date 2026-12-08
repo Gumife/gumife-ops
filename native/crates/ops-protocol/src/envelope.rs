@@ -40,6 +40,9 @@ impl Budget {
 pub enum Component {
     File,
     Ptc,
+    // A command frame: the tool name inside `request` still decides what runs, so the
+    // component only says which client owns the pipe (commands never share a file queue).
+    Bash,
 }
 
 #[derive(Deserialize)]
