@@ -105,6 +105,46 @@ itself runs inside the ops sandbox job: cygwin fails with
 as a startup failure rather than a command result, remembered for that binary, traced as
 `resident-unsupported`, and the command is re-run through the host one-shot path. That is why the
 path can be enabled without betting the tool on one host chain: the worst case is the old speed.
+## When the fast path is not used
+
+A fallback is allowed to be slow; it is not allowed to be invisible. Every call that asks for the
+resident path and gets the host one-shot path instead records why, in
+`~/.dsh/dsh-ops/resident-health.json` (`DSH_OPS_RESIDENT_HEALTH` names another file, or `off`).
+Test processes never write that file.
+
+| Reason | Meaning |
+| --- | --- |
+| `disabled` | the caller did not offer the resident path at all |
+| `config-off` | `residentWorker: off` in the row configuration |
+| `probe-failed` | `--capabilities` could not be started or answered nothing usable |
+| `capability-off` | the payload is older than the frame protocol, or lacks this channel |
+| `restart-limit` | the same worker died repeatedly inside one call; it is closed and the call is retried once |
+| `frame-error` | the frame could not be written at all — a client fault, the shape that once disabled this path silently |
+| `interpreter-broken` | the worker is alive but cannot start the command interpreter on this host |
+| `busy` | another command is still running on the shell channel; a second one would queue behind a background job |
+| `interpreter-crash` | the interpreter crashed at startup (the cygwin `NtCreateDirectoryObject` failure) |
+
+Two readers exist on purpose. The operator reads the counter:
+
+```
+$ dsh-ops resident
+resident worker health
+  snapshot   C:\\Users\\<you>\\.dsh\\dsh-ops\\resident-health.json (written 2026-12-08T12:51:40.363Z, pid 87068)
+  file       resident        frames 412, fallbacks 0
+  bash       resident        frames 118, fallbacks 0
+```
+
+`dsh-ops resident --json` prints the same snapshot raw, and `dsh-ops resident bogus` exits 2 with the
+usage line. A channel with fallbacks keeps the count and the last reason, so "it was fast yesterday"
+is a fact you can read rather than a guess. The model reads the result instead: a bash value that
+fell back carries
+
+```
+resident: { path: 'one-shot', reason: 'busy' }
+```
+
+and a served resident command carries no `resident` key at all, so the common case stays unchanged.
+
 ## Payloads
 
 | Target | Worker payload | Frame protocol |
