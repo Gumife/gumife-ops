@@ -178,3 +178,41 @@ On a target without the frame protocol the capability probe answers without `ser
 This checkout targets Windows. The frame protocol, the `bash` component and the idle window are built, measured and pinned there; on linux-x64, darwin-arm64 and darwin-x64 the payloads stay upstream prebuilt and every call is one-shot. That is a decision for this fork rather than pending work — a fork that only ever runs on one machine does not pay for three more toolchains, and the wiring is inert instead of wrong where the payload cannot serve frames.
 
 `test/local/resident-real-binary.test.mjs` pins the agreement that matters most — the win32 payload must be byte-identical to the locally built worker, because a payload that quietly reverted to the pre-frame release would fall back to one-shot calls while every other test still passed.
+
+## Rebuilding the Windows worker
+
+`runtime/win32-x64/dsh-ops-worker.exe` is built from this checkout, not downloaded, and the recipe
+lives in `scripts/build-native-worker.sh`. It needs two things outside the repository:
+
+- a Rust toolchain for `x86_64-pc-windows-msvc` (the shipped payload was built with rustc 1.96.0),
+- the MSVC C++ tools plus the Windows SDK **libraries** — only `um/x64` and `ucrt/x64` are needed to
+  link, not the headers or the SDK installer.
+
+On this machine they sit at `E:/VS/BuildTools` (MSVC 14.44.35207) and `E:/VS/sdk-libs` (SDK
+10.0.26100 um libs plus 10.0.22621 ucrt libs, unpacked with `msiexec /a` from the MSI payloads that
+were already in `C:\ProgramData\Package Cache`). Point the script elsewhere with
+`DSH_OPS_MSVC_ROOT` and `DSH_OPS_SDK_LIBS`.
+
+```
+bash scripts/build-native-worker.sh
+```
+
+It picks the newest MSVC version and SDK lib version it finds, then prints the size and SHA-256 of
+`native/target/release/dsh-ops-worker.exe`. Under the DSH file sandbox the linker cannot write to
+`%TEMP%` (`LINK : fatal error LNK1104: cannot open file '...\Temp\lnk{...}.tmp'`), so the script
+probes for a writable temp directory and otherwise links into `native/target/build-tmp`.
+
+Before shipping a rebuilt binary, check it speaks the same protocol:
+
+```
+./native/target/release/dsh-ops-worker.exe --capabilities < /dev/null
+# {"bash":true,"protocol":1,"serve":true,"version":"0.5.4","worker":"dsh-ops-worker"}
+echo -n '' | ./native/target/release/dsh-ops-worker.exe; echo $?   # INVALID_ARGUMENT envelope, exit 0
+```
+
+**The build is not bit-reproducible across runs.** A clean rebuild on the same host, same sources,
+same rustc and same linker produced the same 4,402,176 bytes but SHA-256 `9bf80f95…` instead of the
+shipped `a5255d6d…`, so `runtime/win32-x64/provenance.json` records the hash of the binary that is
+actually in the tree — after replacing it, update `sha256` and `staged_at` there, run
+`node scripts/test-local.mjs` and `node bin/check-release.mjs`, and restart the host, because the
+resident worker is discovered per binary hash and a stale hash keeps the old process.
