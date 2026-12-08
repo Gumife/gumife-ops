@@ -55,6 +55,7 @@ export interface ResolvedConfig {
     denyCredentialReads: boolean;
     /** Whether the host may prepare the optional index cache directory. */
     indexCache: boolean;
+    residentWorker: 'auto' | 'off';
     shellPolicy: 'advise' | 'deny-host-shell';
     deniedHostTools: string[];
     promptPolicy: boolean;

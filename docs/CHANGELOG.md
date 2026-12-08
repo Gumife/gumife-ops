@@ -18,6 +18,8 @@ guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `pt
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
 
+- The win32 worker payload is now built here. `runtime/win32-x64/dsh-ops-worker.exe` was the upstream `0.5.7` prebuilt, which reads stdin to EOF and therefore cannot hold a frame stream: the resident wiring fell back to one process per call on every target. It is now the locally built `0.5.4` worker (4,248,576 bytes, sha256 `9d0976fe…4a16`, rustc 1.96.0 with MSVC 14.44.35207 and Windows SDK 10.0.26100 libs), and `provenance.json` records that build instead of the upstream acceptance. linux-x64 and both darwin targets still carry the upstream prebuilt and stay one-shot — the capability probe answers without `serve` there, so the wiring is inert rather than wrong. `test/local/resident-real-binary.test.mjs` now pins that the payload and the local build are byte-identical; reverting the payload or appending a byte each fails one test.
+- 本地改动：win32 的 worker 载荷改成本机构建。`runtime/win32-x64/dsh-ops-worker.exe` 原本是上游 `0.5.7` 预编译，stdin 读到 EOF 才回话，因此拿不住帧流——常驻接线在每个目标上都退回「每次起一个进程」。现在换成本机构建的 `0.5.4` worker（4,248,576 字节，sha256 `9d0976fe…4a16`，rustc 1.96.0 + MSVC 14.44.35207 + Windows SDK 10.0.26100 libs），`provenance.json` 记的是这次构建而不是上游接受项。linux-x64 与两个 darwin 目标仍是上游预编译，继续走一次性——能力探测在那里得到不带 `serve` 的回答，所以接线是沉默而不是出错。`test/local/resident-real-binary.test.mjs` 现在钉住「载荷与本地构建逐字节一致」：把载荷换回旧版或改动一个字节，各挂一条。
 - `ops_batch` now names the operand behind its overlap refusal. The native preflight rejects a batch whose
   operands repeat (`copy a.txt b.txt` then `move b.txt c.txt`) or touch a protected path, and reports one fixed
   sentence for every case: `Protected, overlapping, cyclic or dependent batch paths`. The host already holds the
@@ -34,6 +36,23 @@ upstream releases verbatim.
   后面并提示拆批。其它失败，包括句式不同的 `PATH_RESTRICTED`，一律原样透传；存储、审计、worker 都没动。
   `test/local/batch-overlap-advice.test.mjs` 9 条；去掉句式守卫或去掉遍历，各挂一条。
 
+- The native worker gained a resident mode. `--serve` reads one JSON envelope per line and answers one
+  line per frame, echoing `requestId`, while the one-shot mode keeps its stdin-to-EOF contract. Each
+  frame's own budget is enforced by a watchdog that writes one `TIMEOUT` frame and exits `124`: dispatch is not
+  thread-cancellable, so the process is discarded instead of pretending the call stopped. `lib/execution/resident.js`
+  keeps one process and serializes frames on it — ten `stat` frames took 109 ms (first 57 ms) against 564 ms
+  for ten processes; a silent worker reports as interrupted, a death travels with its exit code, and neither
+  is ever a completion. `docs/resident-worker.md`; six tests in `test/local/resident-worker.test.mjs`, nine in the
+  protocol crate. The delivered `runtime/` binaries and the `files.js` wiring are deliberately not part of this
+  change.
+- 本地改动：原生 worker 增加常驻模式。`--serve` 一行收一个信封、一行回一帧并回显 `requestId`，一次性模式
+  仍是 stdin 读到 EOF 的老契约。每帧的预算由看门狗执行：超时就写一帧 `TIMEOUT` 再以 `124` 退出——dispatch
+  不是线程可取消的，宁可丢掉这个进程，也不假装调用停了。`lib/execution/resident.js` 复用一个进程、串行发帧，
+  10 帧 `stat` 109 ms（首帧 57 ms 是进程启动）对 10 个一次性进程 564 ms；进程沉默按中断报，进程死亡带退出码
+  一起报，都不会报成完成。文档 `docs/resident-worker.md`，`test/local/resident-worker.test.mjs` 6 条，协议 crate 9 条。
+  `runtime/` 二进制与 `files.js` 接线刻意不在本次改动里。
+- The worker can now run resident: `files` and `jobs` send frames to one long-lived `--serve` process when the binary advertises `{"serve":true}` through `--capabilities` (probe cached per binary, ten-minute idle reclaim, `residentWorker: "off"` restores a process per call, five consecutive frame failures fall back automatically). In-host one-shot calls measured 470–560 ms; resident frames reuse the process instead of paying that start-up per call.
+- 本地改动：原生 worker 支持常驻——`files` 与 `jobs` 在 `--capabilities` 自述 `{"serve":true}` 之后复用同一个 `--serve` 进程（每个二进制只探测一次、空闲十分钟回收、`residentWorker: "off"` 退回每次起进程、连续五帧失败自动回退）。宿主内一次性调用实测 470–560 ms，常驻后不必每次再付这笔启动开销。
 - The `SHELL_OFFICIAL_NAMES` re-export is gone from `lib/presets/defaults.js` and
   `lib/presets/defaults.d.ts`. Upstream retired it in `7312f9e8`; here it survived as a pass-through that
   nothing imported — the one real consumer, `lib/consumer/replacements.js:3`, takes it from

@@ -20,6 +20,23 @@ Plugin authors can also mount the [public integration API](integration-api.md) i
 | `resultCache` | Enabled; sweeps idle result-cache roots at start-up and after the last owner unloads. `maxRoots`/`maxTotalBytes` default 0 (report only), `maxAgeMs` defaults to 3600000 (idle grace), `sweepEnabled` defaults true |
 | `other.pwsh7Link` | When absent follows companion detection; saved boolean wins |
 | `disk` | Read-only ownership report; `status.includeRepository` false and `status.maxEntries` 5000 by default; the `retention` block is a validated contract only (no eviction in this release) |
+## Resident worker (`residentWorker`)
+
+`auto` (default) probes the worker binary once with `--capabilities`. A binary that answers
+`{"serve":true,"protocol":1}` is kept alive and reused across calls: one process per binary, keyed
+by path, mtime and size. `off` restores one process per call, for operators who would rather not
+hold a process open.
+
+The probe runs with stdin closed, so a pre-frame binary — which reads stdin to EOF before it
+answers — replies instead of hanging the capability check. When the capability is absent, when
+`residentWorker` is `off`, when five consecutive frames fail, or when a job command carries a
+confinement wrapper (which is rebuilt per call, so it cannot be reused), the call takes the
+one-shot path. Those fallbacks change speed, never the answer.
+
+A resident process is reclaimed after ten minutes idle and terminated when the plugin row unloads.
+A frame that outlives its budget is answered in band with a `TIMEOUT` error and the process is
+retired, so the next call starts a fresh one instead of writing into a dying pipe.
+
 
 `disk.status.*` and the reserved `disk.retention.*` keys are YAML-only. See [Disk and cache](disk-and-cache.md) for
 the resource inventory, the read-only `dsh-ops disk status` report and what it deliberately never scans.

@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 pub mod capture;
 pub mod envelope;
+pub mod frame;
 pub mod search;
 pub mod storage;
 pub mod windows_paths;
