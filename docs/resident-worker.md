@@ -175,4 +175,6 @@ never fail the call it measures.
 
 On a target without the frame protocol the capability probe answers without `serve`, so every call stays one-shot (one process per call): the wiring is inert there rather than broken. Rebuilding those three payloads needs their own toolchains; until then the receipt records where each binary came from.
 
+This checkout targets Windows. The frame protocol, the `bash` component and the idle window are built, measured and pinned there; on linux-x64, darwin-arm64 and darwin-x64 the payloads stay upstream prebuilt and every call is one-shot. That is a decision for this fork rather than pending work — a fork that only ever runs on one machine does not pay for three more toolchains, and the wiring is inert instead of wrong where the payload cannot serve frames.
+
 `test/local/resident-real-binary.test.mjs` pins the agreement that matters most — the win32 payload must be byte-identical to the locally built worker, because a payload that quietly reverted to the pre-frame release would fall back to one-shot calls while every other test still passed.
