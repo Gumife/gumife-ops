@@ -28,6 +28,7 @@ import { CACHE_KINDS, commandCache } from '../lib/cli/cache-reclaim.js'
 import { commandUninstall } from '../lib/cli/uninstall.js'
 import { commandPanel } from '../lib/cli/panel.js'
 import { commandDisk } from '../lib/cli/disk.js'
+import { commandResident } from '../lib/cli/resident.js'
 import { commandUsage } from '../lib/cli/usage.js'
 
 /**
@@ -62,6 +63,9 @@ Usage:
   dsh-ops disk status [--json] [--config <file>]
                                   Report every disk resource OPS may create: owner, category,
                                   bytes, age and why it is or is not reclaimable. Read-only; deletes nothing
+  dsh-ops resident [status] [--json]
+                                  Report whether the resident worker path is in use per channel, and
+                                  the last reason a call fell back to the host one-shot path. Read-only
   dsh-ops panel [--serve] [dir] [--port <n>]
                                   Serve the panel viewer and capture reports over loopback
                                   (default: ./.dsh-ops/panel, latest session preselected)
@@ -156,7 +160,7 @@ async function main() {
     },
   })
   const command = positionals[0] ?? 'help'
-  if (positionals.length > (['bash-runtime', 'panel', 'disk', 'cache', 'result-cache'].includes(command) ? 2 : 1)) throw new Error('Unexpected positional arguments.')
+  if (positionals.length > (['bash-runtime', 'panel', 'disk', 'cache', 'result-cache', 'resident'].includes(command) ? 2 : 1)) throw new Error('Unexpected positional arguments.')
   // Declared globally so `panel --serve` parses, but it is meaningful for that command only.
   if (values.serve === true && command !== 'panel') throw new Error('--serve only applies to the panel command.')
   if (command === 'install' || (['uninstall', 'status'].includes(command) && values.profile !== undefined)) {
@@ -179,6 +183,8 @@ async function main() {
       return commandDisk({ action: positionals[1], json: values.json === true, configFile: values.config })
     case 'usage':
       return commandUsage({ json: values.json === true })
+    case 'resident':
+      return commandResident({ action: positionals[1], json: values.json === true })
     case 'panel': {
       const port = values.port === undefined ? 0 : Number(values.port)
       if (!Number.isSafeInteger(port) || port < 0 || port > 65535) throw new Error(`--port must be an integer from 0 to 65535, got ${JSON.stringify(values.port)}`)
