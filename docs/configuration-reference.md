@@ -33,6 +33,12 @@ key and is probed again. `DSH_OPS_CAPABILITY_CACHE=off` disables the record; a c
 read or written is treated as empty and never fails a call. `off` restores one process per call, for operators who would rather not
 hold a process open.
 
+Each entry records the two channels independently, and "never asked" stays distinguishable from
+"asked and answered no": an entry without `bash` means the shell channel was never probed, so it is
+probed on next use instead of being read as a permanent no. Retention keeps the eight most recently
+written entries in insertion order, so two answers written inside the same millisecond cannot evict
+the one that was just written.
+
 The probe runs with stdin closed, so a pre-frame binary — which reads stdin to EOF before it
 answers — replies instead of hanging the capability check. When the capability is absent, when
 `residentWorker` is `off`, when five consecutive frames fail, or when a job command carries a
