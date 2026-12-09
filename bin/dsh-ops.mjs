@@ -64,9 +64,11 @@ Usage:
   dsh-ops disk status [--json] [--config <file>]
                                   Report every disk resource OPS may create: owner, category,
                                   bytes, age and why it is or is not reclaimable. Read-only; deletes nothing
-  dsh-ops resident [status] [--json]
+  dsh-ops resident [status|watch] [--json] [--interval <ms>]
                                   Report whether the resident worker path is in use per channel, and
-                                  the last reason a call fell back to the host one-shot path. Read-only
+                                  the last reason a call fell back to the host one-shot path. Read-only.
+                                  watch prints one line per change and a heartbeat when nothing moves,
+                                  until Ctrl+C (--interval defaults to 2000 ms)
   dsh-ops doctor [--json] [--quick]
                                   Read every runtime artefact once (payload receipt, capability cache,
                                   resident health, cache, publication ledger, delivery-gate verdicts,
@@ -166,6 +168,7 @@ async function main() {
       target: { type: 'string' },
       sweep: { type: 'boolean', default: false },
       quick: { type: 'boolean', default: false },
+      interval: { type: 'string' },
       kind: { type: 'string', multiple: true },
       root: { type: 'string', multiple: true },
     },
@@ -195,7 +198,7 @@ async function main() {
     case 'usage':
       return commandUsage({ json: values.json === true })
     case 'resident':
-      return commandResident({ action: positionals[1], json: values.json === true })
+      return commandResident({ action: positionals[1], json: values.json === true, intervalMs: values.interval })
     case 'doctor':
       return commandDoctor({ json: values.json === true, quick: values.quick === true })
     case 'panel': {
