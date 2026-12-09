@@ -33,6 +33,10 @@ const missing = declared.filter(target => !staged.includes(target))
 if (missing.length) throw Error(`Release is missing ${missing.join(', ')}; every declared target is required`)
 const check = spawnSync(process.execPath, [path.join(root, 'bin/native-runtime.mjs'), 'check', '--root', root], { stdio: 'inherit' })
 if (check.status !== 0) throw Error('Native runtime gate failed')
+// A `.d.ts` is never executed, so a declaration left behind after an export was removed fails
+// nothing else. 655 such lines accumulated before they were cleared by hand; this keeps them out.
+const types = spawnSync(process.execPath, [path.join(root, 'bin/check-types.mjs'), '--root', root], { stdio: 'inherit' })
+if (types.status !== 0) throw Error('Type declarations name something the runtime does not export')
 const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 const ipc = path.join(runtimeDir, 'win32-x64/bash-ipc')
 const receiptPath = path.join(ipc, 'provenance.json')
