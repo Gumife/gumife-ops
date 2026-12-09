@@ -145,7 +145,8 @@ resident worker health
 ```
 
 `spawns` counts the processes the channel started (a healthy long-lived channel stays at one),
-`deaths` the frames that found their worker gone, `timeouts` the frames the pool abandoned, and
+`deaths` the processes that went away without being retired — mid-frame or between calls, either
+way the next frame pays for a new process — `timeouts` the frames the pool abandoned, and
 `restarts` the calls that gave up after five consecutive failures and took the host path. Those four
 numbers live in the pool already; before this line they had no reader, so a channel that rebuilt its
 worker every few calls looked exactly like a healthy one. Zero is the reading to expect.
