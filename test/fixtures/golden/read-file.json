@@ -1,0 +1,33 @@
+{
+  "bytes": 17,
+  "changed": 0,
+  "complete": true,
+  "failed": 0,
+  "items": [
+    {
+      "line": 1,
+      "path": "<root>\\a.txt",
+      "text": "alpha"
+    },
+    {
+      "line": 2,
+      "path": "<root>\\a.txt",
+      "text": "beta"
+    },
+    {
+      "line": 3,
+      "path": "<root>\\a.txt",
+      "text": "gamma"
+    }
+  ],
+  "lineCount": 3,
+  "matched": 3,
+  "nextOffset": 4,
+  "omitted": 0,
+  "phase": "verify",
+  "revision": "<sha>",
+  "skipped": 0,
+  "status": "completed",
+  "total": 3,
+  "truncated": false
+}

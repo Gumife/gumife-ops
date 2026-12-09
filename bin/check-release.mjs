@@ -37,6 +37,8 @@ if (check.status !== 0) throw Error('Native runtime gate failed')
 // nothing else. 655 such lines accumulated before they were cleared by hand; this keeps them out.
 const types = spawnSync(process.execPath, [path.join(root, 'bin/check-types.mjs'), '--root', root], { stdio: 'inherit' })
 if (types.status !== 0) throw Error('Type declarations name something the runtime does not export')
+const contracts = spawnSync(process.execPath, [path.join(root, 'bin/gen-tool-contracts.mjs'), '--check'], { stdio: 'inherit' })
+if (contracts.status !== 0) throw Error('docs/tool-contracts.md does not match the capability catalogue; run npm run contracts:build')
 const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 const ipc = path.join(runtimeDir, 'win32-x64/bash-ipc')
 const receiptPath = path.join(ipc, 'provenance.json')

@@ -1,0 +1,11 @@
+{
+  "error": {
+    "code": "INVALID_ARGUMENT",
+    "effectState": "none",
+    "message": "grep: regex parse error:\n    ([\n     ^\nerror: unclosed character class",
+    "nextAction": "Correct the request or inspect the manifest.",
+    "phase": "preflight",
+    "retryable": false
+  },
+  "status": "error"
+}

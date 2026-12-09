@@ -1,0 +1,17 @@
+{
+  "bytes": 17,
+  "changed": 0,
+  "complete": true,
+  "failed": 0,
+  "items": [],
+  "lineCount": 3,
+  "matched": 3,
+  "nextOffset": 100,
+  "omitted": 0,
+  "phase": "verify",
+  "revision": "<sha>",
+  "skipped": 99,
+  "status": "completed",
+  "total": 3,
+  "truncated": false
+}

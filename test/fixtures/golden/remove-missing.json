@@ -1,0 +1,11 @@
+{
+  "error": {
+    "code": "INVALID_ARGUMENT",
+    "effectState": "none",
+    "message": "remove: expectedRevision must be an observed lowercase SHA-256 (write create-only also accepts absent)",
+    "nextAction": "Correct the request or inspect the manifest.",
+    "phase": "preflight",
+    "retryable": false
+  },
+  "status": "error"
+}

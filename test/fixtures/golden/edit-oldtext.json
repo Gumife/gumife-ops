@@ -1,0 +1,27 @@
+{
+  "bytes": 17,
+  "changed": 1,
+  "complete": true,
+  "dryRun": false,
+  "items": [
+    {
+      "bytes": 17,
+      "bytesAfter": 17,
+      "bytesBefore": 17,
+      "lineCount": 3,
+      "metadata": {
+        "attributes": true,
+        "dacl": true,
+        "group": true,
+        "owner": true
+      },
+      "path": "<root>\\a.txt",
+      "revision": "<sha>",
+      "revisionBefore": "<sha>"
+    }
+  ],
+  "lineCount": 3,
+  "phase": "verify",
+  "revision": "<sha>",
+  "status": "completed"
+}

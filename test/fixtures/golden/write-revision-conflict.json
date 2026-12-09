@@ -1,0 +1,11 @@
+{
+  "error": {
+    "code": "REVISION_CONFLICT",
+    "effectState": "none",
+    "message": "write_file: Revision differs from expectedRevision; nothing was changed. Inspect before retrying.",
+    "nextAction": "Inspect the current revision before preparing a new request; do not blindly retry.",
+    "phase": "preflight",
+    "retryable": false
+  },
+  "status": "error"
+}

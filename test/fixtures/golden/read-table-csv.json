@@ -1,0 +1,49 @@
+{
+  "bytes": 19,
+  "bytesRead": 19,
+  "changed": 0,
+  "columnCount": 2,
+  "columns": [
+    "name",
+    "score"
+  ],
+  "complete": true,
+  "effectState": "none",
+  "encoding": "utf-8",
+  "format": "csv",
+  "header": true,
+  "items": [
+    {
+      "cells": [
+        "a",
+        "1"
+      ],
+      "lineEnd": 2,
+      "lineStart": 2,
+      "row": 1
+    },
+    {
+      "cells": [
+        "b",
+        "2"
+      ],
+      "lineEnd": 3,
+      "lineStart": 3,
+      "row": 2
+    }
+  ],
+  "nextOffset": 3,
+  "omitted": 0,
+  "pageComplete": true,
+  "path": "<root>\\table.csv",
+  "phase": "verify",
+  "revision": "<sha>",
+  "rowCount": 2,
+  "rowsObserved": 2,
+  "scanComplete": true,
+  "skipped": 0,
+  "status": "completed",
+  "total": 2,
+  "truncated": false,
+  "truncatedBy": "none"
+}
