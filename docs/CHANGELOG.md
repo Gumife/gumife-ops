@@ -35,7 +35,15 @@ upstream releases verbatim.
 - 本地改动：结算失败不再被静默吃掉。一轮清扫既结算 pending 记录又回收根时，清扫自己的错误列表会覆盖掉
   结算那句消息；而且回收路径不问记录到底删没删，就把根记成已结算。现在结算与清扫共用同一个可注入的
   完成接口，消息改为追加而不是替换，只有记录确实消失才计入已结算。
-- Three invariants the counters and the capability cache only held by luck are now enforced and
+- Five more surfaces now have generated-sequence properties instead of examples: an envelope budget
+  is always the clamped timeout and the fixed byte ceiling, a spilled receipt keeps a bounded preview
+  and counts what it dropped, batch overlap advice is irreflexive and symmetric and names both
+  operands, the path algebra stays reflexive/antisymmetric/non-escaping, and the gate log never
+  writes a line it cannot read back. Writing them found one more defect: two policies that differed
+  only in the order of their extra writable roots compared as different authorities.
+- 本地改动：又五个面从例子式测试升级为随机序列性质——信封预算恒为「夹紧后的超时 + 固定字节上限」、
+  spill 收据预览有界且如实计数、批量重叠建议非自反且对称并点名两个操作数、路径代数自反/反对称/不逃逸、
+  交付门日志不写读不回来的行。写这些性质时又抓到一个缺陷：两组只差「附加可写根顺序」的策略被当成不同权限。
   tested with generated sequences: a fallback reason is always a machine code (an omitted reason
   used to be recorded as the literal string "undefined"), the capability cache keeps entries in
   insertion order (two answers written inside one millisecond could evict the one just written), and
