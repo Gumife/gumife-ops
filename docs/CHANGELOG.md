@@ -35,6 +35,15 @@ upstream releases verbatim.
 - 本地改动：结算失败不再被静默吃掉。一轮清扫既结算 pending 记录又回收根时，清扫自己的错误列表会覆盖掉
   结算那句消息；而且回收路径不问记录到底删没删，就把根记成已结算。现在结算与清扫共用同一个可注入的
   完成接口，消息改为追加而不是替换，只有记录确实消失才计入已结算。
+- Three invariants the counters and the capability cache only held by luck are now enforced and
+  tested with generated sequences: a fallback reason is always a machine code (an omitted reason
+  used to be recorded as the literal string "undefined"), the capability cache keeps entries in
+  insertion order (two answers written inside one millisecond could evict the one just written), and
+  a channel nobody probed is not written down as "no" (the writer defaulted the shell channel to
+  false, re-creating on the write side the bug the reader side was fixed for).
+- 本地改动：三条只靠运气才成立的不变量改成由代码保证，并用随机序列验证：回落原因一定是机器码（漏传时以前
+  会写成字面量 "undefined"）；能力缓存按写入顺序保留（同一毫秒写的两条以前会挤掉刚写的那条）；没探测过的
+  通道不再被写成「没有」（写入口曾把命令通道默认成 false，等于在读侧修好之后又从写侧把同一个坑挖回来）。
 - `dsh-ops resident watch` follows the resident snapshot instead of summarising it once: a line
   per change with the delta in brackets, a heartbeat when nothing moves, `--interval` for the
   cadence. It rereads one file per tick and writes nothing, so it can run beside a working host.
