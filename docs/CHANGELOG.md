@@ -35,6 +35,14 @@ upstream releases verbatim.
 - 本地改动：结算失败不再被静默吃掉。一轮清扫既结算 pending 记录又回收根时，清扫自己的错误列表会覆盖掉
   结算那句消息；而且回收路径不问记录到底删没删，就把根记成已结算。现在结算与清扫共用同一个可注入的
   完成接口，消息改为追加而不是替换，只有记录确实消失才计入已结算。
+- `dsh-ops doctor` reads every runtime artefact once — the payload receipt, the capability
+  cache, the resident health snapshot, the cache and disk inventories, the publication ledger and
+  the delivery-gate verdicts — prints one line per check, and names the command that fixes what is
+  not ok. A failing check exits 1 so a script can gate on it; warnings exit 0. Nothing is written,
+  deleted or spawned, so it is safe while the host is working.
+- 本地改动：新增 `dsh-ops doctor`，一次读完全部运行时产物——载荷收据、能力缓存、常驻健康快照、缓存与
+  磁盘清单、发布台账、交付门判决——每项一行，并点名修复命令。出现失败退出 1，可当脚本门槛；只是警告
+  照常退出 0。不写、不删、不起进程，宿主干活时也能跑。
 - The worker pool's own counters now have a reader. `spawns`, `deaths`, `timeouts` and
   `restarts` were kept inside `lib/execution/resident.js` and read by nobody, so a channel that
   rebuilt its worker every few calls looked exactly like a healthy one in `dsh-ops resident`. They

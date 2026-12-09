@@ -29,6 +29,7 @@ import { commandUninstall } from '../lib/cli/uninstall.js'
 import { commandPanel } from '../lib/cli/panel.js'
 import { commandDisk } from '../lib/cli/disk.js'
 import { commandResident } from '../lib/cli/resident.js'
+import { commandDoctor } from '../lib/cli/doctor.js'
 import { commandUsage } from '../lib/cli/usage.js'
 
 /**
@@ -66,6 +67,11 @@ Usage:
   dsh-ops resident [status] [--json]
                                   Report whether the resident worker path is in use per channel, and
                                   the last reason a call fell back to the host one-shot path. Read-only
+  dsh-ops doctor [--json]
+                                  Read every runtime artefact once (payload receipt, capability cache,
+                                  resident health, cache, publication ledger, delivery-gate verdicts,
+                                  disk) and say which check is unhealthy and what fixes it. Read-only;
+                                  exits 1 when a check fails, warnings still exit 0
   dsh-ops panel [--serve] [dir] [--port <n>]
                                   Serve the panel viewer and capture reports over loopback
                                   (default: ./.dsh-ops/panel, latest session preselected)
@@ -188,6 +194,8 @@ async function main() {
       return commandUsage({ json: values.json === true })
     case 'resident':
       return commandResident({ action: positionals[1], json: values.json === true })
+    case 'doctor':
+      return commandDoctor({ json: values.json === true })
     case 'panel': {
       const port = values.port === undefined ? 0 : Number(values.port)
       if (!Number.isSafeInteger(port) || port < 0 || port > 65535) throw new Error(`--port must be an integer from 0 to 65535, got ${JSON.stringify(values.port)}`)
