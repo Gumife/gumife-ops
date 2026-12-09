@@ -1,0 +1,29 @@
+/** The report an operator reads; the pool counters are the part a task manager used to tell. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { renderHealth } from '../../lib/cli/resident.js';
+
+const snapshot = {
+    at: '2026-12-09T00:00:00.000Z',
+    pid: 42,
+    channels: {
+        bash: { path: 'resident', frames: 7, fallbacks: 0, reasons: {}, instances: 2, peak: 3, busy: 1 },
+        file: { path: 'resident', frames: 3, fallbacks: 0, reasons: {} },
+    },
+};
+
+test('the resident report shows how wide the pool grew', () => {
+    const lines = renderHealth(snapshot, 'C:/state/resident-health.json').split('\n');
+    const bash = lines.find((line) => line.trimStart().startsWith('bash'));
+    const file = lines.find((line) => line.trimStart().startsWith('file'));
+    assert.match(bash, /instances 2 \(peak 3\), busy 1/);
+    assert.equal(file.includes('instances'), false, 'a channel without counters keeps the old line');
+});
+
+test('a snapshot written before the counters existed still renders', () => {
+    const lines = renderHealth({ at: 'x', pid: 7, channels: { bash: { path: 'one-shot', frames: 1, fallbacks: 2, reasons: { busy: 2 }, lastReason: 'busy', lastAt: 'y' } } }, 'f').split('\n');
+    const bash = lines.find((line) => line.trimStart().startsWith('bash'));
+    assert.match(bash, /ONE-SHOT \(slow\)/);
+    assert.match(bash, /last busy at y/);
+    assert.equal(bash.includes('instances'), false);
+});
