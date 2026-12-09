@@ -141,3 +141,23 @@ test('an extra instance leaves on its short idle window while the first one stay
     worker.close();
 });
 
+
+test('a worker killed between frames is a death, not just a silent new spawn', async () => {
+    const handles = [];
+    const worker = createResident({ spawn: () => { const handle = nodeSpawn(); handles.push(handle); return handle; }, spec: {} });
+    try {
+        const first = await worker.request(JSON.stringify({ op: 'ping' }));
+        assert.equal(first.value.status, 'completed');
+        assert.equal(worker.stats().deaths, 0, 'a healthy frame is not a death');
+        process.kill(handles[0].pid);
+        assert.equal(await waitFor(() => worker.stats().deaths === 1, 5000), true, 'the exit is counted once, outside any frame');
+        const second = await worker.request(JSON.stringify({ op: 'ping' }));
+        assert.equal(second.value.status, 'completed');
+        assert.equal(worker.stats().spawns, 2, 'and the next frame pays for a new process');
+        assert.equal(worker.stats().deaths, 1, 'not two: only the exit is a death');
+    }
+    finally {
+        worker.close();
+    }
+});
+
