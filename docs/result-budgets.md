@@ -45,7 +45,10 @@ an older build registered those as cache roots. Such a record is reported as `le
 touched by the sweep — the files inside belong to whoever holds the grant — and
 `dsh-ops result-cache forget-legacy --yes` drops the record itself, deleting nothing on disk. A
 record whose own ledger entry cannot be removed is reported as an error instead of being counted as
-settled, so `pending` never reads lower than the ledger actually is.
+settled, so `pending` never reads lower than the ledger actually is. That message is appended to the
+pass's error list, never replaced by the sweep's own failures; a root the sweep removes counts as
+settled only when the record really went, so a locked ledger entry leaves `pending` nonzero rather
+than understating it.
 
 The native purge deliberately keeps the root directory, its `s-<hash>/` scope directory and the
 stable lock inode, and the root is created eagerly on the first non-read-only call. A host-side

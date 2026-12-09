@@ -58,6 +58,8 @@ export interface ResultCacheGcReport {
 export interface ReclaimOutcome {
     removed: number;
     removedBytes: number;
+    /** Roots whose ledger record the completer confirmed gone; `pending` depends on this, not on `removed`. */
+    recordsDropped: number;
     errors: string[];
     failed: number;
     stoppedBy?: 'max-roots' | 'max-duration' | 'consecutive-failures';
@@ -74,7 +76,8 @@ export declare function reclaimSelected(selected: {
     bytes: number;
 }[], options: {
     remove: (inspection: unknown) => void;
-    complete: (root: string) => void;
+    /** Answers whether the ledger record is really gone; a false verdict is reported, not counted. */
+    complete: (root: string) => boolean;
     maxRoots: number;
     maxDurationMs: number;
     started: number;
@@ -97,7 +100,7 @@ export interface ResultCacheGcOptions {
     /** Remover seam; production uses the module's own bottom-up removal. */
     remove?: (inspection: unknown) => void;
     /** Completion seam paired with `remove`; production uses the cleanup registry. */
-    complete?: (root: string) => void;
+    complete?: (root: string) => boolean;
 }
 /**
  * Install the validated budget the result lifecycle should sweep with. An undefined budget

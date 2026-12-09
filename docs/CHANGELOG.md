@@ -17,6 +17,14 @@ the `ops-ptc` mode are retired, and `global.forceDefaultOpsPtc` is parsed but dr
 guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `ptc` and `cordis` sections
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
+- A settlement refusal is no longer silenced. When a pass both settled a pending record and swept roots,
+  the sweep's error list replaced the settlement message, and the sweep counted a root as settled without
+  asking whether its ledger record really went; a record that refused the delete made `pending` read lower
+  than the ledger. Settlement now goes through the same injectable completion seam as the sweep, its
+  messages are appended rather than replaced, and only a confirmed record drop counts as settled.
+- 本地改动：结算失败不再被静默吃掉。一轮清扫既结算 pending 记录又回收根时，清扫自己的错误列表会覆盖掉
+  结算那句消息；而且回收路径不问记录到底删没删，就把根记成已结算。现在结算与清扫共用同一个可注入的
+  完成接口，消息改为追加而不是替换，只有记录确实消失才计入已结算。
 - A burst is now a number instead of a guess. `dsh-ops resident` (and the snapshot it reads) says
   how many worker instances a channel holds right now, the widest the pool ever grew in this host
   process, and how many calls found the cap reached; the counters are written with the frames'
