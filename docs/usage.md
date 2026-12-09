@@ -229,6 +229,9 @@ dsh-ops provision-shells [--bash] [--pwsh] [--force] [--dry-run] [--pin <file>]
                                 their digests, and install them under <DSH_HOME>/dsh-ops/shells
 dsh-ops panel [--serve] [dir] [--port <n>]
                                 Serve the panel viewer and capture reports over loopback
+dsh-ops resident watch [--interval <ms>]
+                                Follow the resident snapshot: one line per change, a heartbeat when
+                                nothing moves (--interval defaults to 2000 ms, Ctrl+C to stop)
 dsh-ops doctor [--json] [--quick]
                                 Read every runtime artefact once and name what is unhealthy
 ```
@@ -258,6 +261,24 @@ same-directory `fetch`; under any static server, append `?data=<sessionId>.json`
 
 Capture writes inside the conversation's own working directory. Add `.dsh-ops/` to that project's
 `.gitignore` before committing: reports contain prompts, conversation text and tool output.
+
+### Watching the resident path
+
+`dsh-ops resident` answers "is the fast path in use"; `dsh-ops resident watch` answers "is it
+staying that way". Each tick rereads the snapshot and prints only when something changed, with the
+delta in brackets, plus a heartbeat when nothing moves:
+
+```console
+$ dsh-ops resident watch --interval 2000
+watching C:\Users\me\.dsh\dsh-ops\resident-health.json every 2000 ms; Ctrl+C to stop
+13:11:12  bash resident f68 d0 a6 t0 r1 inst 1/1
+13:11:18  bash resident f71(+3) d0 a6 t0 r1 inst 1/1
+13:12:10  (no change in 52s)
+```
+
+`f` frames, `d` deaths, `a` aborts, `t` timeouts, `r` restarts, `inst` instances/peak — the
+same counters `dsh-ops resident` prints, so a value that moves between two lines is a real event.
+The loop reads one file per tick and writes nothing.
 
 ### Doctor
 

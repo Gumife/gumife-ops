@@ -35,6 +35,11 @@ upstream releases verbatim.
 - 本地改动：结算失败不再被静默吃掉。一轮清扫既结算 pending 记录又回收根时，清扫自己的错误列表会覆盖掉
   结算那句消息；而且回收路径不问记录到底删没删，就把根记成已结算。现在结算与清扫共用同一个可注入的
   完成接口，消息改为追加而不是替换，只有记录确实消失才计入已结算。
+- `dsh-ops resident watch` follows the resident snapshot instead of summarising it once: a line
+  per change with the delta in brackets, a heartbeat when nothing moves, `--interval` for the
+  cadence. It rereads one file per tick and writes nothing, so it can run beside a working host.
+- 本地改动：新增 `dsh-ops resident watch`，持续跟踪常驻快照：有变化才打一行、变化量放括号里，长时间
+  不动打心跳，`--interval` 控制节奏。每拍只读一个文件、不写任何东西，宿主干活时也能跑。
 - `dsh-ops doctor` reads every runtime artefact once — the payload receipt, the capability
   cache, the resident health snapshot, the cache and disk inventories, the publication ledger and
   the delivery-gate verdicts — prints one line per check, and names the command that fixes what is
