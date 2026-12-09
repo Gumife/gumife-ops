@@ -280,6 +280,10 @@ watching C:\Users\me\.dsh\dsh-ops\resident-health.json every 2000 ms; Ctrl+C to 
 same counters `dsh-ops resident` prints, so a value that moves between two lines is a real event.
 The loop reads one file per tick and writes nothing.
 
+One caveat that explains a quiet line: the host persists frame counters at most once every five
+seconds and writes a fallback the moment it happens. So the deltas you see are the persisted ones —
+a burst of reads can land as a single `f+5` a few seconds later, and a fallback appears alone.
+
 ### Doctor
 
 `dsh-ops doctor` reads what this plugin writes at run time, once, and says which part is not
