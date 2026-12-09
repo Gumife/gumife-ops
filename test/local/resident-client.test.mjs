@@ -294,3 +294,37 @@ test('a cancelled frame reaches the snapshot as an abort, not as silence', async
     }
 });
 
+
+test('counters survive the pool that produced them being discarded', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ops-client-carry-'));
+    const file = join(dir, 'health.json');
+    const previous = process.env.DSH_OPS_RESIDENT_HEALTH;
+    process.env.DSH_OPS_RESIDENT_HEALTH = file;
+    try {
+        resetHealth();
+        const service = fakeSubprocess({ delayMs: 300 });
+        const base = { subprocess: service, binary: 'fake-carry', cwd: '.', spec: oneShotSpec(), input: 'frame', timeoutMs: 5000, graceMs: 100, config: {} };
+        for (let index = 0; index < 6; index += 1) {
+            const controller = new AbortController();
+            const pending = callWorker({ ...base, signal: controller.signal });
+            setTimeout(() => controller.abort(), 40);
+            await pending;
+        }
+        const tripped = healthSnapshot().channels.file;
+        assert.equal(tripped.fallbacks, 1, 'six failures trip the restart limit once');
+        assert.equal(tripped.reasons['restart-limit'], 1);
+        const last = await callWorker(base);
+        closeResidents();
+        assert.equal(last.value.status, 'completed', 'the channel answers again on a fresh pool');
+        const state = healthSnapshot().channels.file;
+        assert.equal(state.restarts, 1, 'the rebuild is counted, not reset with the pool it replaced');
+        assert.equal(state.aborts, 6, 'and every cancellation the old pool saw is kept');
+    }
+    finally {
+        closeResidents();
+        if (previous === undefined) delete process.env.DSH_OPS_RESIDENT_HEALTH;
+        else process.env.DSH_OPS_RESIDENT_HEALTH = previous;
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
