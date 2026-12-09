@@ -17,6 +17,8 @@ the `ops-ptc` mode are retired, and `global.forceDefaultOpsPtc` is parsed but dr
 guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `ptc` and `cordis` sections
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
+- Seventy-nine compatibility files are gone: the `lib/file/**`, `lib/modes/**` and `lib/ptc/**` shims whose only job was re-exporting a responsibility-based module, plus `lib/presentation.js`, `lib/surface.js`, `lib/modes/plan.js`, `lib/ptc/runtime.js`, `lib/ptc/sdk.js` and `lib/shells/publication-ledger.js` with their `.d.ts` pairs (83 files touched, 169 lines removed). `test/local/import-resolution.test.mjs` now fails when a relative import stops resolving or a deleted path comes back. Two exports lost their last outside reader on the way: `PUBLICATION_LOG_LIMIT` stopped being exported, `publicationLogPath` was deleted.
+- 删掉 79 个兼容文件：`lib/file/**`、`lib/modes/**`、`lib/ptc/**` 下只做转出的外壳模块，以及 `lib/presentation.js`、`lib/surface.js`、`lib/modes/plan.js`、`lib/ptc/runtime.js`、`lib/ptc/sdk.js`、`lib/shells/publication-ledger.js` 连同它们的 `.d.ts`（83 个文件、删 169 行）。新增 `test/local/import-resolution.test.mjs`：相对导入解析不到、或已删路径复活都会红。顺带清掉两个失去唯一外部读者的导出——`PUBLICATION_LOG_LIMIT` 不再导出、`publicationLogPath` 删除。
 - Two test gaps are closed, neither of which changed behaviour. The result-cache settlement test kept
   its roots beside the cache directory, where the ledger loop settled them but the sweep walk never saw
   one, so the state and byte counts were untested; the roots now sit inside the directory and the walk's
