@@ -42,13 +42,16 @@ upstream releases verbatim.
   continuation line under each channel. A worker that disappears between calls counts as a death
   too, not as an unexplained extra spawn: the exit is counted once, where the process is lost.
   Cancelled frames are reported as `aborts`; a tool-level timeout lands there rather than in
-  `timeouts`, because the caller cancels before the frame budget expires.
+  `timeouts`, because the caller cancels before the frame budget expires. The counters are folded
+  into the channel total when a pool is discarded, so the restart that follows still reports `restarts 1`
+  instead of starting from zero.
 - 本地改动：worker 池自带的计数终于有人看。`spawns`、`deaths`、`timeouts`、`restarts` 一直
   存在 `lib/execution/resident.js` 里、全进程没有读者，于是「每隔几次调用就重建 worker」的通道在
   `dsh-ops resident` 里和健康通道长得一样。现在它们与池宽一起写进
   `~/.dsh/dsh-ops/resident-health.json`，并在每个通道下面多打一行。两次调用之间被杀掉的 worker
   也算一次死亡，不再表现为「多出来的一次启动」——进程丢失处记一次，帧里不再重复记。被取消的帧记进
-  `aborts`：工具层超时会先取消，所以它落在这里而不是 `timeouts`。
+  `aborts`：工具层超时会先取消，所以它落在这里而不是 `timeouts`。池子被丢弃（撞重启上限、或帧写不出去）时
+  先把计数并进通道总数，于是紧随其后的重建报出 `restarts 1`，而不是从零开始。
 - A burst is now a number instead of a guess. `dsh-ops resident` (and the snapshot it reads) says
   how many worker instances a channel holds right now, the widest the pool ever grew in this host
   process, and how many calls found the cap reached; the counters are written with the frames'

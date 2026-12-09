@@ -153,7 +153,11 @@ consecutive failures and took the host path.
 `aborts` is the number that moves in practice: the frame budget is the caller's timeout plus six
 seconds (5 s frame grace, 1 s write grace), so a tool-level timeout cancels first and shows up as a
 cancellation. `timeouts` only moves when nothing is left to cancel — a real command that outlives
-its own budget with no caller watching. Those four
+its own budget with no caller watching.
+
+The counters outlive the pool that produced them: when the client drops a pool (restart limit, or a
+frame that could not be written) its numbers are folded into the channel's running total first, so
+the rebuild that follows says `restarts 1` instead of zeroes from a fresh pool. Those four
 numbers live in the pool already; before this line they had no reader, so a channel that rebuilt its
 worker every few calls looked exactly like a healthy one. Zero is the reading to expect.
 
