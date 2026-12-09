@@ -35,6 +35,15 @@ upstream releases verbatim.
 - 本地改动：结算失败不再被静默吃掉。一轮清扫既结算 pending 记录又回收根时，清扫自己的错误列表会覆盖掉
   结算那句消息；而且回收路径不问记录到底删没删，就把根记成已结算。现在结算与清扫共用同一个可注入的
   完成接口，消息改为追加而不是替换，只有记录确实消失才计入已结算。
+- The worker pool's own counters now have a reader. `spawns`, `deaths`, `timeouts` and
+  `restarts` were kept inside `lib/execution/resident.js` and read by nobody, so a channel that
+  rebuilt its worker every few calls looked exactly like a healthy one in `dsh-ops resident`. They
+  are merged into `~/.dsh/dsh-ops/resident-health.json` next to the pool width and printed on a
+  continuation line under each channel.
+- 本地改动：worker 池自带的计数终于有人看。`spawns`、`deaths`、`timeouts`、`restarts` 一直
+  存在 `lib/execution/resident.js` 里、全进程没有读者，于是「每隔几次调用就重建 worker」的通道在
+  `dsh-ops resident` 里和健康通道长得一样。现在它们与池宽一起写进
+  `~/.dsh/dsh-ops/resident-health.json`，并在每个通道下面多打一行。
 - A burst is now a number instead of a guess. `dsh-ops resident` (and the snapshot it reads) says
   how many worker instances a channel holds right now, the widest the pool ever grew in this host
   process, and how many calls found the cap reached; the counters are written with the frames'

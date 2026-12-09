@@ -139,8 +139,16 @@ $ dsh-ops resident
 resident worker health
   snapshot   C:\\Users\\<you>\\.dsh\\dsh-ops\\resident-health.json (written 2026-12-08T12:51:40.363Z, pid 87068)
   file       resident        frames 412, fallbacks 0, instances 1 (peak 2), busy 0
+                              spawns 2, deaths 0, timeouts 0, restarts 0
   bash       resident        frames 118, fallbacks 0, instances 1 (peak 2), busy 0
+                              spawns 1, deaths 0, timeouts 0, restarts 0
 ```
+
+`spawns` counts the processes the channel started (a healthy long-lived channel stays at one),
+`deaths` the frames that found their worker gone, `timeouts` the frames the pool abandoned, and
+`restarts` the calls that gave up after five consecutive failures and took the host path. Those four
+numbers live in the pool already; before this line they had no reader, so a channel that rebuilt its
+worker every few calls looked exactly like a healthy one. Zero is the reading to expect.
 
 `instances` is how many worker processes that channel holds right now, `peak` the widest the pool
 ever grew inside this host process, and `busy` how many calls found the cap reached (each of those

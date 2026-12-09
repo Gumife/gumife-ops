@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { callWorker, closeResidents, residentStats } from '../../lib/execution/resident-client.js';
+import { healthSnapshot, resetHealth } from '../../lib/execution/resident-health.js';
 
 /**
  * A fake host subprocess service with the three shapes this client can ask for:
@@ -226,5 +230,33 @@ test('a call that finds every instance busy takes the one-shot path and says why
     assert.equal(inner.seen.serve, 2, 'the file channel caps at two instances');
     assert.equal(inner.seen.oneShot, 1);
     assert.equal(first.every((entry) => entry.interrupted === true), true, 'a held frame never pretends to answer');
+});
+
+
+test('a served frame records the pool counters that used to have no reader', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ops-client-counters-'));
+    const file = join(dir, 'health.json');
+    const previous = process.env.DSH_OPS_RESIDENT_HEALTH;
+    process.env.DSH_OPS_RESIDENT_HEALTH = file;
+    try {
+        resetHealth();
+        const service = fakeSubprocess();
+        const result = await callWorker({ subprocess: service, binary: 'fake-counters', cwd: '.', spec: oneShotSpec(), input: 'frame', timeoutMs: 5000, graceMs: 100, config: {} });
+        closeResidents();
+        assert.equal(result.value.status, 'completed');
+        const state = healthSnapshot().channels.file;
+        assert.equal(state.path, 'resident');
+        assert.equal(state.spawns, 1, 'one process paid for this channel');
+        assert.equal(state.deaths, 0);
+        assert.equal(state.timeouts, 0);
+        assert.equal(state.restarts, 0, 'a healthy pool reports zero rebuilds instead of staying silent');
+        assert.equal(JSON.parse(readFileSync(file, 'utf8')).channels.file.spawns, 1, 'and the number reaches the file, not just memory');
+    }
+    finally {
+        closeResidents();
+        if (previous === undefined) delete process.env.DSH_OPS_RESIDENT_HEALTH;
+        else process.env.DSH_OPS_RESIDENT_HEALTH = previous;
+        rmSync(dir, { recursive: true, force: true });
+    }
 });
 
