@@ -312,6 +312,15 @@ Enable `tui.enabled` on the `dsh-ops-local` row in dsh-TUI and restart to add th
 - [Contributing](docs/CONTRIBUTING.md) · [Roadmap](docs/roadmap.md) · [Changelog](docs/CHANGELOG.md) · [Provenance](docs/PROVENANCE.md)
 - [CI troubleshooting](docs/ci-troubleshooting.md) · [CI 排错说明](docs/ci-troubleshooting.zh.md)
 
+## Generated files and gates (maintainers)
+
+Two files are **generated**. Editing them is a contract change, so the diff is the review.
+
+- `docs/tool-contracts.md`: built from the capability catalogue (20 tools) and the error table (34 codes). `npm run contracts:build` rewrites it, `npm run contracts:check` compares without writing and runs inside `verify:release`.
+- `test/fixtures/golden/*.json`: normalised results of twelve native worker frames. Regenerate with `DSH_OPS_UPDATE_GOLDEN=1 node --test test/local/golden-surfaces.test.mjs`; normalisation removes only the fixture root, revisions, request ids and clocks, and everything else is compared byte for byte.
+
+Run everything with `node scripts/test-local.mjs` (823 tests) or `node bin/check-release.mjs` (native payloads, type reconciliation and the contract document).
+
 ## Windows Bash diagnostics
 
 Windows Bash diagnostics: `dsh-ops ladder` reports image and ancestor integrity
