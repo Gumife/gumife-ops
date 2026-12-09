@@ -146,8 +146,14 @@ resident worker health
 
 `spawns` counts the processes the channel started (a healthy long-lived channel stays at one),
 `deaths` the processes that went away without being retired — mid-frame or between calls, either
-way the next frame pays for a new process — `timeouts` the frames the pool abandoned, and
-`restarts` the calls that gave up after five consecutive failures and took the host path. Those four
+way the next frame pays for a new process — `aborts` the frames a caller cancelled, `timeouts`
+the frames the pool's own budget ran out on, and `restarts` the calls that gave up after five
+consecutive failures and took the host path.
+
+`aborts` is the number that moves in practice: the frame budget is the caller's timeout plus six
+seconds (5 s frame grace, 1 s write grace), so a tool-level timeout cancels first and shows up as a
+cancellation. `timeouts` only moves when nothing is left to cancel — a real command that outlives
+its own budget with no caller watching. Those four
 numbers live in the pool already; before this line they had no reader, so a channel that rebuilt its
 worker every few calls looked exactly like a healthy one. Zero is the reading to expect.
 
