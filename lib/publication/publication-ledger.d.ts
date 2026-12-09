@@ -27,9 +27,7 @@ export declare function createPublicationLog(options?: {
     write?: (line: string) => void;
 }): PublicationLog;
 export declare const publicationRecord: (fields: PublicationRecord) => boolean;
-export declare const publicationLogPath: string | undefined;
 export declare const PUBLICATION_LOG_ENV: string;
 export declare const LEGACY_PUBLICATION_LOG_ENV: string;
-export declare const PUBLICATION_LOG_LIMIT: number;
 export declare const LAYERS: readonly PublicationLayer[];
 export declare const REASONS: readonly PublicationReason[];
