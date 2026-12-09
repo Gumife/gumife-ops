@@ -1,0 +1,27 @@
+{
+  "changed": 0,
+  "complete": true,
+  "failed": 0,
+  "items": [
+    "<root>\\a.txt",
+    "<root>\\sub\\b.txt"
+  ],
+  "matched": 2,
+  "matchedObserved": 2,
+  "matchedTotal": 2,
+  "nextOffset": 2,
+  "omitted": 0,
+  "pageComplete": true,
+  "phase": "verify",
+  "scanComplete": true,
+  "scannedFiles": 3,
+  "skipReasons": {
+    "pattern": 1
+  },
+  "skipped": 0,
+  "skippedFiles": 1,
+  "status": "completed",
+  "total": 2,
+  "truncated": false,
+  "truncatedBy": "none"
+}

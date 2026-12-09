@@ -1,0 +1,33 @@
+{
+  "changed": 0,
+  "complete": true,
+  "failed": 0,
+  "items": [
+    {
+      "line": 2,
+      "path": "<root>\\a.txt",
+      "text": "beta"
+    },
+    {
+      "line": 1,
+      "path": "<root>\\sub\\b.txt",
+      "text": "beta in sub"
+    }
+  ],
+  "matched": 2,
+  "matchedObserved": 2,
+  "matchedTotal": 2,
+  "nextOffset": 2,
+  "omitted": 0,
+  "pageComplete": true,
+  "phase": "verify",
+  "scanComplete": true,
+  "scannedFiles": 3,
+  "skipReasons": {},
+  "skipped": 0,
+  "skippedFiles": 0,
+  "status": "completed",
+  "total": 2,
+  "truncated": false,
+  "truncatedBy": "none"
+}

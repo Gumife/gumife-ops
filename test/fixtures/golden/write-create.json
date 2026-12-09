@@ -1,0 +1,24 @@
+{
+  "bytes": 6,
+  "changed": 1,
+  "complete": true,
+  "dryRun": false,
+  "items": [
+    {
+      "bytes": 6,
+      "bytesAfter": 6,
+      "bytesBefore": 0,
+      "lineCount": 1,
+      "metadata": {
+        "created": true
+      },
+      "path": "<root>\\new.txt",
+      "revision": "<sha>",
+      "revisionBefore": "absent"
+    }
+  ],
+  "lineCount": 1,
+  "phase": "verify",
+  "revision": "<sha>",
+  "status": "completed"
+}
