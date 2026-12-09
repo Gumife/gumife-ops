@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DOCTOR_SCHEMA, doctorExitCode, doctorReport, renderDoctor } from '../../lib/cli/doctor.js';
+import { DOCTOR_SCHEMA, commandDoctor, doctorExitCode, doctorReport, renderDoctor } from '../../lib/cli/doctor.js';
 
 function fixture(options = {}) {
     const root = mkdtempSync(join(tmpdir(), 'ops-doctor-'));
@@ -173,3 +173,22 @@ test('the rendered report names each check and its fix', () => {
     }
     finally { box.cleanup(); }
 });
+
+test('--json reports the same verdict through the exit code', () => {
+    const box = fixture({ receiptSha: 'de'.repeat(32) });
+    const original = console.log;
+    const printed = [];
+    console.log = (line) => printed.push(String(line));
+    try {
+        const code = commandDoctor({ json: true, env: box.env, home: box.home, packageRoot: box.pkg, platform: 'win32', arch: 'x64', tmpRoot: join(box.root, 'tmp'), workspace: join(box.root, 'ws') });
+        assert.equal(code, 1, 'a failing check must reach the exit code in JSON mode too');
+        const parsed = JSON.parse(printed.join(''));
+        assert.equal(parsed.schema, DOCTOR_SCHEMA);
+        assert.equal(parsed.summary.fail, 1);
+    }
+    finally {
+        console.log = original;
+        box.cleanup();
+    }
+});
+
