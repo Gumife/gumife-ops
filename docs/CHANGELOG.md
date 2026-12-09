@@ -17,6 +17,16 @@ the `ops-ptc` mode are retired, and `global.forceDefaultOpsPtc` is parsed but dr
 guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `ptc` and `cordis` sections
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
+- Two test gaps are closed, neither of which changed behaviour. The result-cache settlement test kept
+  its roots beside the cache directory, where the ledger loop settled them but the sweep walk never saw
+  one, so the state and byte counts were untested; the roots now sit inside the directory and the walk's
+  counts are asserted. A real-worker test also drives four commands into the three-instance shell channel,
+  so the `busy` counter finally has a producer: the fourth command takes the host path, the refusal is
+  recorded for the operator, and all four commands still answer.
+- 本地改动：补上两处测试缺口（都不改行为）。result-cache 结算测试把根建在缓存目录旁边，账本循环能结算
+  它们、清扫走查却一个都看不到，状态与字节计数因此没有受测；现在根放回缓存目录内，并断言走查的计数。
+  另加真实 worker 测试：四条命令打进三实例的 shell 通道，`busy` 计数第一次有真实来源——第四条走主机
+  路径、拒绝被记下，四条命令都照常回答。
 - A settlement refusal is no longer silenced. When a pass both settled a pending record and swept roots,
   the sweep's error list replaced the settlement message, and the sweep counted a root as settled without
   asking whether its ledger record really went; a record that refused the delete made `pending` read lower
