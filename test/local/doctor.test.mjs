@@ -192,3 +192,16 @@ test('--json reports the same verdict through the exit code', () => {
     }
 });
 
+
+test('--quick skips only the two inventory walks', () => {
+    const box = fixture();
+    try {
+        const report = box.run({ quick: true });
+        assert.deepEqual(ids(report), ['payload', 'capabilities', 'resident', 'ledger', 'gate'], 'the walks are the expensive part, not the checks that matter');
+        assert.equal(report.quick, true);
+        assert.equal(report.summary.fail, 0);
+        assert.match(renderDoctor(report), /doctor@1\) quick/, 'the quick scope is visible in the output');
+    }
+    finally { box.cleanup(); }
+});
+
