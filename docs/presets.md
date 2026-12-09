@@ -39,6 +39,10 @@ starts `inspect_local_file`, `glob` and `grep` only: discovery, PTC and the rema
 merged row. That smaller set is the pre-merge shape, not a fault, and the row logs that sentence when the
 escape hatch is on so the difference cannot be mistaken for a broken mount.
 
+The `shell` row behaves the same way and says so for the same reason: under the escape hatch it mounts the
+Bash tool, host spill retention and host shell routing only, while discovery, PTC and the remaining tools
+belong to the merged row.
+
 ## Runtime registration
 
 - **Entry point**: `src/index.ts` calls `registerOpsPtcPreset(root)` at the start of `apply`; the
