@@ -3,7 +3,6 @@ import type { Context } from '../adapter/dsh/types.js';
 /** Whether a publication owner can still apply effects (uid retained but UNLOADING refuses them). */
 export declare function publicationOwnerLive(ctx: Context): boolean;
 export declare function publicationError(error: unknown): string;
-export declare function appendReentry(error: unknown): boolean;
 /** Admission outcome. Later withdrawal leaves the original readiness verdict intact. */
 export type PublicationLeaseState = 'pending' | 'settled' | 'cancelled' | 'failed';
 /**

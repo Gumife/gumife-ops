@@ -1,0 +1,84 @@
+/** The public surface is a budget, not a habit.
+ *
+ * 1,082 exports had accumulated, 184 of which nothing outside their own file ever used: dead
+ * helpers kept after a refactor, and internals advertised as API. That sprawl is invisible in
+ * review because each addition is one line. This test makes the total visible (a budget, so an
+ * addition costs a deliberate bump) and makes an unreferenced export a failure, because an
+ * export nobody imports is either dead code or a promise the module never keeps.
+ */
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+const BUDGET = 900;
+const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
+const DECLARATION = /^export\s+(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_$]+)/gm;
+
+function walk(dir, filter, out = []) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) {
+            walk(full, filter, out);
+            continue;
+        }
+        if (filter(entry.name, full))
+            out.push(full);
+    }
+    return out;
+}
+
+const isSource = (name) => name.endsWith('.js') && !name.endsWith('.d.ts');
+const isProseOrCode = (name, full) => /\.(js|mjs|cjs|md|ts|json)$/.test(name) && !full.includes('target');
+
+function countIdentifiers(text) {
+    const counts = new Map();
+    for (const [identifier] of text.matchAll(IDENTIFIER))
+        counts.set(identifier, (counts.get(identifier) ?? 0) + 1);
+    return counts;
+}
+
+/** Every export, with how often its name is used outside the file that declares it. */
+function surface() {
+    const libFiles = walk('lib', isSource);
+    const own = new Map();
+    const exports = [];
+    for (const file of libFiles) {
+        const text = readFileSync(file, 'utf8');
+        own.set(file, countIdentifiers(text));
+        DECLARATION.lastIndex = 0;
+        let match;
+        while ((match = DECLARATION.exec(text)) !== null)
+            exports.push({ file, name: match[1] });
+    }
+    const elsewhere = new Map();
+    for (const file of libFiles) {
+        const counts = own.get(file);
+        for (const [name, count] of counts)
+            elsewhere.set(name, (elsewhere.get(name) ?? 0) + count);
+    }
+    const outside = new Map();
+    const outer = ['bin', 'test', 'scripts', 'docs']
+        .flatMap((dir) => walk(dir, isProseOrCode))
+        .map((file) => readFileSync(file, 'utf8'))
+        .join('\n');
+    for (const [name, count] of countIdentifiers(outer))
+        outside.set(name, count);
+    return exports.map((entry) => ({
+        ...entry,
+        references: (elsewhere.get(entry.name) ?? 0) - (own.get(entry.file).get(entry.name) ?? 0) + (outside.get(entry.name) ?? 0),
+    }));
+}
+
+test('the lib export surface stays inside its budget', () => {
+    const names = surface();
+    assert.ok(names.length <= BUDGET,
+        'lib exports ' + names.length + ' names, budget ' + BUDGET
+        + ' - export only what another module or the package needs, and bump the budget in the same change');
+});
+
+test('every export is used somewhere outside the file that declares it', () => {
+    const orphans = surface().filter((entry) => entry.references === 0);
+    assert.deepEqual(orphans.map((entry) => entry.file + ':' + entry.name), [],
+        'these exports are declared but nothing outside their own file uses them: delete them or stop exporting them');
+});

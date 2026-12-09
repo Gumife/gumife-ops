@@ -1,7 +1,3 @@
-/** On-disk record shape version; a record with another version is ignored, never migrated. */
-export declare const CLEANUP_REGISTRY_VERSION = 1;
-/** Hard bound on the number of pending records read or written per pass. */
-export declare const MAX_CLEANUP_RECORDS = 4096;
 /** Why the last cleanup attempt did not complete. */
 export type CleanupReason = 'read-only' | 'authority-changed' | 'cache-grant-changed' | 'timeout' | 'eperm' | 'other';
 /** One root that still owes cleanup, as persisted under the temp directory. */
@@ -26,10 +22,6 @@ export interface CleanupRootInfo {
 }
 /** Point the ledger at an explicit directory; production never calls this. */
 export declare function setCleanupRegistryDir(dir: string | undefined): void;
-/** The directory holding one record per pending root. */
-export declare function cleanupRegistryDir(): string;
-/** Replace the boot id; only a test that simulates a restart needs this. */
-export declare function resetCleanupHostBoot(): void;
 /**
  * The one spelling a root path is compared by: resolved, without a trailing separator, with an
  * upper-case drive letter on Windows. A live root recorded in one spelling must still be
@@ -48,19 +40,6 @@ export declare function liveCleanupRoots(): ReadonlySet<string>;
 export declare function ownedCleanupRoots(): ReadonlySet<string>;
 /** Forget every process-local fact about the root, including its owned flag. */
 export declare function forgetCleanupRoot(root: string): void;
-/** How long the record rename keeps being retried; the same sharing window as #352. */
-export declare const RECORD_RENAME_RETRY_DELAYS_MS: readonly number[];
-/**
- * Rename a record file, tolerating the brief window in which Windows still holds a freshly written
- * file. Only sharing/ownership errors are retried — a permission that will never change still
- * reports a failure after the last delay. The injection points keep the bound assertable instead
- * of sleeping on a real Windows window in a test.
- * @param from - the temporary record path.
- * @param to - the final record path.
- * @param options - rename/wait/delay overrides for tests.
- */
-export declare function renameRecordFile(from: string, to: string, { rename, delays, wait, }?: {
-    rename?: (from: string, to: string) => void;
     delays?: readonly number[];
     wait?: (ms: number) => void;
 }): void;
@@ -86,5 +65,3 @@ export declare function recordCleanupFailure(root: string, reason: CleanupReason
 export declare function completeCleanupRoot(root: string): boolean;
 /** Every pending record, in directory order, bounded to {@link MAX_CLEANUP_RECORDS}. */
 export declare function listPendingCleanup(dir?: string): CleanupRecord[];
-/** Number of pending records, without parsing their bodies. */
-export declare function pendingCleanupCount(dir?: string): number;

@@ -46,15 +46,6 @@ export interface CacheOptions {
     now?: number;
     log?: (message: string) => void;
 }
-/** A refusal that must end the command with exit code 2, not a partial deletion. */
-export declare class CacheSafetyError extends Error {
-}
-/**
- * Build the inventory without changing anything.
- * @param options - the home, named audit roots and clock.
- * @returns every candidate row, its evidence, and byte totals.
- */
-export declare function cacheInventory({ home, roots, tmpRoot, now }?: CacheOptions): CacheInventory;
 /** What one apply run did, with the same rows as the inventory. */
 export interface CacheReclaimResult extends CacheInventory {
     deletedBytes: number;
@@ -89,7 +80,6 @@ export declare function ipcRows(inventory: { root: string; entries: readonly { n
 export declare const IPC_TOGETHER: string;
 /** Byte totals for a set of rows. */
 export declare function sumTotals(items: readonly CacheItem[]): CacheInventory['totals'];
-export declare function formatCacheItem(item: CacheItem): string;
 /**
  * "dsh-ops cache": report what OPS can reproduce on disk, and with --yes reclaim it.
  * @param action - "status" or "reclaim".

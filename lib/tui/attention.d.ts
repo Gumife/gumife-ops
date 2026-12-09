@@ -12,7 +12,6 @@ export interface AttentionStore {
     subscribe(listener: () => void): () => void;
     dispose(): void;
 }
-export declare const ALERT_CAP = 999;
 export declare function anomalyLevel(row: unknown): AttentionLevel | undefined;
 /** Record only newly accepted settlements. Deduplication belongs to the activity store. */
 export declare function createAttentionStore(): AttentionStore;

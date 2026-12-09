@@ -16,8 +16,6 @@ export interface NativeProvider {
     priority: number;
 }
 export declare function nativeProviderReady(dispose: () => void): Promise<void>;
-/** Source-provider revisions include hidden registrations, unlike the projected tool view. */
-export declare function nativeProviderRevision(ctx: Host, chain: readonly unknown[]): string;
 export declare function registerNativeProvider(ctx: Context, definitions: ToolDefinition[], register: (tool: ToolDefinition) => (() => void), options?: {
     inheritable?: boolean;
     priority?: number;
@@ -27,14 +25,6 @@ export declare function registerNativeProviderAtScope(ctx: Context, scope: unkno
     inheritable?: boolean;
     priority?: number;
 }): () => void;
-/** Discovery controls only owned advanced Native providers in its exact layer. */
-export declare function claimNativeSelection(ctx: Host, scope: unknown, names: ReadonlySet<string>): () => void;
-/** Whether this plugin holds an exact PTC claim over that layer, which excludes its Native tools. */
-export declare function ptcSurfaceClaimed(ctx: Host, scope: unknown): boolean;
-/** Yield only this plugin's registrations in the exact layer being claimed. */
-export declare function claimPtcSurface(ctx: Host, scope: unknown): () => void;
-/** Keep an exact origin for Native shadows; ancestor discovery activations are never inheritable. */
-export declare function trackNativeShadow(ctx: Host, scope: unknown, definition: ToolDefinition, source: NativeProvider): () => void;
 /** Capture before publishing PTC: external restrictions and sibling scopes remain authoritative. */
 export declare function nativeProviders(ctx: Host, scope: unknown, respectSelections?: boolean): NativeProvider[];
 export {};

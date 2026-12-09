@@ -28,21 +28,6 @@ export declare function resultSessionNonce(ctx: Pick<LifecycleHost, 'root'>, ses
  */
 export declare function registerResultCleanup(ctx: Pick<LifecycleHost, 'root'>, session: ResultSession, key: string, cleanup: () => Promise<void>, root?: string): void;
 export declare function withResultSession<T>(ctx: Pick<LifecycleHost, 'root'>, session: ResultSession, signal: AbortSignal | undefined, run: (signal: AbortSignal) => Promise<T>): Promise<T>;
-/** Exposed for diagnostics and the lifecycle tests. */
-export declare function deferredCleanupCount(): number;
-/** Classify a cleanup failure into the bounded reason vocabulary the registry stores. */
-export declare function classifyCleanupFailure(error: unknown): CleanupReason;
-/**
- * Retry deferred cleanups whose backoff has elapsed.
- *
- * A deferred entry keeps the whole closure, so a retry runs the real purge and therefore the real
- * host authority check — read-only still refuses, and that refusal is recorded, not hidden.
- * @param ctx - the lifecycle owner.
- * @param now - current time; tests pass a later value instead of sleeping.
- * @returns how many were attempted, how many completed and how many remain.
- */
-export declare function retryDeferredResultCleanup(ctx: Pick<LifecycleHost, 'root' | 'logger'>, now?: number): Promise<{
-    attempted: number;
     completed: number;
     pending: number;
 }>;

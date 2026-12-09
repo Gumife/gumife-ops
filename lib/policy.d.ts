@@ -1,7 +1,6 @@
 export { FILE_TOOLS, FILE_MUTATIONS, IN_PROCESS_TOOLS } from './capabilities/registry.js';
 /** Model-facing routing, kept in one section. No shared registry mutation. */
 export declare const TOOLING_SECTION = "dsh-ops:repository-tooling";
-export declare const HOST_SHELL_SECTION = "dsh-ops:host-shell-policy";
 export declare const SECTION_ORDERS: Readonly<{
     "dsh-ops:repository-tooling": 3250;
 }>;
@@ -38,8 +37,6 @@ interface ToolingPolicyOptions {
 }
 /** A single compact table; absent tools never get advertised. */
 export declare function renderToolingPolicy({ published, mounted, levels, shellComponent, extraGuidance }: ToolingPolicyOptions): string;
-/** Legacy API: no second prompt section. */
-export declare function renderHostShellPolicy(): string;
 /** Explicit deny policy applies even without an ops command capability. */
 export declare function hostShellEnforcement({ shellPolicy }: {
     shellPolicy?: string;

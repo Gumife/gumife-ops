@@ -22,10 +22,6 @@
  *
  * @module dsh-ops/shells/spill-ledger
  */
-/** File name of the ledger inside `DSH_HOME`. */
-export declare const SPILL_LEDGER_FILE = "ops-spill-ledger.jsonl";
-/** Maximum entries kept after load and after every append. */
-export declare const MAX_SPILL_LEDGER_ENTRIES = 4096;
 /** One spill file this plugin's own settlement produced. */
 export interface SpillLedgerEntry {
     /** Absolute path the host reported as `spillPath`. */
@@ -58,27 +54,11 @@ export interface SpillLedgerRecord {
     sessionId?: string;
 }
 /**
- * The ledger path for one environment.
- * @param env - the environment to resolve `DSH_HOME` from.
- * @returns the absolute ledger file path.
- */
-export declare function spillLedgerFile(env?: NodeJS.ProcessEnv): string;
-/**
  * Describe a filesystem error without leaking a stack into a report.
  * @param error - the thrown value.
  * @returns a compact code-and-message description.
  */
 export declare function describeSpillError(error: unknown): string;
-/**
- * The settled-spill ledger.
- *
- * Construction is side-effect free; the file is read on first use and written
- * with an append plus an atomic rewrite when the entry cap or a state change
- * requires compaction.
- */
-export declare class SpillLedger {
-    /** Absolute path of the JSONL file. */
-    readonly file: string;
     private readonly maxEntries;
     private readonly now;
     private readonly report;

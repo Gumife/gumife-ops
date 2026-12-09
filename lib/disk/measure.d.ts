@@ -35,8 +35,6 @@ export interface MeasureTarget {
     buckets?: Readonly<Record<string, RegExp>>;
     boundary: string;
 }
-/** Whether child is root itself or lies below it, on resolved paths only. */
-export declare function insideRoot(child: string, root: string): boolean;
 /**
  * Measure one tree without following links. The root itself is checked first, so
  * a symlinked or out-of-bound root yields a skip instead of a traversal.

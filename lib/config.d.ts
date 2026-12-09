@@ -18,11 +18,6 @@
  * longer legacy: the worker budget honours it again.
  */
 export declare const LEGACY_FASTCTX_KEYS: readonly string[];
-export declare const CORE_CONFIG_KEYS: readonly string[];
-/** How the plugin treats the host's own shell tools. */
-export declare const SHELL_POLICIES: string[];
-/** Host tool names the `deny-host-shell` policy refuses by default. */
-export declare const DEFAULT_DENIED_HOST_TOOLS: string[];
 import type { DiskConfig } from './disk/ownership.js';
 export { ConfigError } from './config-error.js';
 /**

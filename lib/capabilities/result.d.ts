@@ -2,9 +2,6 @@
 import type { JsonSchemaNode } from '../adapter/dsh/types.js';
 import type { ParameterSchema } from './types.js';
 export declare const STORAGE_REFERENCE: JsonSchemaNode;
-export declare const RESULT_PAGE_PARAMETERS: {
-    root: {
-        description: string;
         type?: import("../adapter/dsh/types.js").JsonSchemaType;
         oneOf?: JsonSchemaNode[];
         properties?: Record<string, JsonSchemaNode>;

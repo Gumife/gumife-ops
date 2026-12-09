@@ -1,7 +1,3 @@
-/** Backward-compatible alias mapping for tool names renamed in 0.4.0.
- *  Old raw names in saved profiles are silently migrated to new names at load time. */
-export declare const RENAMED_TOOLS: Readonly<{
-    readonly read_many: "read_files";
     readonly edit_many: "edit_file";
     readonly table_read: "read_table";
     readonly doc_read: "read_docx";

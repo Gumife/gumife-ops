@@ -1,19 +1,5 @@
-/** The receipt directory below DSH_HOME. */
-export declare const PENDING_DIR_PATH = "dsh-ops/pending";
-/** The record schema this build writes and reads. */
-export declare const PENDING_VERSION = 1;
 /** The kinds "provision-shells" may keep. */
 export type PendingKind = 'bash' | 'pwsh';
-/** Every record kind this module accepts. */
-export declare const PENDING_KINDS: readonly PendingKind[];
-/** Default byte budget for kept scratch directories. */
-export declare const PENDING_KEEP_BYTES: number;
-/** Default count budget for kept scratch directories. */
-export declare const PENDING_KEEP_COUNT = 4;
-/** Default age budget; an older record is reclaimed even inside the other budgets. */
-export declare const PENDING_KEEP_AGE_MS: number;
-/** The names this module is allowed to reclaim: its own prefix, or a renamed aside of one. */
-export declare const PENDING_SCRATCH_NAME: RegExp;
 /** One stored record. */
 export interface PendingRecord {
     version: 1;
@@ -62,13 +48,6 @@ export interface PendingOptions {
 }
 /** The receipt directory for one home. */
 export declare function pendingRoot(home: string): string;
-/**
- * Measure a tree without following links out of it.
- * @param directory - the directory to measure.
- * @returns the byte and file totals.
- */
-export declare function directoryBytes(directory: string): {
-    bytes: number;
     files: number;
 };
 /**

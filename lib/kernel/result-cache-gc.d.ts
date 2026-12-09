@@ -1,5 +1,3 @@
-/** The only directory name the collector may remove. */
-export declare const RESULT_CACHE_ROOT_NAME: RegExp;
 /** Operator-visible retention budget; the config resolver owns the shipped defaults. */
 export interface ResultCacheBudget {
     /** Aggregate root count over every `dsh-ops-results-*` root; 0 reports without evicting data. */
@@ -112,8 +110,6 @@ export declare function configureResultCacheGc(budget: ResultCacheBudget | undef
     startupDelayMs?: number;
     dir?: string;
 }): void;
-/** Whether a sweep is configured for this process. */
-export declare function resultCacheGcConfigured(): boolean;
 /**
  * Schedule the start-up sweep. It is deferred and unref'd so plugin start is never delayed by
  * scanning the temp directory, and one schedule per process is enough.

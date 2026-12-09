@@ -7,5 +7,4 @@
  */
 import type { Context } from '../../adapter/dsh/types.js';
 export declare const name = "dsh-ops-background";
-export declare const REMOVED_MESSAGE = "dsh-ops: the dsh-ops/background component (FastCtx background jobs) was removed in this version; it publishes no tools. Delete this row from the profile configuration.";
 export declare function apply(ctx: Context | null | undefined, _config?: unknown): void;

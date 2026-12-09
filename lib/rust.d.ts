@@ -28,11 +28,6 @@ export interface CargoBuildResult {
     code: number;
     output: string;
 }
-/** Environment variable that names the `cargo` executable to use. */
-export declare const CARGO_ENV = "DSH_OPS_CARGO";
-/** Error raised when no usable Rust toolchain is found. */
-export declare class CargoNotFoundError extends Error {
-    readonly tried: string[];
     /**
      * @param {string} message - the failure summary.
      * @param {string[]} tried - every candidate considered.

@@ -5,4 +5,3 @@ export declare const RAW_OFFICIAL_REPLACEMENTS: Readonly<{
     readonly grep: "grep";
 }>;
 export type OfficialReplacement = keyof typeof RAW_OFFICIAL_REPLACEMENTS;
-export declare const OFFICIAL_REPLACEMENT_NAMES: readonly ("grep" | "glob" | "read")[];

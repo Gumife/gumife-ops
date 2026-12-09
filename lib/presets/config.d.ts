@@ -30,8 +30,6 @@ export interface ModeConfig extends ResolvedConfig {
     /** Emit one structured line per delivered batching notice (YAML-only diagnostics). */
     batchingTelemetry: boolean;
 }
-/** Every key a mode row accepts: the settings each enhanced preset really reads. */
-export declare const MODE_CONFIG_KEYS: readonly string[];
 /**
  * Validate one mode row's config.
  * @param rawConfig - the loader row's config value.
@@ -40,12 +38,6 @@ export declare const MODE_CONFIG_KEYS: readonly string[];
  * @throws ConfigError naming an unknown or malformed key.
  */
 export declare function resolveModeConfig(rawConfig?: unknown, mode?: ModeId): ModeConfig;
-/**
- * Editable settings fields for one mode row, in the order the host renders them.
- * @param mode - the mode the row enables.
- * @returns field descriptors for the row settings form.
- */
-export declare function modeFields(mode: ModeId): Record<string, Field>;
 /**
  * The settings descriptor one mode component exports as `Config`.
  * @param mode - the mode the row enables.

@@ -30,26 +30,6 @@ export interface DownloadHit {
     target?: string;
 }
 /**
- * Split a command line into sub-commands on unquoted `;`, `&&`, `||`, `|` and
- * newlines, so a download buried after an unrelated `cd` is still examined on
- * its own.
- *
- * Quotes are tracked so a separator inside them does not split: `echo "a;b"`
- * is one sub-command. This is not a full shell parser and does not try to be —
- * it only has to be conservative in the direction that avoids false positives.
- *
- * @param command - the raw command string.
- * @returns one trimmed string per sub-command, separators removed.
- */
-export declare function splitSubcommands(command: string): string[];
-/**
- * Inspect one sub-command.
- *
- * @param segment - one sub-command from {@link splitSubcommands}.
- * @returns the hit, or undefined when the command does not write a download.
- */
-export declare function inspectSegment(segment: string): DownloadHit | undefined;
-/**
  * Inspect a whole command line, sub-command by sub-command.
  *
  * @param command - the raw `command` argument of a shell tool call.

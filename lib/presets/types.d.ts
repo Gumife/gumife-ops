@@ -10,5 +10,3 @@ export declare const MODE_IDS: readonly ["minimal", "standard", "ptc", "cordis"]
 export type ModeId = typeof MODE_IDS[number];
 /** The agent-preset id each mode enhances; the preset ids are the built-in ids. */
 export declare const MODE_PRESET: Readonly<Record<ModeId, string>>;
-/** The preset a minimal-mode session uses even when the Minimal row is off. */
-export declare const MINIMAL_PRESET: string;
