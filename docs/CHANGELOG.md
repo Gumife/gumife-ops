@@ -35,6 +35,13 @@ upstream releases verbatim.
 - 本地改动：结算失败不再被静默吃掉。一轮清扫既结算 pending 记录又回收根时，清扫自己的错误列表会覆盖掉
   结算那句消息；而且回收路径不问记录到底删没删，就把根记成已结算。现在结算与清扫共用同一个可注入的
   完成接口，消息改为追加而不是替换，只有记录确实消失才计入已结算。
+- `npm run check:types` (also part of `verify:release`) fails when a `.d.ts` declares a value the
+  module does not export. A `.d.ts` is never executed, so that drift has no other signal: 655 such
+  lines had accumulated across 74 files before they were cleared by hand. Interfaces and type
+  aliases are exempt, because they are pure types with no runtime counterpart.
+- 本地改动：新增 `npm run check:types`（`verify:release` 里也会跑）——`.d.ts` 里声明了模块并不导出的值
+  就判失败。`.d.ts` 从不执行，这类漂移没有别的信号：上次人工清掉时已经积累了 74 个文件 655 行。interface
+  与 type 别名豁免，因为它们是纯类型、没有对应的运行时导出。
 - The lib export surface shrank from 1,082 names to 898: 154 exports that only their own file used
   lost the `export` keyword, 30 declarations nothing used at all were deleted (210 lines), and 655
   stale `export declare` lines left behind in 74 `.d.ts` files went with them. A new
