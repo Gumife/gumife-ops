@@ -19,8 +19,6 @@ export declare const FILE_CAPABILITIES: readonly Readonly<{
     description: string;
     output: import("@deepseek-ai/dsh-tools").JsonSchemaNode;
 }>[];
-export declare const PTC_CAPABILITIES: readonly Readonly<{
-    availability: "resident";
     mutates: true;
     concurrencySafe: false;
     ptcAvailability: "discoverable";
@@ -38,16 +36,12 @@ export declare const PTC_CAPABILITIES: readonly Readonly<{
     component: "ptc";
     presentations: readonly ["ptc"] | readonly ["native", "ptc"];
 }>[];
-export declare const SHELL_CAPABILITIES: readonly Readonly<{
-    readonly rawName: "bash";
     readonly component: "shell";
     readonly presentations: readonly ["native", "ptc"];
     readonly availability: "resident";
     readonly mutates: true;
     readonly concurrencySafe: false;
 }>[];
-export declare const DISCOVERY_CAPABILITIES: readonly Readonly<{
-    readonly rawName: "discover_tools";
     readonly component: "discovery";
     readonly presentations: readonly ["native"];
     readonly availability: "resident";
@@ -120,7 +114,6 @@ export declare const CAPABILITIES: readonly (Readonly<{
 export type Capability = typeof CAPABILITIES[number];
 export type ToolName = Capability['rawName'];
 export declare function capability(rawName: string): Capability | undefined;
-export declare function capabilitiesFor(component: Component): readonly Capability[];
 export declare const FILE_TOOLS: readonly ("replace" | "diff" | "grep" | "stat" | "remove" | "read_pdf" | "read_docx" | "read_table" | "inspect_local_file" | "read_files" | "glob" | "write_file" | "edit_file" | "copy" | "move")[];
 export declare const NATIVE_FILE_TOOLS: readonly ("replace" | "diff" | "grep" | "stat" | "remove" | "read_pdf" | "read_docx" | "read_table" | "inspect_local_file" | "read_files" | "result" | "glob" | "write_file" | "edit_file" | "copy" | "move" | "batch")[];
 export declare const NATIVE_RESIDENT_FILE_TOOLS: readonly ("replace" | "diff" | "grep" | "stat" | "remove" | "read_pdf" | "read_docx" | "read_table" | "inspect_local_file" | "read_files" | "glob" | "write_file" | "edit_file" | "copy" | "move")[];

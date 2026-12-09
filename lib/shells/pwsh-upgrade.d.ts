@@ -1,4 +1,3 @@
-export declare const HOST_PWSH_UPGRADE_GUIDANCE = "Installs or upgrades the standard PowerShell 7 installation on Windows through WinGet. Restart DSH afterwards. An explicit host pwshPath is preserved and must be reviewed in host settings if it points elsewhere. Existing Windows PowerShell 5.1 and OPS provisioned files are not removed.";
 export interface PwshUpgradePlan {
     supported: boolean;
     file?: string;
@@ -36,8 +35,6 @@ export declare function hostPwshVersion(options?: {
     now?: () => number;
     probe?: (candidates: string[]) => string | undefined;
 }): string | undefined;
-/** CLI runner. A host UI may supply its subprocess runner and expose the installer interaction there. */
-export declare const runUpgradeProcess: UpgradeRunner;
 /** Cancellation stops the runner; an already-started installer may have effects and is never called rolled back. */
 export declare function upgradeHostPwsh({ execute, dryRun, signal, runner, platform, env }?: {
     execute?: boolean;

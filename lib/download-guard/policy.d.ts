@@ -38,33 +38,6 @@ export type DownloadDecision = {
     };
 };
 /**
- * Render the forwarder command for one hit.
- *
- * `{url}` is required because a template without it cannot identify what to
- * download. `{file}` is optional: a downloader that derives the name from the
- * URL does not need it. When the hit has no visible target but the template
- * asks for one, the placeholder is left intact rather than replaced with a
- * guess, so the operator can see why it was not filled.
- *
- * @param template - the configured command template.
- * @param hit - the detection result.
- * @returns the command to show the model.
- */
-export declare function renderForwarder(template: string, hit: DownloadHit, shell?: 'bash' | 'pwsh'): string;
-/**
- * Build the refusal text.
- *
- * The shape follows the host's own refusals: what was refused, why it matters,
- * and the exact command that does it better. A refusal that does not name a
- * working alternative just moves the problem to the model.
- *
- * @param hit - the detection result.
- * @param template - the configured forwarder template.
- * @param command - the original command, for context.
- * @returns the refusal reason.
- */
-export declare function refusalReason(hit: DownloadHit, template: string, command: string, shell?: 'bash' | 'pwsh'): string;
-/**
  * Decide what to do with one inspected call.
  *
  * @param hit - the detection result, when the command looks like a download.

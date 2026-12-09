@@ -13,8 +13,6 @@ export declare const BATCHING_GUIDANCE_REVISION = "9";
 export declare function loadBatchingGuidance(filePath?: string | URL): string;
 /** A program shorter than this is treated as single-step unless it is structured. */
 export declare const THIN_CODE_CHARS = 800;
-/** The directive every program opens with: its declared operation list. */
-export declare const PLAN_DIRECTIVE = "// plan:";
 /** Features observable in the program text alone. */
 export interface ProgramShape {
     /** Whether the first physical line carries a nonempty plan comment. */
@@ -34,12 +32,6 @@ export interface ProgramShape {
     /** Every dispatch is a terminal tool (present / todo_write / ask_user_question). */
     readonly terminalOnly: boolean;
 }
-/**
- * Read the operations a program declared on its first line.
- * @param code - the `run_code` program text.
- * @returns the declared entries; empty when the first line carries no plan comment.
- */
-export declare function parsePlan(code: unknown): string[];
 /**
  * Read the static shape of one program.
  * @param code - the `run_code` program text, or anything that is not a string.
@@ -66,8 +58,6 @@ export interface ProgramViolations {
 export declare function violationsOf(shape: ProgramShape): ProgramViolations;
 /** The three independently latched categories. */
 export type BatchingCategory = 'plan' | 'bypass' | 'shape';
-/** Delivery priority when one program breaks several categories at once. */
-export declare const CATEGORY_PRIORITY: readonly BatchingCategory[];
 /** One notice to deliver, attributed to the category that earned it. */
 export interface ProgramNotice {
     readonly category: BatchingCategory;

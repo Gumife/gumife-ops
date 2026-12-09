@@ -12,6 +12,5 @@ export declare const DOCUMENT_DESCRIPTIONS: Readonly<{
     read_docx: "Read bounded DOCX main-body paragraphs relative to session cwd, preserving Unicode text and table/row/cell coordinates. Scope excludes layout, headers/footers, notes, comments and metadata; complete applies only to that scope. Standard stored/deflated ZIP, strict UTF-8/BOM UTF-16; unsupported content and parse errors retain safe preceding paragraphs with nextAction. Check scanComplete versus pageComplete; total/revision require a stable full scan. 32 MiB archive, 8 MiB main XML, 1 MiB/paragraph, 100000 paragraphs, 30s. Paging cannot bypass physical gaps; compare revisions across calls. No binary DOC, macros, external fetch or extraction to disk. Failures return status:error|rejected and error.code; never throw.";
 }>;
 export declare const DOCUMENT_FACTS: Record<string, JsonSchemaNode>;
-export declare const DOCUMENT_SOURCE: JsonSchemaNode;
 export declare function isDocumentTool(tool: string): tool is keyof typeof DOCUMENT_PARAMETERS;
 export declare function documentOutput(tool: string): JsonSchemaNode | undefined;

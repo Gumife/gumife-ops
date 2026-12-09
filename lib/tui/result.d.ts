@@ -1,4 +1,3 @@
-export declare const BUSINESS_OUTCOMES: readonly ["completed", "planned", "rejected", "error", "partial", "unknown", "unconfirmed"];
 export type BusinessOutcome = typeof BUSINESS_OUTCOMES[number];
 interface ResultSummary {
     done?: number;

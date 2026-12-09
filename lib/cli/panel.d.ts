@@ -22,8 +22,6 @@
  * @module dsh-ops/cli/panel
  */
 import http from 'node:http';
-/** The only interface this command binds. */
-export declare const PANEL_SERVE_HOST = "127.0.0.1";
 /** One valid report found in a capture directory. */
 export interface PanelSession {
     /** File name inside the capture directory. */
@@ -65,41 +63,7 @@ export interface PanelCommandOptions {
     /** Loopback port; 0 (default) lets the kernel choose one. */
     port?: number;
 }
-/**
- * The capture directory used when the command line names none.
- * @param {string} [cwd] - the working directory to anchor it to.
- * @returns {string} the absolute default path.
- */
-export declare function defaultPanelDirectory(cwd?: string): string;
-/**
- * Read one capture directory without changing it: valid reports, their order,
- * and the files that look like reports but cannot be used.
- * @param {string} [raw] - the directory to inspect; defaults to {@link defaultPanelDirectory}.
- * @returns {PanelDirectory} what the directory currently holds.
- * @throws {Error} when the directory is absent, unreadable, or not a directory.
- */
-export declare function inspectPanelDirectory(raw?: string): PanelDirectory;
-/** The JSON index the page fetches for its session picker. */
-export declare function sessionIndex(directory: PanelDirectory): PanelSessionIndex;
-/**
- * Create the read-only server for one capture directory. It starts listening
- * only when the caller calls `listen`; {@link listenPanel} is the helper.
- * @param {object} options - the directory to serve.
- * @param {string} options.dir - absolute or relative capture directory.
- * @returns {http.Server} the server, not listening yet.
- * @throws {Error} when the directory is missing or not a directory.
- */
-export declare function createPanelServer({ dir }: {
-    dir: string;
 }): http.Server;
-/**
- * Listen on loopback and report the port the kernel chose (`0` = ephemeral).
- * @param {http.Server} server - the server from {@link createPanelServer}.
- * @param {{host?: string, port?: number}} [options] - interface and port; the host is loopback by contract.
- * @returns {Promise<number>} the bound port.
- */
-export declare function listenPanel(server: http.Server, { host, port }?: {
-    host?: string;
     port?: number;
 }): Promise<number>;
 /**

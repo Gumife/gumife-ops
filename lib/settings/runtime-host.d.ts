@@ -7,7 +7,6 @@ declare module '@deepseek-ai/cordis' {
         opsSettings: RuntimeActions;
     }
 }
-export declare function runtimeProcessRunner(subprocess: Pick<SubprocessRuntime, 'spawn'>, env?: NodeJS.ProcessEnv): RuntimeProcessRunner;
 export declare function mountRuntimeSettings(root: Context, options?: {
     config?: () => unknown;
 }): void;

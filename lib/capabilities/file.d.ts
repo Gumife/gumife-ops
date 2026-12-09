@@ -19,8 +19,6 @@ export declare const PARAMETERS: Readonly<{
     read_table: ParameterSchema;
 }>;
 export declare const OUTPUT: JsonSchemaNode;
-export declare const READ_FILES_OUTPUT: JsonSchemaNode;
-export declare const SEARCH_OUTPUT: JsonSchemaNode;
 /** Every projection declares the same canonical execution shape. */
 export declare function fileOutput(rawName: keyof typeof PARAMETERS): JsonSchemaNode;
 export declare const DESCRIPTIONS: Readonly<{

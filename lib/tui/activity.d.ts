@@ -32,8 +32,6 @@ export interface ActivityStore {
     subscribe(listener: () => void): () => void;
     dispose(): void;
 }
-export declare const ACTIVITY_DEFAULTS: Readonly<{
-    maxSessions: 32;
     maxActive: 128;
     recentLimit: 8;
 }>;

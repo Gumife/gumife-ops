@@ -28,14 +28,8 @@ type HelperResult = {
     error: string;
     stderr: string[];
 };
-/** Receipt schema written inside one provisioned shell's version directory. */
-export declare const SHELL_RECEIPT_VERSION = 1;
 /** The marker file a provisioned version directory carries. */
 export declare const SHELL_RECEIPT_FILE = ".provisioned.json";
-/** The archive shapes a pin may name, and how each is opened. */
-export declare const PIN_EXTRACTORS: readonly string[];
-/** The fields every pin must carry; `executableSha256` and the labels are optional. */
-export declare const PIN_REQUIRED_FIELDS: readonly string[];
 /**
  * The SHA-256 of one file, streamed so a 100 MB archive is never held in memory
  * twice.
@@ -43,45 +37,7 @@ export declare const PIN_REQUIRED_FIELDS: readonly string[];
  * @returns {string} the lowercase hex digest.
  */
 export declare function sha256File(file: string): string;
-/**
- * The last few non-empty lines of one stream, for a failure report.
- * @param {string|undefined} text - the stream.
- * @param {number} [count] - how many lines to keep.
- * @returns {string[]} the lines.
- */
-export declare function tailLines(text: string | undefined | null, count?: number): string[];
-/**
- * Run one helper program, and report the tail of its stderr when it fails.
- * @param {string} file - the program.
- * @param {string[]} args - its arguments.
- * @param {object} [options] - run inputs.
- * @param {string} [options.cwd] - working directory for the child.
- * @returns {{ok: true}|{error: string, stderr: string[]}} the outcome.
- */
-export declare function runTool(file: string, args: string[], { cwd }?: {
-    cwd?: string;
 }): HelperResult;
-/**
- * The proxy one environment names, in curl's own precedence.
- * @param {NodeJS.ProcessEnv} env - the environment to read.
- * @returns {string|undefined} the proxy URL, when one is named.
- */
-export declare function proxyFor(env: NodeJS.ProcessEnv): string | undefined;
-/**
- * Download one pinned asset with the platform's own `curl`.
- *
- * The child inherits this process's environment — curl reads the proxy
- * variables itself — and a named proxy is ALSO passed as `--proxy`, so the
- * answer does not depend on which of curl's own variables wins. `process.env` is
- * read, never written.
- * @param {object} options - download inputs.
- * @param {{url: string, assetFile: string}} options.pin - what to fetch.
- * @param {string} options.into - the directory to write the asset into.
- * @param {NodeJS.ProcessEnv} options.env - the environment to read.
- * @returns {{file: string}|{error: string, detail: string, stderr: string[]}} the asset, or why not.
- */
-export declare function curlAsset({ pin, into, env }: {
-    pin: Pick<ShellPin, 'url' | 'assetFile'>;
     into: string;
     env: NodeJS.ProcessEnv;
 }): {
@@ -91,28 +47,6 @@ export declare function curlAsset({ pin, into, env }: {
     detail: string;
     stderr: string[];
 };
-/**
- * A `tar` that can open a zip: Windows' own bsdtar, never the GNU tar a Git
- * installation puts on PATH.
- *
- * The distinction is not cosmetic. GNU tar cannot read a zip container, so
- * pointing it at the PowerShell archive fails with a message about a corrupt
- * archive rather than about the wrong program. `%SystemRoot%\System32\tar.exe`
- * is the bsdtar Windows 10 and newer ship, and its `--version` says so.
- * @param {NodeJS.ProcessEnv} env - the environment to locate it with.
- * @returns {string|undefined} the program, or undefined when there is none.
- */
-export declare function findZipCapableTar(env: NodeJS.ProcessEnv): string | undefined;
-/**
- * Unpack one verified asset into a version directory.
- * @param {object} options - unpack inputs.
- * @param {{extractor: string, extractTo: string}} options.pin - the pin.
- * @param {string} options.asset - the verified archive.
- * @param {string} options.target - the version directory.
- * @returns {{ok: true}|{error: string, stderr: string[]}} the outcome.
- */
-export declare function unpackAsset({ pin, asset, target }: {
-    pin: Pick<ShellPin, 'extractor' | 'extractTo'>;
     asset: string;
     target: string;
 }): HelperResult;
@@ -141,12 +75,6 @@ export declare function validatePin(value: unknown, index: number): ShellPin;
  */
 export declare function pinTable(file: string | undefined): ShellPin[];
 /**
- * Read one provision marker, or undefined when it is absent or unreadable.
- * @param {string} file - the marker file.
- * @returns {object|undefined} the parsed marker.
- */
-export declare function readShellReceipt(file: string): Record<string, unknown> | undefined;
-/**
  * Provision one pinned shell: download, verify, unpack, and record.
  *
  * Nothing outside the deployment is written: the asset lands in a fresh
@@ -160,19 +88,10 @@ export declare function readShellReceipt(file: string): Record<string, unknown> 
  * @param {boolean} options.dryRun - report what would happen, and download nothing.
  * @returns {boolean} whether this shell is provisioned (or already was).
  */
-/**
- * The receipt one provisioned version carries: what pin produced these bytes.
- * @param {object} pin - the validated pin.
- * @returns {string} the JSON document, with a trailing newline.
- */
-export declare function shellReceiptText(pin: ShellPin): string;
 export declare function provisionShell(pin: ShellPin, { force, dryRun }: {
     force: boolean;
     dryRun: boolean;
 }): boolean;
-/** Default Windows Bash provisioner; a custom --pin remains an explicit legacy operation. */
-export declare function provisionNiubash({ force, dryRun }: {
-    force: boolean;
     dryRun: boolean;
 }): boolean;
 /**

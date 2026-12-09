@@ -1,10 +1,6 @@
 import type { Context } from '../../adapter/dsh/types.js';
-/** The host plugin that declares one preset row. */
-export declare const PRESET_PLUGIN = "@deepseek-ai/dsh-agent-preset";
 /** The preset id the host preset registry publishes under. */
 export declare const PRESET_ID = "ops-ptc";
-/** The profile entry whose volatile `selectedDefault` names the default preset. */
-export declare const REGISTRY_NAMESPACE = "agent-preset-registry";
 /**
  * The shipped preset fragment, resolved from the compiled module (so
  * `lib/presets/ops-ptc/register.js` finds `<package>/presets/ops-ptc.patch.yml`).
@@ -70,17 +66,6 @@ export interface ResolvedAppBoot {
     readonly load: FragmentLoader;
 }
 /**
- * Every require anchor this process may resolve the host boot package from.
- *
- * The order is deliberate: this package's own tree first (a hoisted profile
- * copy), then the running host entry's real path, then whatever the profile
- * layer installed. Only the first and last can resolve a non-host copy; the
- * host entry is the authoritative one.
- * @param hostEntryPath - entry to anchor on; defaults to {@link hostEntry}.
- * @returns absolute anchor paths, in priority order.
- */
-export declare function appBootAnchors(hostEntryPath?: string): string[];
-/**
  * Resolve and load the host boot package that owns `loadOverlayPatches`.
  *
  * A bare import from this installed package misses the host copy in a profile
@@ -91,23 +76,6 @@ export declare function appBootAnchors(hostEntryPath?: string): string[];
  * @returns the resolved module file and its loader, or undefined when no copy loads.
  */
 export declare function resolveAppBoot(hostEntryPath?: string): Promise<ResolvedAppBoot | undefined>;
-/**
- * Find the ops-ptc declaration in one parsed patch list.
- * @param patches - the parsed loader patch entries.
- * @returns the preset definition, or undefined when no row declares the preset.
- * @throws when the row declares the preset but carries no child plugin list.
- */
-export declare function definitionFromPatches(patches: readonly unknown[]): PresetDefinition | undefined;
-/**
- * Parse the fragment and read the ops-ptc definition.
- *
- * Every failure is a warning: a missing, unreadable or malformed fragment only
- * costs this preset, it must never take the plugin row (and its tools) down.
- * @param options - test seams; production passes none.
- * @param root - the row context that owns the warning sink.
- * @returns the definition, or undefined when the preset cannot be registered.
- */
-export declare function readOpsPtcDefinition(options: RegistrationOptions, root: Context): Promise<PresetDefinition | undefined>;
 /**
  * Register the ops-ptc preset once the host registry is available.
  *

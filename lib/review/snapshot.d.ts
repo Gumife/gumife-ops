@@ -6,8 +6,6 @@ export interface SnapshotInput {
     workflow?: string;
     checkout?: string;
 }
-export declare function validateSnapshot(input: SnapshotInput): SnapshotInput & {
-    base: string;
     workflow: string;
 };
 /** Every request is fresh; memoization only shares identical reads within this invocation. */

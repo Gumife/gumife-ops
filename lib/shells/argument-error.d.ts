@@ -18,8 +18,6 @@
  *
  * @module dsh-ops/shells/argument-error
  */
-/** The `code` {@link BashArgumentError} carries, for refusals that lost their type. */
-export declare const BASH_ARGUMENT_ERROR_CODE = "INVALID_BASH_ARGUMENT";
 /**
  * One `ops_bash` argument this tool cannot run with.
  *

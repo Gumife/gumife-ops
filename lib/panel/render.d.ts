@@ -9,8 +9,6 @@
  *
  * @module dsh-ops/panel/render
  */
-/** The published viewer asset, resolved from this module rather than the cwd. */
-export declare const PANEL_TEMPLATE_URL: URL;
 /**
  * The viewer HTML: a static page that reads a JSON document and inlines none.
  * @returns {string} the template text.

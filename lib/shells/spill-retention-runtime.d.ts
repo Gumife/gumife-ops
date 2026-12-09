@@ -38,14 +38,6 @@ export interface SpillRuntime {
     dispose(): void;
 }
 /**
- * Build one runtime: an activation pass, a bounded interval, and a pass every
- * N settlements. Timers are unref'ed so retention never keeps a host alive.
- * @param config - the resolved retention configuration.
- * @param options - seams and schedule overrides.
- * @returns the runtime handle.
- */
-export declare function createSpillRetentionRuntime(config: SpillRetentionConfig, options?: SpillRuntimeOptions): SpillRuntime;
-/**
  * Mount the process-wide runtime for one component row. Several rows (the four
  * presets mount the same assembly) share one timer through a refcount.
  * Automatic passes are off when the operator disabled them or chose report-only.

@@ -49,8 +49,4 @@ export interface OpsPanelProps<Node = unknown, Component = unknown> {
     width: number;
     height: number;
 }
-export declare const ACTIVITY_FILTERS: readonly ["all", "running", "anomalies"];
-/** Local pages of bounded retained metadata, never result pages or session-history reads. */
-export declare function activityView(snapshot: ActivitySnapshot, lang?: string, height?: number, options?: ActivityViewOptions): ActivityView;
-export declare function activityLines(snapshot: ActivitySnapshot, lang?: string, height?: number): string[];
 export declare function createOpsPanel(store: ActivityStore, attention: AttentionStore): <Node, Component>({ React, ui, host, width, height }: OpsPanelProps<Node, Component>) => Node;

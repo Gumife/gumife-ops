@@ -38,19 +38,6 @@ export declare function sessionWorkdir(args: {
         cwd?: string;
     };
 } | undefined): {} | undefined;
-/**
- * The canonical value one refusing bash layer settles on.
- *
- * It is a complete `BASH_OUTPUT_SCHEMA` value rather than a bare `{ error }`.
- * The host validates every returned value against the schema this tool registers
- * (`ToolRuntime.createSuccessResult` → `validateJsonSchemaValue`) and throws
- * `ToolOutputError` — "returned invalid output" — for a value missing
- * `timedOut`/`timeoutMs`/`stdout`/`stderr`, which is exactly how a real failure's
- * cause was lost (#235).
- * @param {unknown} error - the failure the executor raised.
- * @returns {object} the settled value, still to be stamped with `status`.
- */
-export declare function bashRefusalValue(error: unknown): ShellResult;
 /** A row's per-Agent permission to publish its bash layer. */
 export interface BashGate {
     /** Whether the row owns this Agent's mode. */

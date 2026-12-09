@@ -1,15 +1,9 @@
 export declare const PRESET_ID = "ops-ptc";
 export declare const PRESET_ROW_ID = "preset-ops-ptc";
-export declare const PRESET_NAME = "OPS (PTC)";
-export declare const PRESET_DESCRIPTION: string;
-export declare const PRESET_ORDER = 6;
 export declare const PRESET_SOURCE = "@deepseek-ai/dsh-web-app/presets/ptc.patch.yml";
-export declare const PRESET_SOURCE_VERSION_FILE = "@deepseek-ai/dsh-web-app/package.json";
-export declare const PRESET_HOST_ROOT_DEFAULT: string;
 export declare const sha256: (text: string) => string;
 export declare const hostRoot: () => string;
 export declare const hostPresetPath: (root?: string) => string;
-export declare const hostVersionPath: (root?: string) => string;
 export declare function readHostPreset(root?: string): Promise<string | undefined>;
 export declare function readHostVersion(root?: string): Promise<string | undefined>;
 export declare function recordedSourceSha(presetText: string): string | undefined;

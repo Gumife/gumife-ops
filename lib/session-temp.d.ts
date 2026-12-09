@@ -1,5 +1,3 @@
-/** The prefix every session directory shares, so an operator can find and prune them. */
-export declare const SESSION_TEMP_PREFIX = "dsh-ops-session-";
 /**
  * The directory this session owns below the system temporary root.
  * @param {string} sessionId - the authoritative session identity.

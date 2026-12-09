@@ -344,12 +344,6 @@ type TarEntry = {
     bytes: Buffer;
     link: string;
 };
-/** Reject Windows aliases, traversal, ADS, and absolute paths before any filesystem write. */
-export declare function safeNiubashMember(name: string): string;
-/** Minimal strict ustar reader: no external extractor, symlinks, devices, PAX, or path rewriting. */
-export declare function readNiubashTar(tar: Buffer): TarEntry[];
-/** The archive hash is checked before decompression; every file is checked against the frozen inventory. */
-export declare function verifiedNiubashArchive(archive: string): Map<string, Buffer<ArrayBufferLike>>;
 export declare const NIUBASH_EXECUTION_DIRECTORIES: string[];
 /** One regular file of the expected size, judged by metadata alone. */
 export declare function expectNiubashFile(directory: string, name: string, size: number): void;

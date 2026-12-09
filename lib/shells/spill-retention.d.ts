@@ -40,12 +40,6 @@ export declare const DEFAULT_SPILL_SWEEP_ENABLED = true;
 export declare const SPILL_SWEEP_INTERVAL_MS: number;
 /** Settlements between two bounded passes; each pass is capped independently. */
 export declare const SPILL_SETTLEMENTS_PER_SWEEP = 256;
-/** Hard cap on files one pass may unlink, so activation never stalls on I/O. */
-export declare const MAX_SPILL_FILES_PER_PASS = 64;
-/** The host's private spill directory name: prefix plus `mkdtemp`'s six characters. */
-export declare const SPILL_DIRECTORY_PATTERN: RegExp;
-/** The host's exact per-stream file name. */
-export declare const SPILL_FILE_PATTERN: RegExp;
 /** The three operator-facing retention keys, resolved. */
 export interface SpillRetentionConfig {
     /** Files whose mtime is older than this many days are evicted; 0 reports only. */
@@ -55,8 +49,6 @@ export interface SpillRetentionConfig {
     /** Whether an active component runs automatic passes. */
     sweepEnabled: boolean;
 }
-/** Defaults applied when a caller has no resolved configuration. */
-export declare const DEFAULT_SPILL_RETENTION: SpillRetentionConfig;
 /** One eligible file observed at a pass. */
 export interface SpillObservation {
     path: string;
@@ -108,8 +100,6 @@ export interface SpillFilesystem {
     stat(file: string): SpillStats;
     unlink(file: string): void;
 }
-/** The production seam. */
-export declare const NODE_SPILL_FILESYSTEM: SpillFilesystem;
 /** One read-only or mutating pass. */
 export interface SpillPassOptions {
     config?: SpillRetentionConfig;
@@ -156,17 +146,6 @@ export interface SpillReport {
     /** Set when the pass could not even resolve the temporary directory. */
     fatal?: string;
 }
-/**
- * The pure eviction decision.
- *
- * Expired files go first, then the oldest remaining files until the byte
- * budget is met; both are capped by `maxFilesPerPass`. A file whose mtime is
- * exactly `now - retentionMs` is kept: the window is strictly older-than.
- * @param observed - every eligible file the pass could see.
- * @param options - clock, window, budget and cap.
- * @returns the plan; it never mutates the input.
- */
-export declare function planSpillEviction(observed: readonly SpillObservation[], options: SpillEvictionOptions): SpillEvictionPlan;
 /**
  * Observe the ledger and its files without changing anything.
  * @param options - configuration and seams.

@@ -2,8 +2,6 @@
 import type { SandboxExecutionPolicy, SandboxMode } from './adapter/dsh/types.js';
 export type AuthorityPolicy = Pick<SandboxExecutionPolicy, 'mode' | 'workspaceRoot'>;
 export declare const MODES: readonly SandboxMode[];
-export declare function permissionError(policy: AuthorityPolicy, operation: string, required?: SandboxMode, message?: string, nextAction?: string): {
-    code: "POLICY_DENIED";
     phase: "preflight";
     retryable: false;
     effectState: "none";

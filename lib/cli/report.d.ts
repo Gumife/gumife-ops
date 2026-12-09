@@ -72,30 +72,6 @@ export declare function fastctxDataDir(): string;
  * @throws {Error} when the file cannot be read, does not parse, or is not an object.
  */
 export declare function readRowConfig(file: string | undefined): Record<string, unknown>;
-/**
- * The native worker resolution as a report value — the same `resolveWorker` the
- * file component runs at mount, including the packaged runtime's provenance
- * check. Nothing is spawned; the resolver's own error text explains a miss.
- * @param {import('../config.js').ResolvedConfig} config - the plugin configuration.
- * @returns {{resolved: boolean, executable: string|null, source: string|null, error: string|null}} the report value.
- */
-export declare function workerReport(config: ResolvedConfig): WorkerReport;
-/**
- * One shell rung as a report value: `executable` is null exactly when the rung
- * is unavailable, and `detail` is the resolver's own reason either way.
- * @param {import('../shells.js').ShellResolution} resolution - the rung's resolution.
- * @returns {{available: boolean, executable: string|null, source: string, detail: string}} the report value.
- */
-export declare function shellReport(resolution: ShellResolution): ShellReport;
-/**
- * Static payload compatibility only: read-only / workspace-write sessions
- * accept only the pinned MSYS the IPC proxies were verified against (#42).
- * This does not establish image integrity or successful runtime startup.
- * @param {import('../shells.js').ShellResolution} resolution - the bash rung.
- * @returns {{compatible: boolean, reason: string}|null} null when there is no bash to check.
- */
-export declare function restrictedReport(resolution: ShellResolution): {
-    compatible: boolean;
     reason: string;
 } | null;
 /**
@@ -132,12 +108,6 @@ export declare function ladderFor({ worker, shells, config }: {
     bash: boolean;
     pwsh: boolean;
 };
-/**
- * Print one ladder report for a human.
- * @param {object} report - the report value `commandLadder` assembled.
- * @returns {void}
- */
-export declare function printLadder(report: LadderReport): void;
 /**
  * `ladder`: report what this deployment resolves and which rungs the model is
  * actually told it can reach — the three questions a missing bundled shell

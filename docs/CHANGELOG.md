@@ -35,7 +35,15 @@ upstream releases verbatim.
 - 本地改动：结算失败不再被静默吃掉。一轮清扫既结算 pending 记录又回收根时，清扫自己的错误列表会覆盖掉
   结算那句消息；而且回收路径不问记录到底删没删，就把根记成已结算。现在结算与清扫共用同一个可注入的
   完成接口，消息改为追加而不是替换，只有记录确实消失才计入已结算。
-- Five more surfaces now have generated-sequence properties instead of examples: an envelope budget
+- The lib export surface shrank from 1,082 names to 898: 154 exports that only their own file used
+  lost the `export` keyword, 30 declarations nothing used at all were deleted (210 lines), and 655
+  stale `export declare` lines left behind in 74 `.d.ts` files went with them. A new
+  `test/local/public-surface.test.mjs` holds the surface to a budget of 900 and fails on any export
+  that nothing outside its own file references, so the sprawl cannot come back quietly.
+- 本地改动：lib 的导出面从 1082 个降到 898 个——154 个只有自己文件在用的导出去掉 export、30 个完全没人用的
+  声明直接删掉（210 行），顺带清掉 74 个 .d.ts 里遗留的 655 行 export declare。新增
+  `test/local/public-surface.test.mjs`：导出总数有 900 的预算门，任何「自己文件之外没人引用」的导出直接判失败，
+  防止这批代码再悄悄长回来。 an envelope budget
   is always the clamped timeout and the fixed byte ceiling, a spilled receipt keeps a bounded preview
   and counts what it dropped, batch overlap advice is irreflexive and symmetric and names both
   operands, the path algebra stays reflexive/antisymmetric/non-escaping, and the gate log never
