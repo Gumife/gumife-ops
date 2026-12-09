@@ -26,7 +26,9 @@ fs.mkdirSync(cacheDir);
 fs.mkdirSync(registryDir);
 setCleanupRegistryDir(registryDir);
 const budget = { sweepEnabled: true, maxAgeMs: 0, maxRoots: 0, maxTotalBytes: 0 };
-const cacheRoot = (hex) => path.join(dir, 'dsh-ops-results-' + hex.repeat(64));
+// Production keeps these roots inside the configured cache directory; a root built beside it is
+// settled by the ledger loop but invisible to the sweep walk.
+const cacheRoot = (hex) => path.join(cacheDir, 'dsh-ops-results-' + hex.repeat(64));
 const record = (root, now) => registerCleanupRoot(root, { sessionHeading: 'a'.repeat(64), workspaceRoot: dir }, now ?? Date.now());
 /** The ledger file that carries one root; the name is a sha256 the module does not export. */
 const recordFileFor = (target) => {
@@ -56,7 +58,11 @@ const dataRoot = cacheRoot('c');
 const liveRoot = cacheRoot('d');
 const foreignRoot = path.join(dir, 'dsh-GaL02X');
 for (const root of [emptyRoot, dataRoot, liveRoot, foreignRoot]) fs.mkdirSync(root);
-fs.writeFileSync(path.join(dataRoot, 'payload.json'), '{}');
+// A real root holds one session shard with a snapshot inside it: anything else at the root is
+// `unknown-entry` to the walk, which would make the data count untestable.
+const dataShard = path.join(dataRoot, 's-' + 'b'.repeat(64));
+fs.mkdirSync(dataShard);
+fs.writeFileSync(path.join(dataShard, '0123abcd-0000-4000-8000-000000000000.json'), '{}');
 fs.writeFileSync(path.join(foreignRoot, 'all.out'), 'spill');
 const twoDaysAgo = Date.now() - 2 * 24 * 60 * 60 * 1000;
 for (const root of [emptyRoot, goneRoot, dataRoot, liveRoot]) record(root);
@@ -81,6 +87,14 @@ ok('a refused delete reports false and keeps the entry on disk',
 fs.rmSync(stuckFile, { recursive: true, force: true });
 
 const report = runResultCacheGc({ dir: cacheDir, budget, apply: false });
+// The sweep and the settle loop are two different code paths: a record whose root sits outside
+// `cacheDir` is still settled by the ledger loop while the walk sees nothing, so the state counts
+// would silently stay zero. These three assertions pin the walk, not just the ledger.
+ok('the sweep walks the roots the ledger names', report.scanned === 3, String(report.scanned));
+ok('it classifies what it saw',
+    report.states.empty === 1 && report.states.data === 1 && report.states.live === 1, JSON.stringify(report.states));
+ok('a data-bearing root is counted with its bytes',
+    report.roots === 2 && report.totalBytes >= 2, JSON.stringify({ roots: report.roots, bytes: report.totalBytes }));
 ok('the pass settles the empty and the missing record', report.settled === 2, JSON.stringify({ settled: report.settled, failed: report.failed }));
 // A record whose file cannot even be read is invisible to the pass (the reader skips it), so the
 // count below is the readable set only. The "refused delete is not settled" contract is pinned on
