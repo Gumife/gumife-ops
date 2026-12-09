@@ -147,3 +147,17 @@ test('a test run never writes the operator state directory', () => {
     assert.equal(healthFile({ DSH_OPS_RESIDENT_HEALTH: 'C:/tmp/h.json' }, 'x'), 'C:/tmp/h.json');
     assert.match(healthFile({}, 'app.mjs'), /resident-health\.json$/);
 });
+
+test('deaths and rebuilds are counted, not just pool width', () => {
+    resetHealth();
+    recordPool('bash', { instances: 1, peak: 2, busy: 0, spawns: 3, deaths: 1, timeouts: 0, restarts: 2 });
+    const state = healthSnapshot().channels.bash;
+    assert.equal(state.spawns, 3, 'a channel that rebuilt three times reads as three');
+    assert.equal(state.deaths, 1);
+    assert.equal(state.timeouts, 0);
+    assert.equal(state.restarts, 2, 'the pool calls it restartLimit, the snapshot calls it restarts');
+    recordPool('bash', { spawns: 4 });
+    assert.equal(healthSnapshot().channels.bash.spawns, 4, 'one changed counter is enough to move the record');
+    assert.equal(healthSnapshot().channels.bash.deaths, 1, 'fields left out of the update keep their value');
+});
+

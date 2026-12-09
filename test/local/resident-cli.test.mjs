@@ -27,3 +27,18 @@ test('a snapshot written before the counters existed still renders', () => {
     assert.match(bash, /last busy at y/);
     assert.equal(bash.includes('instances'), false);
 });
+
+test('the report adds the rebuild counters under the width', () => {
+    const withCounters = {
+        at: 'x',
+        pid: 7,
+        channels: { bash: { path: 'resident', frames: 9, fallbacks: 0, reasons: {}, instances: 1, peak: 2, busy: 0, spawns: 2, deaths: 0, timeouts: 0, restarts: 1 } },
+    };
+    const lines = renderHealth(withCounters, 'f').split('\n');
+    const bash = lines.findIndex((line) => line.trimStart().startsWith('bash'));
+    assert.match(lines[bash + 1], /spawns 2, deaths 0, timeouts 0, restarts 1/);
+    const plain = renderHealth(snapshot, 'f').split('\n');
+    const file = plain.find((line) => line.trimStart().startsWith('file'));
+    assert.equal(file.includes('spawns'), false, 'a channel with no counters gains no extra line');
+});
+
