@@ -229,6 +229,8 @@ dsh-ops provision-shells [--bash] [--pwsh] [--force] [--dry-run] [--pin <file>]
                                 their digests, and install them under <DSH_HOME>/dsh-ops/shells
 dsh-ops panel [--serve] [dir] [--port <n>]
                                 Serve the panel viewer and capture reports over loopback
+dsh-ops doctor [--json]
+                                Read every runtime artefact once and name what is unhealthy
 ```
 
 With `--profile`, install/uninstall delegate to the official DSH profile manager.
@@ -256,6 +258,35 @@ same-directory `fetch`; under any static server, append `?data=<sessionId>.json`
 
 Capture writes inside the conversation's own working directory. Add `.dsh-ops/` to that project's
 `.gitignore` before committing: reports contain prompts, conversation text and tool output.
+
+### Doctor
+
+`dsh-ops doctor` reads what this plugin writes at run time, once, and says which part is not
+healthy and what fixes it. It never writes, deletes or spawns a worker, so it is safe to run while
+the host is working:
+
+```console
+$ dsh-ops doctor
+dsh-ops doctor (dsh-ops/doctor@1)
+  home       C:\Users\me\.dsh
+  payload       ok    win32-x64 0.6.0-local.1, sha256 a5255d6dfc00 matches the receipt
+  capabilities  ok    1 binaries cached, frames and bash enabled
+  resident      warn  bash resident (28 frames, 1 fallbacks) from pid 86496; bash fell back 1 time(s), last: restart-limit
+                      -> Read the reason with: dsh-ops resident
+  cache         ok    0 B reclaimable in 9566 files
+  ledger        warn  1 of 200 recent records are errors; last kernel:kernel:result cleanup-failed
+                      -> Tail the ledger: C:\Users\me\.dsh\dsh-ops\publication\publication.jsonl
+  gate          ok    last verdict pass at 2026-12-09T04:56:37.890Z
+  disk          ok    358 MB in 4818 files, 0 B reclaimable
+  summary       ok    5 ok, 2 warn, 0 fail, 0 skip
+```
+
+Seven checks, each of which can also say `skip` when its input does not exist yet (no ledger, no
+snapshot, no verdict): `payload` compares the worker on disk with its receipt, `capabilities`
+notices a cache entry that predates the bash channel, `resident` reads the per-channel health
+snapshot, `cache` and `disk` report reclaimable bytes, `ledger` counts errors in the last 24 hours
+and `gate` reads the last delivery-gate verdict. A `fail` exits 1 so a script can gate on it;
+warnings print and exit 0, because "worth reading" is not "broken".
 
 ### Environment variables
 

@@ -1,0 +1,175 @@
+/** The one command an operator runs before believing anything else: each check names its fix. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DOCTOR_SCHEMA, doctorExitCode, doctorReport, renderDoctor } from '../../lib/cli/doctor.js';
+
+function fixture(options = {}) {
+    const root = mkdtempSync(join(tmpdir(), 'ops-doctor-'));
+    const home = join(root, 'home');
+    const state = join(root, 'state');
+    const pkg = join(root, 'pkg');
+    const tmpRoot = join(root, 'tmp');
+    const workspace = join(root, 'ws');
+    for (const dir of [home, state, tmpRoot, workspace])
+        mkdirSync(dir, { recursive: true });
+    mkdirSync(join(pkg, 'runtime', 'win32-x64'), { recursive: true });
+    const body = options.binaryBody ?? 'worker-bytes';
+    writeFileSync(join(pkg, 'runtime', 'win32-x64', 'dsh-ops-worker.exe'), body);
+    const sha = createHash('sha256').update(body).digest('hex');
+    writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: 'fixture', version: options.packageVersion ?? '1.0.0' }));
+    writeFileSync(join(pkg, 'runtime', 'win32-x64', 'provenance.json'), JSON.stringify({
+        version: options.receiptVersion ?? '1.0.0',
+        executable: 'dsh-ops-worker.exe',
+        sha256: options.receiptSha ?? sha,
+    }));
+    const env = {
+        DSH_HOME: home,
+        DSH_OPS_CAPABILITY_CACHE: join(state, 'capabilities.json'),
+        DSH_OPS_RESIDENT_HEALTH: join(state, 'resident-health.json'),
+        DSH_OPS_PUBLICATION_LOG: join(state, 'publication.jsonl'),
+        DSH_OPS_GATE_LOG: join(state, 'verdicts.jsonl'),
+    };
+    const write = (name, value) => writeFileSync(join(state, name), typeof value === 'string' ? value : JSON.stringify(value));
+    const run = (extra = {}) => doctorReport({ env, home, packageRoot: pkg, platform: 'win32', arch: 'x64', tmpRoot, workspace, ...extra });
+    return { root, home, state, pkg, env, write, run, cleanup: () => rmSync(root, { recursive: true, force: true }) };
+}
+
+const check = (report, id) => report.checks.find((item) => item.id === id);
+const ids = (report) => report.checks.map((item) => item.id);
+
+test('a clean install passes every check it can read', () => {
+    const box = fixture();
+    try {
+        box.write('capabilities.json', { abc123: { serve: true, bash: true, at: new Date().toISOString() } });
+        box.write('resident-health.json', { at: new Date().toISOString(), pid: 42, channels: { bash: { path: 'resident', frames: 4, fallbacks: 0 }, file: { path: 'resident', frames: 2, fallbacks: 0 } } });
+        const report = box.run();
+        assert.equal(report.schema, DOCTOR_SCHEMA);
+        assert.deepEqual(ids(report), ['payload', 'capabilities', 'resident', 'cache', 'ledger', 'gate', 'disk']);
+        assert.equal(check(report, 'payload').state, 'ok');
+        assert.match(check(report, 'payload').detail, /sha256 .* matches the receipt/);
+        assert.equal(check(report, 'capabilities').state, 'ok');
+        assert.equal(check(report, 'resident').state, 'ok');
+        assert.match(check(report, 'resident').detail, /bash resident/);
+        assert.equal(check(report, 'ledger').state, 'skip', 'no ledger has been written yet');
+        assert.equal(check(report, 'gate').state, 'skip', 'no verdict has been written yet');
+        assert.equal(report.summary.fail, 0);
+        assert.equal(doctorExitCode(report), 0);
+    }
+    finally { box.cleanup(); }
+});
+
+test('a payload that does not match its receipt fails the report', () => {
+    const box = fixture({ receiptSha: 'de'.repeat(32) });
+    try {
+        const report = box.run();
+        const payload = check(report, 'payload');
+        assert.equal(payload.state, 'fail');
+        assert.match(payload.detail, /the receipt says dedede/);
+        assert.equal(report.summary.fail, 1);
+        assert.equal(doctorExitCode(report), 1, 'a failure must reach the exit code');
+    }
+    finally { box.cleanup(); }
+});
+
+test('a receipt for another release is a failure, not a warning', () => {
+    const box = fixture({ receiptVersion: '0.9.0' });
+    try {
+        assert.equal(check(box.run(), 'payload').state, 'fail');
+    }
+    finally { box.cleanup(); }
+});
+
+test('a cache entry from before the bash channel is a warning', () => {
+    const box = fixture();
+    try {
+        box.write('capabilities.json', { abc123: { serve: true, at: new Date().toISOString() } });
+        const stale = check(box.run(), 'capabilities');
+        assert.equal(stale.state, 'warn');
+        assert.match(stale.detail, /predate the bash channel/);
+        box.write('capabilities.json', { abc123: { serve: true, bash: false, at: new Date().toISOString() } });
+        const off = check(box.run(), 'capabilities');
+        assert.equal(off.state, 'warn');
+        assert.match(off.detail, /bash channel off/);
+        box.write('capabilities.json', {});
+        assert.equal(check(box.run(), 'capabilities').state, 'warn', 'an empty map is not a healthy cache');
+    }
+    finally { box.cleanup(); }
+});
+
+test('a stale snapshot with a recent fallback says both', () => {
+    const box = fixture();
+    try {
+        const now = Date.now();
+        box.write('resident-health.json', {
+            at: new Date(now - 2 * 60 * 60 * 1000).toISOString(),
+            pid: 7,
+            channels: { bash: { path: 'resident', frames: 9, fallbacks: 3, lastReason: 'busy', lastAt: new Date(now - 60 * 1000).toISOString() } },
+        });
+        const resident = check(box.run(), 'resident');
+        assert.equal(resident.state, 'warn');
+        assert.match(resident.detail, /fell back 3 time\(s\), last: busy/);
+        assert.match(resident.detail, /min old/);
+    }
+    finally { box.cleanup(); }
+});
+
+test('a fallback older than the window is history', () => {
+    const box = fixture();
+    try {
+        const now = Date.now();
+        box.write('resident-health.json', {
+            at: new Date(now).toISOString(),
+            pid: 7,
+            channels: { bash: { path: 'resident', frames: 9, fallbacks: 3, lastReason: 'busy', lastAt: new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString() } },
+        });
+        assert.equal(check(box.run(), 'resident').state, 'ok');
+    }
+    finally { box.cleanup(); }
+});
+
+test('only recent ledger errors count', () => {
+    const box = fixture();
+    try {
+        const now = Date.now();
+        const records = [
+            JSON.stringify({ at: new Date(now - 2 * 24 * 60 * 60 * 1000).toISOString(), kind: 'error', layer: 'kernel', site: 'kernel:result', reason: 'cleanup-failed' }),
+            JSON.stringify({ at: new Date(now).toISOString(), kind: 'publish', layer: 'ptc', site: 'ptc:register' }),
+        ].join('\n');
+        box.write('publication.jsonl', records + '\n');
+        assert.equal(check(box.run(), 'ledger').state, 'ok', 'old errors are history');
+        box.write('publication.jsonl', records + '\n' + JSON.stringify({ at: new Date(now - 3600 * 1000).toISOString(), kind: 'error', layer: 'shell', site: 'shell:reconcile', reason: 'attach-failed' }) + '\n');
+        const ledger = check(box.run(), 'ledger');
+        assert.equal(ledger.state, 'warn');
+        assert.match(ledger.detail, /shell:shell:reconcile attach-failed/);
+    }
+    finally { box.cleanup(); }
+});
+
+test('the last gate verdict decides, and a pass clears a warning', () => {
+    const box = fixture();
+    try {
+        box.write('verdicts.jsonl', JSON.stringify({ at: new Date().toISOString(), verdict: 'unavailable', reason: 'prompt-section' }) + '\n');
+        const warned = check(box.run(), 'gate');
+        assert.equal(warned.state, 'warn');
+        assert.match(warned.detail, /unavailable \(prompt-section\)/);
+        box.write('verdicts.jsonl', JSON.stringify({ at: new Date().toISOString(), verdict: 'pass' }) + '\n');
+        assert.equal(check(box.run(), 'gate').state, 'ok');
+    }
+    finally { box.cleanup(); }
+});
+
+test('the rendered report names each check and its fix', () => {
+    const box = fixture({ receiptSha: 'de'.repeat(32) });
+    try {
+        const text = renderDoctor(box.run());
+        assert.match(text, /dsh-ops doctor \(dsh-ops\/doctor@1\)/);
+        assert.match(text, /payload +fail/);
+        assert.match(text, /-> /, 'a failed check carries the command that fixes it');
+        assert.match(text, /summary +FAIL/);
+    }
+    finally { box.cleanup(); }
+});
