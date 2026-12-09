@@ -150,11 +150,12 @@ test('a test run never writes the operator state directory', () => {
 
 test('deaths and rebuilds are counted, not just pool width', () => {
     resetHealth();
-    recordPool('bash', { instances: 1, peak: 2, busy: 0, spawns: 3, deaths: 1, timeouts: 0, restarts: 2 });
+    recordPool('bash', { instances: 1, peak: 2, busy: 0, spawns: 3, deaths: 1, timeouts: 0, aborts: 1, restarts: 2 });
     const state = healthSnapshot().channels.bash;
     assert.equal(state.spawns, 3, 'a channel that rebuilt three times reads as three');
     assert.equal(state.deaths, 1);
     assert.equal(state.timeouts, 0);
+    assert.equal(state.aborts, 1, 'a cancelled frame is its own number, not a death');
     assert.equal(state.restarts, 2, 'the pool calls it restartLimit, the snapshot calls it restarts');
     recordPool('bash', { spawns: 4 });
     assert.equal(healthSnapshot().channels.bash.spawns, 4, 'one changed counter is enough to move the record');

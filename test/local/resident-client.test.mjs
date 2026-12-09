@@ -41,7 +41,12 @@ function fakeSubprocess(options = {}) {
                         catch {
                             frame = line;
                         }
-                        setImmediate(() => output.write(JSON.stringify({ status: 'completed', frame }) + '\n'));
+                        if (options.delayMs > 0) {
+                            setTimeout(() => output.write(JSON.stringify({ status: 'completed', frame }) + '\n'), options.delayMs);
+                        }
+                        else {
+                            setImmediate(() => output.write(JSON.stringify({ status: 'completed', frame }) + '\n'));
+                        }
                     }
                 });
                 return {
@@ -249,8 +254,37 @@ test('a served frame records the pool counters that used to have no reader', asy
         assert.equal(state.spawns, 1, 'one process paid for this channel');
         assert.equal(state.deaths, 0);
         assert.equal(state.timeouts, 0);
+        assert.equal(state.aborts, 0);
         assert.equal(state.restarts, 0, 'a healthy pool reports zero rebuilds instead of staying silent');
         assert.equal(JSON.parse(readFileSync(file, 'utf8')).channels.file.spawns, 1, 'and the number reaches the file, not just memory');
+    }
+    finally {
+        closeResidents();
+        if (previous === undefined) delete process.env.DSH_OPS_RESIDENT_HEALTH;
+        else process.env.DSH_OPS_RESIDENT_HEALTH = previous;
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+
+test('a cancelled frame reaches the snapshot as an abort, not as silence', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ops-client-abort-'));
+    const file = join(dir, 'health.json');
+    const previous = process.env.DSH_OPS_RESIDENT_HEALTH;
+    process.env.DSH_OPS_RESIDENT_HEALTH = file;
+    try {
+        resetHealth();
+        const service = fakeSubprocess({ delayMs: 400 });
+        const controller = new AbortController();
+        const pending = callWorker({ subprocess: service, binary: 'fake-abort', cwd: '.', spec: oneShotSpec(), input: 'frame', timeoutMs: 5000, graceMs: 100, config: {}, signal: controller.signal });
+        setTimeout(() => controller.abort(), 80);
+        const result = await pending;
+        closeResidents();
+        assert.equal(result.interrupted, true);
+        const state = healthSnapshot().channels.file;
+        assert.equal(state.aborts, 1, 'the cancellation the operator asked for is counted');
+        assert.equal(state.deaths, 0, 'and it is not reported as a dead worker');
+        assert.equal(state.timeouts, 0, 'nor as the pool budget expiring');
     }
     finally {
         closeResidents();

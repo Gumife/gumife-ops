@@ -161,3 +161,18 @@ test('a worker killed between frames is a death, not just a silent new spawn', a
     }
 });
 
+
+test('a frame the caller cancels is an abort, not a death', async () => {
+    const worker = resident();
+    const controller = new AbortController();
+    const slow = worker.request(JSON.stringify({ op: 'slow', ms: 3000 }), { timeoutMs: 5000, signal: controller.signal });
+    setTimeout(() => controller.abort(), 80);
+    const result = await slow;
+    const stats = worker.stats();
+    worker.close();
+    assert.equal(result.interrupted, true);
+    assert.equal(stats.aborts, 1, 'the cancelled frame is counted where it was cancelled');
+    assert.equal(stats.deaths, 0, 'retiring on purpose is not a death');
+    assert.equal(stats.timeouts, 0, 'and it is not the pool budget expiring either');
+});
+
