@@ -67,11 +67,12 @@ Usage:
   dsh-ops resident [status] [--json]
                                   Report whether the resident worker path is in use per channel, and
                                   the last reason a call fell back to the host one-shot path. Read-only
-  dsh-ops doctor [--json]
+  dsh-ops doctor [--json] [--quick]
                                   Read every runtime artefact once (payload receipt, capability cache,
                                   resident health, cache, publication ledger, delivery-gate verdicts,
                                   disk) and say which check is unhealthy and what fixes it. Read-only;
-                                  exits 1 when a check fails, warnings still exit 0
+                                  exits 1 when a check fails, warnings still exit 0. --quick skips the
+                                  two inventory walks (cache, disk) so a gate can run it every turn
   dsh-ops panel [--serve] [dir] [--port <n>]
                                   Serve the panel viewer and capture reports over loopback
                                   (default: ./.dsh-ops/panel, latest session preselected)
@@ -164,6 +165,7 @@ async function main() {
       port: { type: 'string' },
       target: { type: 'string' },
       sweep: { type: 'boolean', default: false },
+      quick: { type: 'boolean', default: false },
       kind: { type: 'string', multiple: true },
       root: { type: 'string', multiple: true },
     },
@@ -195,7 +197,7 @@ async function main() {
     case 'resident':
       return commandResident({ action: positionals[1], json: values.json === true })
     case 'doctor':
-      return commandDoctor({ json: values.json === true })
+      return commandDoctor({ json: values.json === true, quick: values.quick === true })
     case 'panel': {
       const port = values.port === undefined ? 0 : Number(values.port)
       if (!Number.isSafeInteger(port) || port < 0 || port > 65535) throw new Error(`--port must be an integer from 0 to 65535, got ${JSON.stringify(values.port)}`)

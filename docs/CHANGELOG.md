@@ -39,10 +39,13 @@ upstream releases verbatim.
   cache, the resident health snapshot, the cache and disk inventories, the publication ledger and
   the delivery-gate verdicts — prints one line per check, and names the command that fixes what is
   not ok. A failing check exits 1 so a script can gate on it; warnings exit 0. Nothing is written,
-  deleted or spawned, so it is safe while the host is working.
+  deleted or spawned, so it is safe while the host is working. `--quick` drops the two inventory
+  walks (cache, disk) and keeps the five single-file checks — about 0.3 s instead of 3 s — which is
+  the scope a delivery gate can run every turn.
 - 本地改动：新增 `dsh-ops doctor`，一次读完全部运行时产物——载荷收据、能力缓存、常驻健康快照、缓存与
   磁盘清单、发布台账、交付门判决——每项一行，并点名修复命令。出现失败退出 1，可当脚本门槛；只是警告
-  照常退出 0。不写、不删、不起进程，宿主干活时也能跑。
+  照常退出 0。不写、不删、不起进程，宿主干活时也能跑。`--quick` 去掉缓存与磁盘两次盘点，只留五个
+  各读一个文件的检查：约 0.3 秒而不是 3 秒，交付门每回合都跑得起。
 - The worker pool's own counters now have a reader. `spawns`, `deaths`, `timeouts` and
   `restarts` were kept inside `lib/execution/resident.js` and read by nobody, so a channel that
   rebuilt its worker every few calls looked exactly like a healthy one in `dsh-ops resident`. They

@@ -229,7 +229,7 @@ dsh-ops provision-shells [--bash] [--pwsh] [--force] [--dry-run] [--pin <file>]
                                 their digests, and install them under <DSH_HOME>/dsh-ops/shells
 dsh-ops panel [--serve] [dir] [--port <n>]
                                 Serve the panel viewer and capture reports over loopback
-dsh-ops doctor [--json]
+dsh-ops doctor [--json] [--quick]
                                 Read every runtime artefact once and name what is unhealthy
 ```
 
@@ -287,6 +287,10 @@ notices a cache entry that predates the bash channel, `resident` reads the per-c
 snapshot, `cache` and `disk` report reclaimable bytes, `ledger` counts errors in the last 24 hours
 and `gate` reads the last delivery-gate verdict. A `fail` exits 1 so a script can gate on it;
 warnings print and exit 0, because "worth reading" is not "broken".
+
+`--quick` drops the two inventory walks (`cache`, `disk`) and keeps the five checks that read a
+single file each: about 0.3 s instead of 3 s. That is the scope a delivery gate can afford every
+turn — this workspace's `verify.ps1` runs it and counts it as one of its checks.
 
 ### Environment variables
 
