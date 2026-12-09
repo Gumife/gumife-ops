@@ -96,6 +96,7 @@ test('a frame that finds the only process busy reports busy instead of queueing'
     assert.equal(worker.stats().busy, 1);
     assert.equal(first.value.status, 'completed');
     assert.equal(worker.stats().spawns, 1);
+    assert.equal(worker.stats().peak, 1, 'the cap held the pool at one process');
 });
 
 test('a concurrent frame gets its own instance when the cap allows it', async () => {
@@ -105,11 +106,15 @@ test('a concurrent frame gets its own instance when the cap allows it', async ()
         worker.request(JSON.stringify({ op: 'ping', payload: 'b' }), { timeoutMs: 5000 }),
         worker.request(JSON.stringify({ op: 'ping', payload: 'c' }), { timeoutMs: 5000 }),
     ]);
+    const during = worker.stats();
     worker.close();
     assert.deepEqual(results.map((entry) => entry.value.echo), ['a', 'b', 'c']);
     assert.deepEqual(results.map((entry) => entry.value.served), [1, 1, 1], 'each instance starts from a clean state');
-    assert.equal(worker.stats().spawns, 3, 'one process per concurrent frame, never a shared queue');
-    assert.equal(worker.stats().busy, 0);
+    assert.equal(during.spawns, 3, 'one process per concurrent frame, never a shared queue');
+    assert.equal(during.busy, 0);
+    assert.equal(during.instances, 3, 'three processes were alive at once');
+    assert.equal(worker.stats().instances, 0, 'closing leaves no process counted');
+    assert.equal(worker.stats().peak, 3, 'the peak survives the pool going away');
 });
 
 test('an extra instance leaves on its short idle window while the first one stays', async () => {
@@ -131,6 +136,8 @@ test('an extra instance leaves on its short idle window while the first one stay
     assert.equal(await waitFor(() => !alive(pids[1]), 8000), true, 'the overflow instance is reclaimed');
     assert.equal(alive(pids[0]), true, 'the first instance keeps its long window');
     assert.equal(worker.stats().idleCloses, 1);
+    assert.equal(worker.stats().peak, 2, 'the overflow instance is part of the peak');
+    assert.equal(worker.stats().instances, 1, 'the reclamation is visible, not just the pid dying');
     worker.close();
 });
 

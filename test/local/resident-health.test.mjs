@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PERSIST, degraded, healthFile, healthSnapshot, recordFallback, recordFrame, resetHealth } from '../../lib/execution/resident-health.js';
+import { PERSIST, degraded, healthFile, healthSnapshot, recordFallback, recordFrame, recordPool, resetHealth } from '../../lib/execution/resident-health.js';
 
 test('a served frame puts the channel on the resident path', () => {
     resetHealth();
@@ -13,6 +13,40 @@ test('a served frame puts the channel on the resident path', () => {
     assert.equal(snapshot.channels.file.path, 'resident');
     assert.equal(snapshot.channels.file.frames, 1);
     assert.equal(degraded('file'), undefined);
+});
+
+test('pool counters ride along so a burst leaves a number behind', () => {
+    resetHealth();
+    recordFrame('bash');
+    recordPool('bash', { instances: 2, peak: 2, busy: 0 });
+    assert.equal(healthSnapshot().channels.bash.instances, 2);
+    assert.equal(healthSnapshot().channels.bash.peak, 2);
+    recordPool('bash', { instances: 1, peak: 2, busy: 1 });
+    const state = healthSnapshot().channels.bash;
+    assert.equal(state.instances, 1, 'the width follows the pool down again');
+    assert.equal(state.peak, 2, 'a later narrow pool must not lower the peak');
+    assert.equal(state.busy, 1, 'reaching the cap is counted, not guessed');
+    recordPool('bash', undefined);
+    assert.equal(healthSnapshot().channels.bash.instances, 1, 'no counters means nothing to say');
+});
+
+test('a pool width is on disk as soon as it changes', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ops-health-pool-'));
+    const file = join(dir, 'health.json');
+    const previous = process.env.DSH_OPS_RESIDENT_HEALTH;
+    process.env.DSH_OPS_RESIDENT_HEALTH = file;
+    try {
+        resetHealth();
+        recordPool('bash', { instances: 2, peak: 2, busy: 0 });
+        const written = JSON.parse(readFileSync(file, 'utf8'));
+        assert.equal(written.channels.bash.instances, 2);
+        assert.equal(written.channels.bash.peak, 2);
+    }
+    finally {
+        if (previous === undefined) delete process.env.DSH_OPS_RESIDENT_HEALTH;
+        else process.env.DSH_OPS_RESIDENT_HEALTH = previous;
+        rmSync(dir, { recursive: true, force: true });
+    }
 });
 
 test('a fallback records its reason and marks the channel degraded', () => {

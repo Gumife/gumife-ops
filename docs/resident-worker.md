@@ -138,9 +138,15 @@ Two readers exist on purpose. The operator reads the counter:
 $ dsh-ops resident
 resident worker health
   snapshot   C:\\Users\\<you>\\.dsh\\dsh-ops\\resident-health.json (written 2026-12-08T12:51:40.363Z, pid 87068)
-  file       resident        frames 412, fallbacks 0
-  bash       resident        frames 118, fallbacks 0
+  file       resident        frames 412, fallbacks 0, instances 1 (peak 2), busy 0
+  bash       resident        frames 118, fallbacks 0, instances 1 (peak 2), busy 0
 ```
+
+`instances` is how many worker processes that channel holds right now, `peak` the widest the pool
+ever grew inside this host process, and `busy` how many calls found the cap reached (each of those
+took the host path). They are written with the same five-second window as the frames, so a burst
+leaves a number behind even after the extra instance has been reclaimed — otherwise a queue that
+came back would look exactly like a fast path.
 
 `dsh-ops resident --json` prints the same snapshot raw, and `dsh-ops resident bogus` exits 2 with the
 usage line. A fallback is written the moment it happens; a served frame rewrites the file at most

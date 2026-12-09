@@ -17,6 +17,16 @@ the `ops-ptc` mode are retired, and `global.forceDefaultOpsPtc` is parsed but dr
 guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `ptc` and `cordis` sections
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
+- A burst is now a number instead of a guess. `dsh-ops resident` (and the snapshot it reads) says
+  how many worker instances a channel holds right now, the widest the pool ever grew in this host
+  process, and how many calls found the cap reached; the counters are written with the frames'
+  five-second window. A real payload test runs a three-second command and a second command through
+  the packaged Windows worker, so the burst path is pinned against the shipped binary rather than a
+  node stand-in.
+- 本地改动：突发扩容变成数字，不再是猜测。`dsh-ops resident`（及其读取的快照）会给出该通道当前有几个
+  worker 实例、本宿主进程里池子最宽到过几个、有多少次调用撞到上限；这些计数与帧共用五秒一次的写盘窗口。
+  另有一条真实载荷测试：用打包的 Windows worker 跑一条三秒命令与另一条命令，把突发路径钉在出厂二进制上，
+  而不是 node 桩子。
 - A second shell command no longer waits for the first. The resident client serialized every frame on a
   single process, so a background job (measured: `sleep 12`) held an unrelated `echo` for the whole twelve
   seconds. It now starts an extra worker instance on demand (file channel two, shell channel three) and
