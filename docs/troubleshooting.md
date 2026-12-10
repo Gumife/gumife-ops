@@ -432,8 +432,9 @@ to `~/.dsh/dsh-ops/gate/verdicts.jsonl` (`DSH_OPS_GATE_LOG` redirects it, `0` di
 `throttled` / `cancelled` / `disabled` / `unavailable`), `session`, `turn`, `digest`, `scope`, `rounds`,
 `steered` and an enumerated `reason`. `unchanged` means the tree matched the last pass and the suite was
 not re-run; `throttled` means a stop fell inside `minGapMs` without a moved failure; `broken` carries
-`reason: "interpreter-missing"` (exit 127) or `"timeout"` (exit 124). `unavailable` appears once per
-session, with `reason: "no-script"` or `"no-workspace"`, when the gate had nothing to run.
+`reason: "interpreter-missing"` (exit 127) or `"timeout"` (exit 124). `skipped` appears once per session,
+with `reason: "no-script"` or `"no-workspace"`, when the gate had nothing to run; `unavailable` is left to
+a gate that could not run at all (`prompt-section`, `shell-unusable`).
 
 ### `todo_write` is blocked by the quote rule
 

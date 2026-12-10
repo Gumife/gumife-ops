@@ -96,7 +96,7 @@ once at 2 MiB. One line per decision: `verdict` (`pass`, `fail`, `broken`, `skip
 `throttled`, `cancelled`, `disabled`, `unavailable`), plus `session`, `turn`, `code`, `digest`, `scope`,
 `durationMs`, `rounds`, `steered` and an enumerated `reason` where one applies. Only those fields are
 written: `digest` is a hash, `scope` and `reason` are short words, and no prompt, tool argument or path
-reaches the file. `unavailable` with `reason: "no-script"` or `"no-workspace"` is written once per
+reaches the file. `skipped` with `reason: "no-script"` or `"no-workspace"` is written once per
 session, so the file distinguishes "not applicable" from "the gate broke". A test run never appends to the real
 file: `node --test` marks its children, a suite run by hand is the file named `.test.mjs`, and the default
 sink stays inert in both, while an explicitly named target or an explicit `DSH_OPS_GATE_LOG` still writes.

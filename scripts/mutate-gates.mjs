@@ -155,6 +155,15 @@ export const MUTATIONS = [
         command: ['--test', 'test/local/doctor.test.mjs'],
         gate: 'a warning carries the message that explains it',
     },
+    {
+        id: 'no-script-skipped',
+        what: 'a workspace with nothing to run is recorded as a broken gate again',
+        file: 'lib/components/delivery-gate/index.js',
+        find: "verdict({ verdict: 'skipped', reason: 'no-script' });",
+        replace: "verdict({ verdict: 'unavailable', reason: 'no-script' });",
+        command: ['--test', 'test/local/gate-verdict-log.test.mjs'],
+        gate: 'nothing to run is a skip, not a broken gate',
+    },
 ];
 
 const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');

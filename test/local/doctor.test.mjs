@@ -162,6 +162,10 @@ test('the last gate verdict decides, and a pass clears a warning', () => {
         assert.match(warned.detail, /unavailable \(prompt-section\)/);
         box.write('verdicts.jsonl', JSON.stringify({ at: new Date().toISOString(), verdict: 'pass' }) + '\n');
         assert.equal(check(box.run(), 'gate').state, 'ok');
+        // A workspace with no acceptance script has nothing to run: that is a skip, not a broken gate,
+        // so it must not leave the report permanently yellow.
+        box.write('verdicts.jsonl', JSON.stringify({ at: new Date().toISOString(), verdict: 'skipped', reason: 'no-script' }) + '\n');
+        assert.equal(check(box.run(), 'gate').state, 'ok', 'nothing to run is not a failure');
     }
     finally { box.cleanup(); }
 });

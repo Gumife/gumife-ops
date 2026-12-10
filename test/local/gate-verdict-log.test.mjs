@@ -207,7 +207,7 @@ test('a workspace with no acceptance script is recorded once, not every turn', a
     const { records, agent, call } = harness(dir, async () => { throw new Error('must not run'); });
     await call({ agent, turn: 1 });
     await call({ agent, turn: 2 });
-    assert.deepEqual(records, [{ session: 's1', turn: 1, verdict: 'unavailable', reason: 'no-script' }]);
+    assert.deepEqual(records, [{ session: 's1', turn: 1, verdict: 'skipped', reason: 'no-script' }]);
     rmSync(dir, { recursive: true, force: true });
 });
 
