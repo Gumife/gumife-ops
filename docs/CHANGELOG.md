@@ -17,6 +17,8 @@ the `ops-ptc` mode are retired, and `global.forceDefaultOpsPtc` is parsed but dr
 guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `ptc` and `cordis` sections
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
+- Delivery-gate verdicts now record `head` and `tree`: the commit and a 16-character fingerprint of the porcelain status the pass was bound to. The digest already bound a pass to a tree, but a hash cannot be read: `dsh-ops doctor` now says which commit it judged, so "verified" answers "which code?".
+- 交付门判决现在记录 `head` 与 `tree`：这条 pass 对应的提交与工作区指纹（porcelain 状态的 16 位哈希）。digest 本来就绑了代码状态，但哈希读不出来；`dsh-ops doctor` 现在会说出判的是哪个提交，于是「验证过」第一次能回答「验证的哪份代码」。
 - A workspace with no acceptance script, or a session with no workspace, now records `skipped` instead of `unavailable`. `unavailable` stays reserved for a gate that could not run at all, so "nothing to run" no longer reads as "the gate broke" to `dsh-ops doctor` or to anything counting `unavailable` rows; the reason codes are unchanged.
 - 工作区没有验收脚本、或会话没有工作区，现在记 `skipped` 而不是 `unavailable`。`unavailable` 只留给门自己跑不起来的情况，于是「没东西可跑」不再被 `dsh-ops doctor` 或任何统计 `unavailable` 的地方读成「门坏了」；`reason` 取值不变。
 - A cleanup failure that could not be classified now carries the message that produced it: `action: "other"` alone was undiagnosable, because the host persists no logger output and the record kept only the action. Records accept one clipped `note` (120 characters) and `dsh-ops doctor` prints it beside the warning, so the next `kernel:result cleanup-failed` names its cause instead of inviting a guess.

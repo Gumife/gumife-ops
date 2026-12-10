@@ -162,6 +162,10 @@ test('the last gate verdict decides, and a pass clears a warning', () => {
         assert.match(warned.detail, /unavailable \(prompt-section\)/);
         box.write('verdicts.jsonl', JSON.stringify({ at: new Date().toISOString(), verdict: 'pass' }) + '\n');
         assert.equal(check(box.run(), 'gate').state, 'ok');
+        // A pass that names its commit lets the reader answer "which code was this?" without
+        // recomputing the digest; only a real oid (7+ hex) is worth printing.
+        box.write('verdicts.jsonl', JSON.stringify({ at: new Date().toISOString(), verdict: 'pass', head: 'a1b2c3d4'.repeat(5) }) + '\n');
+        assert.match(check(box.run(), 'gate').detail, / on a1b2c3d/);
         // A workspace with no acceptance script has nothing to run: that is a skip, not a broken gate,
         // so it must not leave the report permanently yellow.
         box.write('verdicts.jsonl', JSON.stringify({ at: new Date().toISOString(), verdict: 'skipped', reason: 'no-script' }) + '\n');

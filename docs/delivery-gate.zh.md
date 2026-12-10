@@ -72,7 +72,7 @@ config:
 门只往宿主 logger 说话，而宿主不落盘日志：重启之后磁盘上没有任何东西能证明脚本跑过。所以每个
 判决还会追加到 `~/.dsh/dsh-ops/gate/verdicts.jsonl`——`DSH_OPS_GATE_LOG` 给个路径就改写到那里，`0`
 关掉，超过 2 MiB 轮转一次（`.1`）。一条判决一行：`verdict`（`pass`、`fail`、`broken`、`skipped`、`unchanged`、`throttled`、`cancelled`、`disabled`、`unavailable`），另有 `session`、`turn`、`code`、
-`digest`、`scope`、`durationMs`、`rounds`、`steered`，需要时带枚举的 `reason`。只写这些字段：`digest` 是
+`digest`、`scope`、`durationMs`、`rounds`、`steered`，以及 `head` / `tree`（这条判决对应的提交与 16 位工作区指纹），需要时带枚举的 `reason`。只写这些字段：`digest` 是
 哈希，`scope` 与 `reason` 是短词，提示词、工具参数、路径都不会进这个文件。`skipped` + `reason: "no-script"` 或 `"no-workspace"` 每个会话只写一次，所以文件能区分「这段不适用」和「门坏了」。跑测试不会往真实文件里追加：`node --test` 会给子进程打标，
 默认 sink 在那种进程里保持惰性；手动跑的 `.test.mjs` 同样算测试进程。显式给 target 或显式设
 `DSH_OPS_GATE_LOG` 的调用照写。

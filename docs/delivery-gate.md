@@ -94,7 +94,7 @@ restart nothing on disk says whether the script ran. Every decision is therefore
 `~/.dsh/dsh-ops/gate/verdicts.jsonl` — `DSH_OPS_GATE_LOG` redirects it, `0` disables it, and it rotates
 once at 2 MiB. One line per decision: `verdict` (`pass`, `fail`, `broken`, `skipped`, `unchanged`,
 `throttled`, `cancelled`, `disabled`, `unavailable`), plus `session`, `turn`, `code`, `digest`, `scope`,
-`durationMs`, `rounds`, `steered` and an enumerated `reason` where one applies. Only those fields are
+`durationMs`, `rounds`, `steered`, and `head` / `tree` (the commit and a 16-character worktree fingerprint the pass was bound to) plus an enumerated `reason` where one applies. Only those fields are
 written: `digest` is a hash, `scope` and `reason` are short words, and no prompt, tool argument or path
 reaches the file. `skipped` with `reason: "no-script"` or `"no-workspace"` is written once per
 session, so the file distinguishes "not applicable" from "the gate broke". A test run never appends to the real

@@ -429,8 +429,8 @@ The gate has the same problem in a smaller place: it reports through the host lo
 logger output, so after a restart nothing says whether the acceptance script ran. Each decision is appended
 to `~/.dsh/dsh-ops/gate/verdicts.jsonl` (`DSH_OPS_GATE_LOG` redirects it, `0` disables it, rotation at
 2 MiB): one line per decision with `verdict` (`pass` / `fail` / `broken` / `skipped` / `unchanged` /
-`throttled` / `cancelled` / `disabled` / `unavailable`), `session`, `turn`, `digest`, `scope`, `rounds`,
-`steered` and an enumerated `reason`. `unchanged` means the tree matched the last pass and the suite was
+`throttled` / `cancelled` / `disabled` / `unavailable`), `session`, `turn`, `digest`, `scope`, `head`,
+`tree`, `rounds`, `steered` and an enumerated `reason`. `unchanged` means the tree matched the last pass and the suite was
 not re-run; `throttled` means a stop fell inside `minGapMs` without a moved failure; `broken` carries
 `reason: "interpreter-missing"` (exit 127) or `"timeout"` (exit 124). `skipped` appears once per session,
 with `reason: "no-script"` or `"no-workspace"`, when the gate had nothing to run; `unavailable` is left to
@@ -452,6 +452,26 @@ An independent `sleep` / `Start-Sleep` / `timeout /t` of 5 s or more, and a `set
 `run_in_background`, or wait for an existing job with `job_output({ jobId, wait: true, timeoutMs })`. The
 `ops_bash` foreground wait is 30 s by default: expiry promotes the same command to a background job instead of
 killing it, so a 45 s command still finishes.
+## Non-UTF-8 output from Windows commands
+
+A Windows command that prints in the console code page (CP936/GBK on a Chinese system) reaches you as
+replacement characters:
+
+```text
+ops_bash: cmd //c "taskkill /IM not-running.exe"
+→ ����: û���ҵ����� "not-running.exe"��
+```
+
+The bytes are decoded by the host's subprocess service before the plugin sees them (its collected stream
+hands over `text`, not a buffer), so the plugin cannot re-decode them. Force the child to UTF-8 instead:
+
+```bash
+cmd //c "chcp 65001 >nul & taskkill /IM not-running.exe"
+```
+
+Commands run under Git Bash already emit UTF-8; this affects only programs that write to a console handle
+themselves (cmd built-ins, taskkill, chkdsk, some vendor CLIs).
+
 ## Running the suite inside the DSH shell
 
 `node scripts/test-local.mjs` assumes a shell that can write its own temp directory and the npm cache.
