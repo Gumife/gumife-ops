@@ -284,11 +284,23 @@ One caveat that explains a quiet line: the host persists frame counters at most 
 seconds and writes a fallback the moment it happens. So the deltas you see are the persisted ones —
 a burst of reads can land as a single `f+5` a few seconds later, and a fallback appears alone.
 
+### Tool usage ledger
+
+Every file-tool call appends one line to `<DSH_HOME>/dsh-ops/usage.jsonl`. Three states stay distinct:
+
+- `ok: true` — the call completed (`status: completed`);
+- `partial: true` — the call completed and left a next page (`status: partial`), which is normal for a paged read, not a failure;
+- `failed: true` — the call did not complete (`error`, `rejected`, `unknown`).
+
+`dsh-ops usage` prints those counts per API; `--json` also carries a `statuses` map, so a paged read can never be counted as a broken one. Rows written before `failed` existed keep their old meaning and still classify correctly.
+
 ### Doctor
 
 `dsh-ops doctor` reads what this plugin writes at run time, once, and says which part is not
 healthy and what fixes it. It never writes, deletes or spawns a worker, so it is safe to run while
-the host is working:
+the host is working. A read-only session still closes its result cache, the purge refuses and the
+ledger records `kernel:result / cleanup-failed / read-only`; that refusal is expected, so the
+ledger check counts it separately and only warns on the other errors:
 
 ```console
 $ dsh-ops doctor

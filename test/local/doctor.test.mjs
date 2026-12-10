@@ -205,3 +205,33 @@ test('--quick skips only the two inventory walks', () => {
     finally { box.cleanup(); }
 });
 
+
+test('a read-only cleanup refusal is expected, not an error', () => {
+    const box = fixture();
+    try {
+        const now = Date.now();
+        const refusal = { at: new Date(now - 60 * 1000).toISOString(), kind: 'error', layer: 'kernel', site: 'kernel:result', reason: 'cleanup-failed', action: 'read-only' };
+        box.write('publication.jsonl', JSON.stringify(refusal) + '\n' + JSON.stringify(refusal) + '\n');
+        const ledger = check(box.run(), 'ledger');
+        assert.equal(ledger.state, 'ok');
+        assert.match(ledger.detail, /2 expected read-only cleanup refusals/u);
+    }
+    finally { box.cleanup(); }
+});
+
+test('a real error still warns and names itself beside the expected ones', () => {
+    const box = fixture();
+    try {
+        const now = Date.now();
+        const at = new Date(now - 60 * 1000).toISOString();
+        box.write('publication.jsonl', [
+            JSON.stringify({ at, kind: 'error', layer: 'kernel', site: 'kernel:result', reason: 'cleanup-failed', action: 'read-only' }),
+            JSON.stringify({ at, kind: 'error', layer: 'kernel', site: 'kernel:result', reason: 'cleanup-failed', action: 'other' }),
+        ].join('\n') + '\n');
+        const ledger = check(box.run(), 'ledger');
+        assert.equal(ledger.state, 'warn');
+        assert.match(ledger.detail, /^1 of \d+ recent records are errors \(1 expected read-only cleanup refusals not counted\)/u);
+        assert.match(ledger.detail, /kernel:kernel:result cleanup-failed/u);
+    }
+    finally { box.cleanup(); }
+});
