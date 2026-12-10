@@ -17,6 +17,8 @@ the `ops-ptc` mode are retired, and `global.forceDefaultOpsPtc` is parsed but dr
 guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `ptc` and `cordis` sections
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
+- The mutation harness grew to twelve entries: the silent-catch rule, the client bundle baseline and the export budget joined the nine, and the budget entry immediately proved why entries need their own gate named — it had been pointed at the wrong check and reported 「survived」 until it was fixed.
+- 变异自检扩到十二条：静默 catch、bundle 基线与导出预算加入原来的九条；那条预算变异当场证明「每条必须指名该跑哪个门」的必要性——它最初指错了检查，于是「存活」，直到改正才被抓。
 - The orphan-export rule now counts code, not prose: `docs/*.md` no longer vouches for an export, so three helpers that only the documentation mentioned stopped being exported (`FRAGMENT_FILE` and `resolveAppBoot` in `lib/presets/ops-ptc/register.js`, `sessionWorkdir` in `lib/session-shells.js`); the type gate dropped from 751 to 748 declarations.
 - 孤儿导出规则现在只认代码、不认散文：`docs/*.md` 里的提及不再为导出续命，于是三个只有文档提过的函数收回成内部函数（`lib/presets/ops-ptc/register.js` 的 `FRAGMENT_FILE` 与 `resolveAppBoot`、`lib/session-shells.js` 的 `sessionWorkdir`）；类型对账从 751 条降到 748 条。
 - The mutation harness found one of its own gates lying: the orphan-export rule counted identifier mentions anywhere, so the harness text that names `UNUSED_PROBE` vouched for the export it was supposed to expose. The scan now skips the mutation table, and the entry is caught.

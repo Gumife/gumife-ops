@@ -199,9 +199,9 @@ is what the pull request template asks for.
 ## Mutation check for the gates
 
 `npm run mutate:gates` breaks one thing at a time and demands that the gate which owns it fails.
-Nine mutations cover the import resolver, the type reconciler, the generated contract document, the
-worker goldens, the orphan-export rule, the usage summary, the doctor ledger rule, the capability
-cache and the release receipt. Every run prints `caught / survived / harness-error`, restores each file and
+Twelve mutations cover the import resolver, the type reconciler, the generated contract document,
+the worker goldens, the orphan-export rule, the usage summary, the doctor ledger rule, the capability
+cache, the release receipt, the silent-catch rule, the bundle baseline and the export budget. Every run prints `caught / survived / harness-error`, restores each file and
 compares its sha256 with the original, and refuses to start on a dirty tree so that a failed restore
 cannot hide. `--list` shows the entries, `--only <id>` runs one.
 
