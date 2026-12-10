@@ -1,11 +1,7 @@
 import type { Context } from '../../adapter/dsh/types.js';
 /** The preset id the host preset registry publishes under. */
 export declare const PRESET_ID = "ops-ptc";
-/**
- * The shipped preset fragment, resolved from the compiled module (so
- * `lib/presets/ops-ptc/register.js` finds `<package>/presets/ops-ptc.patch.yml`).
- */
-export declare const FRAGMENT_FILE: string;
+
 /** One child plugin row of a preset declaration, in the loader's own dialect. */
 export interface PresetPlugin {
     readonly id?: string;
@@ -75,7 +71,6 @@ export interface ResolvedAppBoot {
  * @param hostEntryPath - entry to anchor on; tests inject one; defaults to argv.
  * @returns the resolved module file and its loader, or undefined when no copy loads.
  */
-export declare function resolveAppBoot(hostEntryPath?: string): Promise<ResolvedAppBoot | undefined>;
 /**
  * Register the ops-ptc preset once the host registry is available.
  *
