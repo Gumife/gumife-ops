@@ -210,6 +210,7 @@
     "bench:tools": "node -e \"const fs=require('node:fs');if(!fs.existsSync('bench/cli.mjs')){console.error('bench/ is repository-only and never shipped in the npm package (bench 只存在于仓库,不随包发布); run npm run bench:* from a dsh-ops checkout');process.exit(2)};process.exit(require('node:child_process').spawnSync(process.execPath,['bench/cli.mjs','tools',...process.argv.slice(1)],{stdio:'inherit'}).status??1)\" --",
     "check:types": "node bin/check-types.mjs",
     "contracts:build": "node bin/gen-tool-contracts.mjs",
+    "mutate:gates": "node scripts/mutate-gates.mjs",
     "contracts:check": "node bin/gen-tool-contracts.mjs --check"
   },
   "peerDependencies": {

@@ -1,0 +1,222 @@
+#!/usr/bin/env node
+/** Mutation check for the gates this repository relies on.
+ *
+ * A gate that never fails is decoration. Each entry breaks one thing on purpose, runs the gate
+ * that is supposed to catch it, and demands a non-zero result; the file is restored in a finally
+ * block and its sha256 is compared with the original. The tree must be clean before and after.
+ *
+ * Usage: node scripts/mutate-gates.mjs [--list] [--only <id>]
+ * Exit: 0 every mutation was caught, 1 at least one survived, 2 the harness could not run
+ * (dirty tree, missing anchor, failed restore).
+ */
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const BACKUP_DIR = path.join(ROOT, 'native', 'target', 'mutate-backup-' + process.pid + '-' + Date.now());
+const TMP = path.join(ROOT, 'native', 'target', 'mutate-tmp');
+
+/** Each entry: one deliberate break, and the gate that has to notice it. */
+export const MUTATIONS = [
+    {
+        id: 'import-resolution',
+        what: 'a module imports a path that does not exist',
+        file: 'lib/execution/files.js',
+        find: "from './boundary.js'",
+        replace: "from './boundary-gone.js'",
+        command: ['--test', 'test/local/import-resolution.test.mjs'],
+        gate: 'every relative import resolves',
+    },
+    {
+        id: 'type-drift',
+        what: 'a .d.ts declares a value the module does not export',
+        file: 'lib/execution/files.d.ts',
+        append: 'export declare const __staleProbe: number;\n',
+        command: ['bin/check-types.mjs'],
+        gate: 'Types agree with the runtime',
+    },
+    {
+        id: 'tool-contracts',
+        what: 'the generated contract document drifts from the catalogue',
+        file: 'docs/tool-contracts.md',
+        find: '| `grep` | file | resident | 否 |',
+        replace: '| `grep` | file | resident | 是 |',
+        command: ['bin/gen-tool-contracts.mjs', '--check'],
+        gate: 'docs/tool-contracts.md matches the catalogue',
+    },
+    {
+        id: 'golden-worker',
+        what: 'a worker frame result changes shape',
+        file: 'test/fixtures/golden/stat-file.json',
+        find: '"lineCount": 3',
+        replace: '"lineCount": 4',
+        command: ['--test', 'test/local/golden-surfaces.test.mjs'],
+        gate: 'golden samples match the worker surface',
+        skipOn: "process.platform !== 'win32'",
+    },
+    {
+        id: 'orphan-export',
+        what: 'an exported value nothing outside its file uses',
+        file: 'lib/cli/doctor.js',
+        find: "export const DOCTOR_SCHEMA = 'dsh-ops/doctor@1';",
+        replace: "export const DOCTOR_SCHEMA = 'dsh-ops/doctor@1';\nexport const UNUSED_PROBE = 1;",
+        command: ['--test', 'test/local/public-surface.test.mjs'],
+        gate: 'every export is used outside its own file',
+    },
+    {
+        id: 'usage-three-state',
+        what: 'the usage summary stops telling paging from failure',
+        file: 'lib/kernel/tool-usage.js',
+        find: 'const failed = row.failed === true || (!partial && row.ok !== true);',
+        replace: 'const failed = false;',
+        command: ['--test', 'test/local/usage-three-states.test.mjs'],
+        gate: 'a paged call is not a failure',
+    },
+    {
+        id: 'expected-refusal',
+        what: 'the doctor counts every ledger error as expected',
+        file: 'lib/cli/doctor.js',
+        find: "    return record?.site === 'kernel:result' && record?.reason === 'cleanup-failed' && record?.action === 'read-only';",
+        replace: '    return true;',
+        command: ['--test', 'test/local/doctor.test.mjs'],
+        gate: 'a real error still warns',
+    },
+    {
+        id: 'capability-three-state',
+        what: 'an unprobed capability reads as unsupported',
+        file: 'lib/execution/capability-cache.js',
+        find: 'bash: entry.bash === true ? true : entry.bash === false ? false : undefined',
+        replace: 'bash: entry.bash === true',
+        command: ['--test', 'test/local/capability-cache.test.mjs'],
+        gate: 'missing capability evidence is re-probed',
+    },
+    {
+        id: 'release-provenance',
+        what: 'a runtime payload stops matching its receipt',
+        file: 'runtime/win32-x64/provenance.json',
+        find: '"version"',
+        replace: '"version_probe"',
+        command: ['bin/check-release.mjs'],
+        gate: 'the payload matches its provenance receipt',
+        skipOn: "process.platform !== 'win32'",
+    },
+];
+
+const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+
+function runCommand(args) {
+    const [first, ...rest] = args;
+    const argv = first === '--test' ? ['--test', rest[0]] : [first, ...rest];
+    const result = spawnSync(process.execPath, argv, {
+        cwd: ROOT,
+        encoding: 'utf8',
+        env: { ...process.env, TEMP: TMP, TMP },
+        timeout: 600000,
+    });
+    return { status: result.status, output: (result.stdout ?? '') + (result.stderr ?? '') };
+}
+
+function gitClean() {
+    const result = spawnSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' });
+    if (result.status !== 0)
+        return undefined;
+    return result.stdout.trim() === '';
+}
+
+function firstFailureLine(output) {
+    const line = output.split('\n').find((row) => /not ok|✖|STALE|drift|failed|cannot|mismatch/i.test(row));
+    return line === undefined ? undefined : line.trim().slice(0, 120);
+}
+
+async function main() {
+    const args = process.argv.slice(2);
+    if (args.includes('--list')) {
+        for (const item of MUTATIONS)
+            console.log(item.id.padEnd(22) + ' ' + item.what);
+        return 0;
+    }
+    const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : undefined;
+    const chosen = only === undefined ? MUTATIONS : MUTATIONS.filter((item) => item.id === only);
+    if (chosen.length === 0) {
+        console.error('mutate-gates: no mutation matches --only ' + only);
+        return 2;
+    }
+    if (gitClean() === false) {
+        console.error('mutate-gates: the working tree is dirty; commit or stash first so a failed restore is visible');
+        return 2;
+    }
+    mkdirSync(TMP, { recursive: true });
+    mkdirSync(BACKUP_DIR, { recursive: true });
+    const results = [];
+    for (const item of chosen) {
+        if (item.skipOn !== undefined && eval(item.skipOn)) {
+            results.push({ id: item.id, outcome: 'skipped', detail: item.skipOn });
+            continue;
+        }
+        const file = path.join(ROOT, item.file);
+        if (!existsSync(file)) {
+            results.push({ id: item.id, outcome: 'harness-error', detail: 'missing ' + item.file });
+            continue;
+        }
+        const original = readFileSync(file, 'utf8');
+        const originalSha = sha(file);
+        copyFileSync(file, path.join(BACKUP_DIR, item.id + '-' + path.basename(item.file)));
+        let outcome = 'survived';
+        let detail = '';
+        try {
+            let next;
+            if (item.find === undefined) {
+                next = original + (item.append ?? '');
+            }
+            else {
+                const hits = original.split(item.find).length - 1;
+                if (hits !== 1) {
+                    outcome = 'harness-error';
+                    detail = 'anchor occurs ' + hits + ' times in ' + item.file;
+                    continue;
+                }
+                next = original.split(item.find).join(item.replace);
+            }
+            writeFileSync(file, next);
+            const gate = runCommand(item.command);
+            if (gate.status === 0) {
+                detail = 'the gate passed on broken input';
+            }
+            else {
+                outcome = 'caught';
+                detail = firstFailureLine(gate.output) ?? 'exit ' + gate.status;
+            }
+        }
+        finally {
+            writeFileSync(file, original);
+            if (sha(file) !== originalSha) {
+                outcome = 'harness-error';
+                detail = 'restore mismatch; backup kept at ' + BACKUP_DIR;
+            }
+        }
+        results.push({ id: item.id, outcome, detail, gate: item.gate });
+    }
+    const caught = results.filter((row) => row.outcome === 'caught').length;
+    const survived = results.filter((row) => row.outcome === 'survived').length;
+    const broken = results.filter((row) => row.outcome === 'harness-error').length;
+    const skipped = results.filter((row) => row.outcome === 'skipped').length;
+    console.log('');
+    console.log('id                     outcome        detail');
+    for (const row of results)
+        console.log(String(row.id).padEnd(22) + ' ' + row.outcome.padEnd(14) + ' ' + String(row.detail ?? ''));
+    console.log('');
+    console.log('caught ' + caught + ', survived ' + survived + ', harness-error ' + broken + ', skipped ' + skipped);
+    if (gitClean() === false) {
+        console.error('mutate-gates: the tree is dirty after the run; backups are in ' + BACKUP_DIR);
+        return 2;
+    }
+    if (broken > 0)
+        return 2;
+    return survived > 0 ? 1 : 0;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url)))
+    main().then((code) => process.exit(code), (error) => { console.error('mutate-gates: ' + (error?.stack ?? String(error))); process.exit(2); });

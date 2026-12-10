@@ -196,6 +196,18 @@ is what the pull request template asks for.
   wanted, and close it with a note if it is not. Do not bypass a required check with admin rights;
   an upgrade that cannot pass CI is not merged.
 
+## Mutation check for the gates
+
+`npm run mutate:gates` breaks one thing at a time and demands that the gate which owns it fails.
+Nine mutations cover the import resolver, the type reconciler, the generated contract document, the
+worker goldens, the orphan-export rule, the usage summary, the doctor ledger rule, the capability
+cache and the release receipt. Every run prints `caught / survived / harness-error`, restores each file and
+compares its sha256 with the original, and refuses to start on a dirty tree so that a failed restore
+cannot hide. `--list` shows the entries, `--only <id>` runs one.
+
+It is not part of `test:local`: it mutates the tree, so it belongs to a deliberate check rather than to
+every commit. Run it when you change a gate or the code that gate inspects.
+
 ## Writing tests
 
 - **New behaviour comes with an assertion** that fails when the implementation is reverted (red/green
