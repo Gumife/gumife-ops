@@ -103,7 +103,32 @@ export const MUTATIONS = [
         gate: 'the payload matches its provenance receipt',
         skipOn: "process.platform !== 'win32'",
     },
-];
+    {
+        id: 'silent-catch',
+        what: 'a catch swallows a failure without saying why',
+        file: 'lib/cli/doctor.js',
+        append: 'function __silentProbe() { try { return 1; } catch { } }\n',
+        command: ['bin/check-silent-catches.mjs'],
+        gate: 'every silent catch says why',
+    },
+    {
+        id: 'client-baseline',
+        what: 'the bundle baseline pins a difference that no longer exists',
+        file: 'bin/client-baseline.json',
+        find: '"differences": []',
+        replace: '"differences": [{ "key": "lib/ghost.js", "kind": "missing-module" }]',
+        command: ['bin/check-client.mjs'],
+        gate: 'the bundle baseline still describes the tree',
+    },
+    {
+        id: 'export-budget',
+        what: 'the export budget is exceeded',
+        file: 'test/local/public-surface.test.mjs',
+        find: 'const BUDGET = 900;',
+        replace: 'const BUDGET = 800;',
+        command: ['bin/check-silent-catches.mjs'],
+        gate: 'the export surface stays inside its budget',
+    },];
 
 const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 
