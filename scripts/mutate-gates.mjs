@@ -126,7 +126,7 @@ export const MUTATIONS = [
         file: 'test/local/public-surface.test.mjs',
         find: 'const BUDGET = 900;',
         replace: 'const BUDGET = 800;',
-        command: ['bin/check-silent-catches.mjs'],
+        command: ['--test', 'test/local/public-surface.test.mjs'],
         gate: 'the export surface stays inside its budget',
     },];
 
