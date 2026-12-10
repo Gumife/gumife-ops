@@ -29,7 +29,10 @@ function walk(dir, filter, out = []) {
 }
 
 const isSource = (name) => name.endsWith('.js') && !name.endsWith('.d.ts');
-const isProseOrCode = (name, full) => /\.(js|mjs|cjs|md|ts|json)$/.test(name) && !full.includes('target');
+// scripts/mutate-gates.mjs names the identifiers it introduces on purpose (that is its data), so
+// counting its text as usage would let the harness vouch for the very export it is meant to expose.
+const MUTATION_TABLE = 'mutate-gates.mjs';
+const isProseOrCode = (name, full) => /\.(js|mjs|cjs|md|ts|json)$/.test(name) && !full.includes('target') && !full.includes(MUTATION_TABLE);
 
 function countIdentifiers(text) {
     const counts = new Map();
