@@ -79,7 +79,7 @@ pub fn relative_display(root: &Path, path: &Path) -> String {
         .to_string_lossy()
         .replace('\\', "/")
 }
-fn open_read(path: &Path) -> Result<cap_std::fs::File> {
+fn open_existing(path: &Path) -> Result<cap_std::fs::File> {
     let raw = path
         .to_str()
         .ok_or_else(|| Failure::new("INVALID_ARGUMENT", "Non-UTF8 path"))?;
@@ -88,13 +88,13 @@ fn open_read(path: &Path) -> Result<cap_std::fs::File> {
         error
     })?;
     crate::file_path::read_file(&target).map_err(|mut error| {
-        error.message = format!("read open: {}", error.message);
+        error.message = format!("open: {}", error.message);
         error
     })
 }
 
 pub fn read_bytes(path: &Path) -> Result<Vec<u8>> {
-    let mut file = open_read(path)?;
+    let mut file = open_existing(path)?;
     let mut bytes = Vec::new();
     std::io::Read::by_ref(&mut file)
         .take(MAX_FILE_BYTES + 1)
@@ -169,7 +169,7 @@ pub(crate) fn stream_facts(
 }
 
 pub(crate) fn read_facts(path: &Path) -> Result<FileFacts> {
-    stream_facts(&mut open_read(path)?, None)
+    stream_facts(&mut open_existing(path)?, None)
 }
 #[path = "file_many.rs"]
 mod many;
@@ -243,7 +243,7 @@ fn inspect_hex(args: InspectArgs, include_path: bool) -> Result<Value> {
             "path is a directory; choose a file, or list directory entries with the shell",
         ));
     }
-    let mut file = open_read(&path)?;
+    let mut file = open_existing(&path)?;
     // Revision and lineCount remain whole-file facts, but are streamed. Only the
     // requested hex window is retained, regardless of the file's total size.
     let facts = stream_facts(&mut file, None)?;

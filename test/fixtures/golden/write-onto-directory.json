@@ -2,7 +2,7 @@
   "error": {
     "code": "IS_DIRECTORY",
     "effectState": "none",
-    "message": "write_file: read open: Expected a regular file; choose a file, or list directory entries with the shell",
+    "message": "write_file: open: Expected a regular file; choose a file, or list directory entries with the shell",
     "nextAction": "Correct the request or inspect the manifest.",
     "phase": "preflight",
     "retryable": false
