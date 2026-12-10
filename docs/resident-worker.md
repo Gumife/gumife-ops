@@ -203,7 +203,7 @@ never fail the call it measures.
 
 | Target | Worker payload | Frame protocol |
 | --- | --- | --- |
-| win32-x64 | built on this host from this checkout (sha256 `a5255d6d…f23f`, rustc 1.96.0, MSVC 14.44.35207, Windows SDK 10.0.26100 libs); rebuilt for the `bash` component | yes |
+| win32-x64 | built on this host from this checkout (sha256 `f6019d64…ece6`, rustc 1.96.0, MSVC 14.44.35207, Windows SDK 10.0.26100 libs); rebuilt for the `bash` component | yes |
 | linux-x64, darwin-arm64, darwin-x64 | upstream `0.5.7` prebuilt, accepted for this package version | no |
 
 On a target without the frame protocol the capability probe answers without `serve`, so every call stays one-shot (one process per call): the wiring is inert there rather than broken. Rebuilding those three payloads needs their own toolchains; until then the receipt records where each binary came from.
@@ -245,7 +245,7 @@ echo -n '' | ./native/target/release/dsh-ops-worker.exe; echo $?   # INVALID_ARG
 
 **The build is not bit-reproducible across runs.** A clean rebuild on the same host, same sources,
 same rustc and same linker produced the same 4,402,176 bytes but SHA-256 `9bf80f95…` instead of the
-shipped `a5255d6d…`, so `runtime/win32-x64/provenance.json` records the hash of the binary that is
+shipped `f6019d64…`, so `runtime/win32-x64/provenance.json` records the hash of the binary that is
 actually in the tree — after replacing it, update `sha256` and `staged_at` there, run
 `node scripts/test-local.mjs` and `node bin/check-release.mjs`, and restart the host, because the
 resident worker is discovered per binary hash and a stale hash keeps the old process.
