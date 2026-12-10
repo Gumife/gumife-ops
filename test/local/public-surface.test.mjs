@@ -61,7 +61,8 @@ function surface() {
             elsewhere.set(name, (elsewhere.get(name) ?? 0) + count);
     }
     const outside = new Map();
-    const outer = ['bin', 'test', 'scripts', 'docs']
+    // Prose does not use an export: a changelog entry that names one must not keep it alive.
+    const outer = ['bin', 'test', 'scripts']
         .flatMap((dir) => walk(dir, isProseOrCode))
         .map((file) => readFileSync(file, 'utf8'))
         .join('\n');

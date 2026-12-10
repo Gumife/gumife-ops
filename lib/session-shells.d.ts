@@ -31,13 +31,7 @@ import type { ShellResult } from './shells/types.js';
  * @throws {BashArgumentError} when a relative path has no absolute session workspace to anchor at,
  *   names a drive other than the session's, or is a drive-less POSIX absolute path on Windows.
  */
-export declare function sessionWorkdir(args: {
-    workdir?: unknown;
-} | null | undefined, session: {
-    header?: {
-        cwd?: string;
-    };
-} | undefined): {} | undefined;
+
 /** A row's per-Agent permission to publish its bash layer. */
 export interface BashGate {
     /** Whether the row owns this Agent's mode. */
