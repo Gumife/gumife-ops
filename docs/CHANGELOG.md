@@ -17,6 +17,8 @@ the `ops-ptc` mode are retired, and `global.forceDefaultOpsPtc` is parsed but dr
 guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `ptc` and `cordis` sections
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
+- Seven goldens now pin the refusals a hostile or careless request earns: `limit 0`, `limit 10001`, `view: binary`, an unknown field, a glob `limit 0`, a write aimed at a directory and two overlapping edits. They were recorded by probing the packaged worker, not by reading it: the messages (`inspect limit is 1-10000`, `Edits overlap in the original file; no edits applied`) were already right, and nothing else changed.
+- 七条新 golden 钉住「不老实请求」该得到的拒绝：`limit 0`、`limit 10001`、`view: binary`、未知字段、glob `limit 0`、把目录当文件写、两条重叠编辑。这是拨弄打包 worker 拨出来的，不是读出来的——原生那边的文案本来就是对的（`inspect limit is 1-10000`、`Edits overlap in the original file; no edits applied`），所以只有新增文件，十二条旧 golden 一个字节都没变。
 - The mutation harness grew to twelve entries: the silent-catch rule, the client bundle baseline and the export budget joined the nine, and the budget entry immediately proved why entries need their own gate named — it had been pointed at the wrong check and reported 「survived」 until it was fixed.
 - 变异自检扩到十二条：静默 catch、bundle 基线与导出预算加入原来的九条；那条预算变异当场证明「每条必须指名该跑哪个门」的必要性——它最初指错了检查，于是「存活」，直到改正才被抓。
 - The orphan-export rule now counts code, not prose: `docs/*.md` no longer vouches for an export, so three helpers that only the documentation mentioned stopped being exported (`FRAGMENT_FILE` and `resolveAppBoot` in `lib/presets/ops-ptc/register.js`, `sessionWorkdir` in `lib/session-shells.js`); the type gate dropped from 751 to 748 declarations.
