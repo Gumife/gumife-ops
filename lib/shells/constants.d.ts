@@ -27,6 +27,8 @@ export declare const MAX_BASH_TIMEOUT_MS = 2147483647;
  * (`packages/shell/bash-local/src/index.ts:35`).
  */
 export declare const DEFAULT_GRACE_MS = 3000;
+/** Ceiling for a per-call `graceMs`; the host holds the killed child until it elapses. */
+export declare const MAX_GRACE_MS = 60000;
 /** Per-stream in-memory cap, matching the upstream executor default. */
 export declare const DEFAULT_MAX_OUTPUT_BYTES = 64000;
 /** Per-stream spill-file cap; a larger stream keeps only its in-memory tail. */

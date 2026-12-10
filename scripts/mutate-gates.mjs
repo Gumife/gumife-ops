@@ -128,7 +128,25 @@ export const MUTATIONS = [
         replace: 'const BUDGET = 800;',
         command: ['--test', 'test/local/public-surface.test.mjs'],
         gate: 'the export surface stays inside its budget',
-    },];
+    },    {
+        id: 'call-effects',
+        what: 'a plan that changed nothing is reported as possible effect',
+        file: 'lib/execution/call-effects.js',
+        find: "        return args?.action !== 'plan';",
+        replace: "        return true;",
+        command: ['--test', 'test/local/call-effects.test.mjs'],
+        gate: 'a read-only call is not reported as a possible write',
+    },
+    {
+        id: 'grace-ceiling',
+        what: 'graceMs accepts any positive number again',
+        file: 'lib/shells/constants.js',
+        find: 'export const MAX_GRACE_MS = 60_000;',
+        replace: 'export const MAX_GRACE_MS = 9007199254740991;',
+        command: ['--test', 'test/local/bash-budget.test.mjs'],
+        gate: 'both ops_bash deadlines have a ceiling',
+    },
+];
 
 const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 

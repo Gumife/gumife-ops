@@ -15,6 +15,16 @@
 import type { JsonSchemaNode } from '../adapter/dsh/types.js';
 import type { ShellResult, SettledShellResult, ShellExecutorOptions, LegacyShellDefinition } from './types.js';
 /**
+ * The two deadlines `ops_bash` hands to the host, validated before anything spawns.
+ *
+ * Both have a ceiling: `timeoutMs` up to the largest delay a timer can hold, and
+ * `graceMs` up to one minute, because the host holds a terminated child for the
+ * whole grace period before forcing the kill.
+ * @param args - the caller's request.
+ * @returns the deadlines with defaults applied.
+ */
+export declare function bashBudget(args?: { timeoutMs?: number; graceMs?: number }): { timeoutMs: number; graceMs: number };
+/**
  * Compose the model-facing text for one settled run.
  *
  * The shape matches the host's own bash tool
