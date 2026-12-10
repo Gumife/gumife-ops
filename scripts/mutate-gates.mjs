@@ -146,6 +146,15 @@ export const MUTATIONS = [
         command: ['--test', 'test/local/bash-budget.test.mjs'],
         gate: 'both ops_bash deadlines have a ceiling',
     },
+    {
+        id: 'ledger-note',
+        what: 'the diagnosis line stops carrying the message it summarized',
+        file: 'lib/cli/doctor.js',
+        find: "typeof last?.note === 'string' && last.note !== ''",
+        replace: 'false',
+        command: ['--test', 'test/local/doctor.test.mjs'],
+        gate: 'a warning carries the message that explains it',
+    },
 ];
 
 const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');

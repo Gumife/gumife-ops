@@ -145,6 +145,10 @@ test('only recent ledger errors count', () => {
         const ledger = check(box.run(), 'ledger');
         assert.equal(ledger.state, 'warn');
         assert.match(ledger.detail, /shell:shell:reconcile attach-failed/);
+        // An unclassified cleanup failure says nothing without the message that classified it.
+        box.write('publication.jsonl', records + '\n' + JSON.stringify({ at: new Date(now - 1800 * 1000).toISOString(), kind: 'error', layer: 'kernel', site: 'kernel:result', reason: 'cleanup-failed', action: 'other', note: 'cleanup refused: EBUSY' }) + '\n');
+        const withNote = check(box.run(), 'ledger');
+        assert.match(withNote.detail, /cleanup refused: EBUSY/, 'the note travels with the warning');
     }
     finally { box.cleanup(); }
 });
