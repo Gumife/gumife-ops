@@ -11,7 +11,9 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const EXEMPT = new Set(['lib/client.js']);
+// lib/client.js is a concatenated bundle whose specifiers were written for the sources it inlines.
+// scripts/mutate-gates.mjs carries deliberately broken specifiers: they are the mutations, not imports.
+const EXEMPT = new Set(['lib/client.js', 'scripts/mutate-gates.mjs']);
 
 function walk(dir, out = []) {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
