@@ -15,6 +15,8 @@ export interface PublicationRecord {
     action?: string;
     reason?: PublicationReason;
     tools?: number;
+    /** Clipped free text: the only way an `action: other` record can be diagnosed later. */
+    note?: string;
 }
 export interface PublicationLog {
     readonly path: string | undefined;

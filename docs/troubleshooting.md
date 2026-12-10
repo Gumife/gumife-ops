@@ -418,8 +418,10 @@ withdrawal: every site that registers, restricts, withdraws or degrades writes o
 `DSH_OPS_SHELL_LOG` still works), tagged with `layer` and `site`. `kind: "probe-miss"` is the pass that found its
 own bookkeeping stale; `kind: "publish"` with `action: "restore"` is the pass that answered it; `kind: "error"`
 carries the enumerated `reason` for a refusal or a swallow that used to leave no trace
-(`grant-absent` / `cleanup-failed` / `declined` / `save-failed` / and the rest). The sink keeps one line per
-record and rotates at 2 MB.
+(`grant-absent` / `cleanup-failed` / `declined` / `save-failed` / and the rest). When the failure could not be classified,
+the record carries `action: "other"` plus a clipped `note` holding the message itself (120 characters): the action alone
+cannot be diagnosed after the fact, and the host persists no logger output. The sink keeps one line per record and
+rotates at 2 MB.
 
 ### The delivery gate ran, and what it decided
 

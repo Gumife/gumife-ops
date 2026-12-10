@@ -62,6 +62,16 @@ test('a record carries only the whitelisted keys', () => {
     assert.equal(entry.tools, 4);
 });
 
+test('a clipped note is the only free text a record may carry', () => {
+    const file = path.join(scratch(), 'pub.jsonl');
+    const log = createPublicationLog({ target: file });
+    assert.equal(log.record({ kind: 'error', layer: 'kernel', site: 'kernel:result', reason: 'cleanup-failed', action: 'other', note: 'x'.repeat(200) }), true);
+    const [entry] = lines(file);
+    assert.equal(entry.note.length, 120, 'a clipped note keeps one record smaller than any file body');
+    assert.equal(log.record({ kind: 'error', layer: 'kernel', note: 42 }), false, 'a note is text, never an object');
+    assert.equal(lines(file).length, 1, 'a refused record writes nothing');
+});
+
 test('an unknown kind, layer or reason is refused instead of written', () => {
     const file = path.join(scratch(), 'pub.jsonl');
     const log = createPublicationLog({ target: file });
