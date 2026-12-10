@@ -164,6 +164,15 @@ export const MUTATIONS = [
         command: ['--test', 'test/local/gate-verdict-log.test.mjs'],
         gate: 'nothing to run is a skip, not a broken gate',
     },
+    {
+        id: 'verdict-stamp',
+        what: 'a verdict no longer records the commit it judged',
+        file: 'lib/delivery-gate/verdict-log.js',
+        find: "'digest', 'scope', 'head', 'tree',",
+        replace: "'digest', 'scope',",
+        command: ['--test', 'test/local/gate-tree-stamp.test.mjs'],
+        gate: 'a verdict names the commit it judged',
+    },
 ];
 
 const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
