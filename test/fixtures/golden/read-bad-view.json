@@ -1,0 +1,11 @@
+{
+  "error": {
+    "code": "INVALID_ARGUMENT",
+    "effectState": "none",
+    "message": "inspect_local_file: view must be text or hex",
+    "nextAction": "Correct the request or inspect the manifest.",
+    "phase": "preflight",
+    "retryable": false
+  },
+  "status": "error"
+}

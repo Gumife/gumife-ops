@@ -87,6 +87,16 @@ const cases = [
         const stat = run(root, 'stat', { path: path.join(root, 'a.txt') });
         return [['edit_file', { path: path.join(root, 'a.txt'), expectedRevision: stat.revision, edits: [{ oldText: 'alpha', newText: 'ALPHA' }] }]];
     }],
+    ['read-limit-zero', (root) => [['inspect_local_file', { path: path.join(root, 'a.txt'), limit: 0 }]]],
+    ['read-limit-over', (root) => [['inspect_local_file', { path: path.join(root, 'a.txt'), limit: 10001 }]]],
+    ['read-bad-view', (root) => [['inspect_local_file', { path: path.join(root, 'a.txt'), view: 'binary' }]]],
+    ['read-unknown-field', (root) => [['inspect_local_file', { path: path.join(root, 'a.txt'), bogusKey: 1 }]]],
+    ['glob-limit-zero', (root) => [['glob', { pattern: ['**/*.txt'], path: root, limit: 0 }]]],
+    ['write-onto-directory', (root) => [['write_file', { path: path.join(root, 'sub'), content: 'x\n', expectedRevision: 'absent' }]]],
+    ['edit-overlapping', (root) => {
+        const stat = run(root, 'stat', { path: path.join(root, 'a.txt') });
+        return [['edit_file', { path: path.join(root, 'a.txt'), expectedRevision: stat.revision, edits: [{ oldText: 'alpha', newText: 'X' }, { oldText: 'lpha', newText: 'Y' }] }]];
+    }],
     ['remove-missing', (root) => {
         const stat = run(root, 'stat', { path: path.join(root, 'gone.txt') });
         return [['remove', { path: path.join(root, 'gone.txt'), expectedRevision: stat.revision }]];

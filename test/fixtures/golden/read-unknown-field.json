@@ -1,0 +1,11 @@
+{
+  "error": {
+    "code": "INVALID_ARGUMENT",
+    "effectState": "none",
+    "message": "inspect_local_file: unknown field `bogusKey`, expected one of `path`, `offset`, `limit`, `encoding`, `view`",
+    "nextAction": "Correct the request or inspect the manifest.",
+    "phase": "preflight",
+    "retryable": false
+  },
+  "status": "error"
+}

@@ -1,0 +1,11 @@
+{
+  "error": {
+    "code": "INVALID_ARGUMENT",
+    "effectState": "none",
+    "message": "glob: glob limit is 1-10000",
+    "nextAction": "Correct the request or inspect the manifest.",
+    "phase": "preflight",
+    "retryable": false
+  },
+  "status": "error"
+}

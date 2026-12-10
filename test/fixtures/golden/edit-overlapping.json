@@ -1,0 +1,11 @@
+{
+  "error": {
+    "code": "EDIT_CONFLICT",
+    "effectState": "none",
+    "message": "edit_file: Edits overlap in the original file; no edits applied",
+    "nextAction": "Correct the request or inspect the manifest.",
+    "phase": "preflight",
+    "retryable": false
+  },
+  "status": "error"
+}
