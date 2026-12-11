@@ -72,6 +72,23 @@ conflicts retain the draft. Reset reloads current saved values. The runtime stat
 actual host platform, managed/Git Bash, PowerShell and companion facts. Installation/removal needs
 a preview and explicit execution; configuration saves do not deploy binaries or alter PATH.
 
+## Persistent shell (`persistentShell`)
+
+`false` (default). When `true`, one parent Bash is kept alive between `ops_bash` calls instead of
+starting `bash -c` per call. Every command still runs in its own `( ... )` subshell, with stdin
+pointed at the null device, an explicit `cd`, an explicit environment and its own output files, so
+cwd, exported variables, aliases and functions cannot survive a call: the parent never executes
+user code. What it removes is the interpreter start, measured on Git Bash at about 130 ms of a
+145 ms call; the same machine measured 26-32 ms per call with this option on.
+
+A timeout, a cancellation, or a command that kills the parent retires that parent and the next call
+starts a new one. With the pool busy (two parents by default) the call falls back to the ordinary
+one-shot spawn and the result reports the fallback reason instead of pretending to be on the fast
+path. `script_path` calls always take the one-shot path.
+
+It is off by default on purpose: a shell that stays alive between calls is a behaviour the operator
+opts into, not something a mount turns on for them.
+
 ## Batch-call guidance (`batchingGuidance`)
 
 `standard`, `ptc` and `cordis` accept one extra YAML-only key, `batchingGuidance` (default true in the

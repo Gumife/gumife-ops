@@ -51,6 +51,8 @@ export interface ResolvedConfig {
     /** Whether the host may prepare the optional index cache directory. */
     indexCache: boolean;
     residentWorker: 'auto' | 'off';
+    /** Keep one parent Bash alive between calls; every command still runs in its own subshell. Off by default. */
+    persistentShell: boolean;
     shellPolicy: 'advise' | 'deny-host-shell';
     deniedHostTools: string[];
     promptPolicy: boolean;

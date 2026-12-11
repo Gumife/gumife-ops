@@ -1,0 +1,82 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { mkdirSync } from 'node:fs';
+import { createPersistentBash } from '../../lib/shells/persistent-bash.js';
+
+let roots = 0;
+/** Each test gets its own pool key: the module caches one pool per (binary, tempRoot). */
+function tempRoot() {
+    roots += 1;
+    const root = 'E:/deepseek-workspace/.scratch/ps-adapter-' + process.pid + '-' + roots;
+    mkdirSync(root, { recursive: true });
+    return root;
+}
+
+/** A fake host handle whose stdout replays the marker the module looks for. */
+function fakeHandle({ unsupported = false, onWrite } = {}) {
+    const stdout = new EventEmitter();
+    const stdin = { write: (text) => { onWrite?.(text, stdout); } };
+    return {
+        stdin,
+        stdout: unsupported ? undefined : stdout,
+        stderr: new EventEmitter(),
+        kill() {},
+        // A live parent never resolves: resolution here means the process exited.
+        done: new Promise(() => {}),
+    };
+}
+
+test('a bash -c seed runs through the pool and reports the command exit code', async () => {
+    const seen = [];
+    const subprocess = {
+        spawn: () => fakeHandle({ onWrite: (text, stdout) => {
+            seen.push(text);
+            const out = /'([^']*\/out)'/.exec(text)?.[1];
+            const err = /'([^']*\/err)'/.exec(text)?.[1];
+            if (out) writeFileSyncSafe(out, 'hello');
+            if (err) writeFileSyncSafe(err, '');
+            setTimeout(() => stdout.emit('data', Buffer.from('\u00010\u0002')), 5);
+        } }),
+    };
+    const root = tempRoot();
+    const subject = createPersistentBash({ subprocess, binary: '/bin/bash', tempRoot: root });
+    try {
+        const answer = await subject.run({ argv: ['/bin/bash', '-c', 'echo hello'], cwd: root, env: {}, timeoutMs: 5000 });
+        assert.equal(answer.exitCode, 0);
+        assert.equal(answer.stdout.text, 'hello');
+        assert.equal(seen.length, 1);
+        assert.match(seen[0], /echo hello/);
+    } finally { subject.close(); }
+});
+
+test('a script-file seed is declined so the caller falls back', async () => {
+    const root = tempRoot();
+    const subject = createPersistentBash({ subprocess: { spawn: () => fakeHandle() }, binary: '/bin/bash', tempRoot: root });
+    const answer = await subject.run({ argv: ['/bin/bash', '/tmp/x.sh'], cwd: root, env: {} });
+    assert.equal(answer.unsupported, 'script-mode');
+});
+
+test('a host handle without pipe stdio is declined instead of crashing', async () => {
+    const root = tempRoot();
+    const subject = createPersistentBash({ subprocess: { spawn: () => fakeHandle({ unsupported: true }) }, binary: '/bin/bash', tempRoot: root });
+    const answer = await subject.run({ argv: ['/bin/bash', '-c', 'echo hi'], cwd: root, env: {} });
+    assert.equal(answer.unsupported, 'PERSISTENT_UNSUPPORTED');
+});
+
+test('a full pool answers busy so the caller can use the one-shot path', async () => {
+    const subprocess = { spawn: () => fakeHandle({ onWrite: (text, stdout) => setTimeout(() => stdout.emit('data', Buffer.from('\u00010\u0002')), 300) }) };
+    const root = tempRoot();
+    const subject = createPersistentBash({ subprocess, binary: '/bin/bash', tempRoot: root, maxInstances: 1 });
+    try {
+        const first = subject.run({ argv: ['/bin/bash', '-c', 'sleep'], cwd: root, env: {} });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        const second = await subject.run({ argv: ['/bin/bash', '-c', 'echo x'], cwd: root, env: {} });
+        assert.equal(second.unsupported, 'busy');
+        await first;
+    } finally { subject.close(); }
+});
+
+// Late import keeps the helper above readable.
+import { writeFileSync as writeFileSyncNode } from 'node:fs';
+function writeFileSyncSafe(file, text) { writeFileSyncNode(file, text); }
