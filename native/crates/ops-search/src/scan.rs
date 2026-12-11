@@ -81,6 +81,10 @@ pub struct Scan {
     /// Whether a walk is running: the handle cache lives only inside one walk, so a
     /// scan never keeps a directory open after it returns.
     in_walk: bool,
+    /// Size of the entry the walk is currently handing to its visitor, when the
+    /// enumeration reported it. A read of that entry can then skip the handle query that
+    /// only exists to learn the same size.
+    known_regular: Option<u64>,
     /// Whether ordinary dot-prefixed directories are traversed.
     ///
     /// The caller sets this from its own arguments; `Scan::new()` keeps the
@@ -112,6 +116,7 @@ impl Scan {
             source: SourceKind::Walk,
             parent_dir: None,
             in_walk: false,
+            known_regular: None,
             include_hidden: false,
             hash: Sha256::new(),
             started: Instant::now(),
@@ -244,7 +249,10 @@ impl Scan {
             path.to_str()
                 .ok_or_else(|| Failure::new("INVALID_ARGUMENT", "Non-UTF8 path"))?,
         )?;
-        let file = file_path::read_via(&target.parent, &target.name)?;
+        let file = match self.known_regular {
+            Some(_) => file_path::open_known(&target.parent, &target.name)?,
+            None => file_path::read_via(&target.parent, &target.name)?,
+        };
         if self.in_walk {
             self.parent_dir = Some((parent.to_path_buf(), target.parent));
         }
@@ -256,7 +264,13 @@ impl Scan {
             let opened = self.open_file(path);
             self.profile.record("pathValidationAndOpen", started);
             let mut file = opened?;
-            if file.metadata()?.len() > MAX_FILE_BYTES as u64 {
+            // The enumeration already reported the size, so the handle does not have to be
+            // asked again for every file; only a read that arrived outside the walk pays it.
+            let len = match self.known_regular {
+                Some(len) => len,
+                None => file.metadata()?.len(),
+            };
+            if len > MAX_FILE_BYTES as u64 {
                 self.skip("oversized", true, true);
                 return Ok(None);
             }
@@ -631,7 +645,12 @@ impl Scan {
                     continue;
                 };
                 self.stamp(&child, &metadata);
-                each(&child, &metadata, self)?;
+                // The visitor may read this very entry; tell the read what the enumeration
+                // already reported so it does not ask the handle for the same size.
+                self.known_regular = listed.as_ref().map(|attributes| attributes.len);
+                let visited = each(&child, &metadata, self);
+                self.known_regular = None;
+                visited?;
             } else if is_dir {
                 let Some(metadata) = self.entry_metadata(&directory, &name, &child) else {
                     continue;
