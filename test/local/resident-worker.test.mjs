@@ -205,3 +205,18 @@ test('stderr belongs to one frame, not to the process history', async () => {
     worker.close();
 });
 
+test('an idle window that fires mid-frame does not lose the reclaim', async () => {
+    const worker = createResident({ spawn: nodeSpawn, spec: {}, idleMs: 250 });
+    const slow = worker.request(JSON.stringify({ op: 'slow', ms: 400 }));
+    await new Promise(resolve => setTimeout(resolve, 320));
+    const during = worker.stats();
+    assert.equal(during.idleCloses, 0, 'a busy instance must not be reclaimed mid-frame');
+    assert.equal(during.instances, 1);
+    const result = await slow;
+    assert.equal(result.value.status, 'completed');
+    await waitFor(() => worker.stats().instances === 0, 3000);
+    const after = worker.stats();
+    assert.equal(after.instances, 0, 'the window has to be given again once the frame landed');
+    assert.equal(after.idleCloses, 1);
+    worker.close();
+});
