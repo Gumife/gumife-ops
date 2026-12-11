@@ -2,7 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { PassThrough } from 'node:stream';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createResident } from '../../lib/execution/resident.js';
+import { recordPool, resetHealth } from '../../lib/execution/resident-health.js';
 
 const endpoint = new URL('./fixtures/resident-endpoint.mjs', import.meta.url);
 
@@ -219,4 +223,29 @@ test('an idle window that fires mid-frame does not lose the reclaim', async () =
     assert.equal(after.instances, 0, 'the window has to be given again once the frame landed');
     assert.equal(after.idleCloses, 1);
     worker.close();
+});
+test('a retired instance is written to the snapshot, not left at the old width', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ops-pool-health-'));
+    const file = join(dir, 'health.json');
+    const previous = process.env.DSH_OPS_RESIDENT_HEALTH;
+    process.env.DSH_OPS_RESIDENT_HEALTH = file;
+    try {
+        resetHealth();
+        const worker = createResident({
+            spawn: nodeSpawn, spec: {}, idleMs: 200,
+            onInstances: () => recordPool('bash', { instances: worker.stats().instances, peak: worker.stats().peak }),
+        });
+        await worker.request(JSON.stringify({ op: 'ping' }));
+        assert.equal(JSON.parse(readFileSync(file, 'utf8')).channels.bash.instances, 1);
+        await waitFor(() => worker.stats().instances === 0, 3000);
+        const written = JSON.parse(readFileSync(file, 'utf8'));
+        assert.equal(written.channels.bash.instances, 0, 'retirement has to reach disk without another frame');
+        assert.equal(written.channels.bash.peak, 1, 'the peak is history and stays');
+        worker.close();
+    }
+    finally {
+        if (previous === undefined) delete process.env.DSH_OPS_RESIDENT_HEALTH;
+        else process.env.DSH_OPS_RESIDENT_HEALTH = previous;
+        rmSync(dir, { recursive: true, force: true });
+    }
 });
