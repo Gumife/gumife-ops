@@ -296,6 +296,10 @@ Every file-tool call appends one line to `<DSH_HOME>/dsh-ops/usage.jsonl`. Three
 
 ### Doctor
 
+The second header line names the code the report is about: `source` is the plugin commit and how many
+paths are modified in it (`clean` when nothing is). Two runs a week apart look identical without it,
+because every check can flip while the tree underneath them moved. A directory without git prints
+`none (not a git worktree)` instead of a guess, and the check list is unchanged either way.
 `dsh-ops doctor` reads what this plugin writes at run time, once, and says which part is not
 healthy and what fixes it. It never writes, deletes or spawns a worker, so it is safe to run while
 the host is working. A read-only session still closes its result cache, the purge refuses and the
@@ -306,6 +310,7 @@ ledger check counts it separately and only warns on the other errors:
 $ dsh-ops doctor
 dsh-ops doctor (dsh-ops/doctor@1)
   home       C:\Users\me\.dsh
+  source     cf6d9eb 1 changed
   payload       ok    win32-x64 0.6.0-local.1, sha256 f6019d64caeb matches the receipt
   capabilities  ok    1 binaries cached, frames and bash enabled
   resident      warn  bash resident (28 frames, 1 fallbacks) from pid 86496; bash fell back 1 time(s), last: restart-limit
