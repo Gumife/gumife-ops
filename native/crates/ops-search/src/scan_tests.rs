@@ -605,3 +605,19 @@ fn the_cached_parent_handle_never_reads_a_sibling_directory() {
     scan.parent_dir = None;
     fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn a_preloaded_read_answers_from_memory_once() {
+    let root = std::env::temp_dir().join(format!("dsh-ops-preload-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("a.txt");
+    std::fs::write(&path, b"on-disk").unwrap();
+    let mut scan = Scan::new();
+    scan.preload(path.clone(), b"preloaded".to_vec());
+    // The walk consumes each preloaded file once, in its own order; a second read of the
+    // same path must go back to the filesystem rather than replay stale bytes.
+    assert_eq!(scan.read(&path).unwrap(), b"preloaded");
+    assert_eq!(scan.read(&path).unwrap(), b"on-disk");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
