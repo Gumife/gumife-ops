@@ -698,127 +698,6 @@ pub(crate) fn grep_with_source(request: &Request, source: &dyn FsDataSource) -> 
 /// throwaway walk (the directory enumeration alone is 8 ms), opened on several threads, and
 /// handed to the real walk through `Scan::preload`, which returns them in walk order. The
 /// cap keeps a query that stops early from reading a whole tree: past the window the walk
-/// reads the rest itself, exactly as before.
-fn preload_matches(scan: &mut Scan, root: &Path, args: &GrepArgs, request: &Request) -> Result<()> {
-    const WINDOW: usize = 1024;
-    const WIDTH: usize = 16;
-    // Bytes, not entries, bound the read-ahead: 1024 small files are cheap, 1024 large ones
-    // are not, and a query that stops early should not have pulled a whole tree into memory.
-    const BUDGET_BYTES: u64 = 64 * 1024 * 1024;
-    // Time, not just entries, bounds the probe walk: on a large tree the walk that only
-    // collects paths costs more than the opens it saves, so it gives up quickly and lets
-    // the real walk read the rest itself.
-    const PROBE_BUDGET: std::time::Duration = std::time::Duration::from_millis(120);
-    const MIN_PRELOAD: usize = 200;
-    let probe_started = std::time::Instant::now();
-    if std::env::var_os("DSH_OPS_PRELOAD").is_some_and(|value| value == "0") {
-        return Ok(());
-    }
-    let mut probe = Scan::new();
-    probe.include_hidden = args.include_hidden;
-    // A task carries the parent handle when the walk still has it; otherwise the path, which
-    // the worker opens through the checked chain in its own thread. Both shapes preload, so a
-    // directory whose handle was already replaced costs a slower open instead of no preload.
-    let mut tasks: Vec<(Option<cap_std::fs::Dir>, String, PathBuf)> = Vec::new();
-    let mut budget: u64 = 0;
-    let complete = walk_request(
-        &mut probe,
-        root,
-        &args.glob,
-        request,
-        false,
-        None,
-        |file, meta, scan| {
-            // Stop the probe walk once the window is full: walking the rest of a large tree
-            // only to throw those paths away costs as much as the traversal it feeds.
-            if tasks.len() >= WINDOW
-                || budget >= BUDGET_BYTES
-                || probe_started.elapsed() >= PROBE_BUDGET
-            {
-                return Err(Failure::new("PRELOAD_FULL", "read-ahead window reached"));
-            }
-            if meta.dir || meta.len > MAX_FILE_BYTES as u64 {
-                return Ok(());
-            }
-            budget += meta.len;
-            let Some(name) = file.file_name().and_then(|value| value.to_str()) else {
-                scan.profile.count("preloadSkippedNoName");
-                return Ok(());
-            };
-            let parent = file.parent().unwrap_or_else(|| Path::new(""));
-            let handle = scan.parent_handle_for(parent).and_then(|dir| dir.try_clone().ok());
-            if handle.is_some() {
-                scan.profile.count("preloadQueued");
-            }
-            else {
-                scan.profile.count("preloadByPath");
-            }
-            tasks.push((handle, name.to_string(), file.to_path_buf()));
-            Ok(())
-        },
-    )
-    .map(|_kind| true)
-    .or_else(|error| {
-        if error.code == "PRELOAD_FULL" {
-            Ok(false)
-        }
-        else {
-            Err(error)
-        }
-    })?;
-    // Only a walk that saw the whole tree is worth acting on: past the budget the collected
-    // paths are a prefix, and preloading a prefix costs the walk without covering the reads
-    // that follow it. A short list is not worth sixteen threads either.
-    if !complete || tasks.len() < MIN_PRELOAD {
-        return Ok(());
-    }
-    let mut reads: Vec<Option<Vec<u8>>> = (0..tasks.len()).map(|_| None).collect();
-    let width = WIDTH.min(tasks.len());
-    let per_thread = tasks.len().div_ceil(width);
-    std::thread::scope(|scope| {
-        let mut started = Vec::with_capacity(width);
-        for (chunk, slots) in tasks.chunks(per_thread).zip(reads.chunks_mut(per_thread)) {
-            started.push(scope.spawn(move || {
-                for (task, slot) in chunk.iter().zip(slots.iter_mut()) {
-                    let (handle, name, path) = task;
-                    // Every task here was listed as a regular, non-reparse file by the walk that
-                    // produced it, and the no-follow open still enforces that: the two extra
-                    // metadata queries read_via makes would only repeat the enumeration.
-                    let opened = match handle {
-                        Some(directory) => file_path::open_known(directory, name),
-                        None => path
-                            .to_str()
-                            .and_then(|text| file_path::checked(text).ok())
-                            .map_or_else(
-                                || Err(Failure::new("INVALID_ARGUMENT", "Non-UTF8 path")),
-                                |target| file_path::open_known(&target.parent, &target.name),
-                            ),
-                    };
-                    let Ok(mut file) = opened else {
-                        continue;
-                    };
-                    let mut buffer = Vec::with_capacity(4096);
-                    if file.read_to_end(&mut buffer).is_ok() {
-                        *slot = Some(buffer);
-                    }
-                }
-            }));
-        }
-        for handle in started {
-            let _ = handle.join();
-        }
-    });
-    for (task, bytes) in tasks.into_iter().zip(reads) {
-        if let Some(bytes) = bytes {
-            scan.profile.count("preloadStored");
-            scan.preload(task.2, bytes);
-        }
-        else {
-            scan.profile.count("preloadFailed");
-        }
-    }
-    Ok(())
-}
 fn grep_with(request: &Request, source: Option<&dyn FsDataSource>) -> Result<Value> {
     let args: GrepArgs = serde_json::from_value(request.args.clone())?;
     if args.pattern.is_empty() {
@@ -856,6 +735,11 @@ fn grep_with(request: &Request, source: Option<&dyn FsDataSource>) -> Result<Val
     let (cursor, expected) = cursor_for(request, args.offset, args.continuation.as_deref())?;
     let mut scan = Scan::new();
     scan.include_hidden = args.include_hidden;
+    // A content search reads every file it is handed, so the walk reads each directory's
+    // matching files ahead of the visitor instead of after it.
+    // A single read-ahead pass over a small tree wins; a large tree pays for the pass and gets
+    // a prefix, so when that pass gives up the walk reads each directory's matches instead.
+    scan.read_ahead = !preload_matches(&mut scan, &root, &args, request)?;
     let mut page = Page::new(cursor.offset, args.limit, request.output_sink.clone());
     let mut file_count = 0;
     let mut match_count = 0;
@@ -865,7 +749,6 @@ fn grep_with(request: &Request, source: Option<&dyn FsDataSource>) -> Result<Val
     let early = !args.exact_total && args.continuation.is_none() && args.output_mode != "summary";
     let wanted = cursor.offset.saturating_add(args.limit);
     // Content search: overlap the opens the walk would otherwise pay one at a time.
-    preload_matches(&mut scan, &root, &args, request)?;
     let used = walk_request(
         &mut scan,
         &root,
@@ -1051,3 +934,125 @@ mod index_source_tests;
 #[cfg(test)]
 #[path = "search_tests.rs"]
 mod search_tests;
+
+/// reads the rest itself, exactly as before.
+fn preload_matches(scan: &mut Scan, root: &Path, args: &GrepArgs, request: &Request) -> Result<bool> {
+    const WINDOW: usize = 1024;
+    const WIDTH: usize = 16;
+    // Bytes, not entries, bound the read-ahead: 1024 small files are cheap, 1024 large ones
+    // are not, and a query that stops early should not have pulled a whole tree into memory.
+    const BUDGET_BYTES: u64 = 64 * 1024 * 1024;
+    // Time, not just entries, bounds the probe walk: on a large tree the walk that only
+    // collects paths costs more than the opens it saves, so it gives up quickly and lets
+    // the real walk read the rest itself.
+    const PROBE_BUDGET: std::time::Duration = std::time::Duration::from_millis(120);
+    const MIN_PRELOAD: usize = 200;
+    let probe_started = std::time::Instant::now();
+    if std::env::var_os("DSH_OPS_PRELOAD").is_some_and(|value| value == "0") {
+        return Ok(false);
+    }
+    let mut probe = Scan::new();
+    probe.include_hidden = args.include_hidden;
+    // A task carries the parent handle when the walk still has it; otherwise the path, which
+    // the worker opens through the checked chain in its own thread. Both shapes preload, so a
+    // directory whose handle was already replaced costs a slower open instead of no preload.
+    let mut tasks: Vec<(Option<cap_std::fs::Dir>, String, PathBuf)> = Vec::new();
+    let mut budget: u64 = 0;
+    let complete = walk_request(
+        &mut probe,
+        root,
+        &args.glob,
+        request,
+        false,
+        None,
+        |file, meta, scan| {
+            // Stop the probe walk once the window is full: walking the rest of a large tree
+            // only to throw those paths away costs as much as the traversal it feeds.
+            if tasks.len() >= WINDOW
+                || budget >= BUDGET_BYTES
+                || probe_started.elapsed() >= PROBE_BUDGET
+            {
+                return Err(Failure::new("PRELOAD_FULL", "read-ahead window reached"));
+            }
+            if meta.dir || meta.len > MAX_FILE_BYTES as u64 {
+                return Ok(());
+            }
+            budget += meta.len;
+            let Some(name) = file.file_name().and_then(|value| value.to_str()) else {
+                scan.profile.count("preloadSkippedNoName");
+                return Ok(());
+            };
+            let parent = file.parent().unwrap_or_else(|| Path::new(""));
+            let handle = scan.parent_handle_for(parent).and_then(|dir| dir.try_clone().ok());
+            if handle.is_some() {
+                scan.profile.count("preloadQueued");
+            }
+            else {
+                scan.profile.count("preloadByPath");
+            }
+            tasks.push((handle, name.to_string(), file.to_path_buf()));
+            Ok(())
+        },
+    )
+    .map(|_kind| true)
+    .or_else(|error| {
+        if error.code == "PRELOAD_FULL" {
+            Ok(false)
+        }
+        else {
+            Err(error)
+        }
+    })?;
+    // Only a walk that saw the whole tree is worth acting on: past the budget the collected
+    // paths are a prefix, and preloading a prefix costs the walk without covering the reads
+    // that follow it. A short list is not worth sixteen threads either.
+    if !complete || tasks.len() < MIN_PRELOAD {
+        return Ok(false);
+    }
+    let mut reads: Vec<Option<Vec<u8>>> = (0..tasks.len()).map(|_| None).collect();
+    let width = WIDTH.min(tasks.len());
+    let per_thread = tasks.len().div_ceil(width);
+    std::thread::scope(|scope| {
+        let mut started = Vec::with_capacity(width);
+        for (chunk, slots) in tasks.chunks(per_thread).zip(reads.chunks_mut(per_thread)) {
+            started.push(scope.spawn(move || {
+                for (task, slot) in chunk.iter().zip(slots.iter_mut()) {
+                    let (handle, name, path) = task;
+                    // Every task here was listed as a regular, non-reparse file by the walk that
+                    // produced it, and the no-follow open still enforces that: the two extra
+                    // metadata queries read_via makes would only repeat the enumeration.
+                    let opened = match handle {
+                        Some(directory) => file_path::open_known(directory, name),
+                        None => path
+                            .to_str()
+                            .and_then(|text| file_path::checked(text).ok())
+                            .map_or_else(
+                                || Err(Failure::new("INVALID_ARGUMENT", "Non-UTF8 path")),
+                                |target| file_path::open_known(&target.parent, &target.name),
+                            ),
+                    };
+                    let Ok(mut file) = opened else {
+                        continue;
+                    };
+                    let mut buffer = Vec::with_capacity(4096);
+                    if file.read_to_end(&mut buffer).is_ok() {
+                        *slot = Some(buffer);
+                    }
+                }
+            }));
+        }
+        for handle in started {
+            let _ = handle.join();
+        }
+    });
+    for (task, bytes) in tasks.into_iter().zip(reads) {
+        if let Some(bytes) = bytes {
+            scan.profile.count("preloadStored");
+            scan.preload(task.2, bytes);
+        }
+        else {
+            scan.profile.count("preloadFailed");
+        }
+    }
+    Ok(true)
+}
