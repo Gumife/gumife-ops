@@ -123,6 +123,9 @@ pub struct Scan {
     /// Whether a walk is running: the handle cache lives only inside one walk, so a
     /// scan never keeps a directory open after it returns.
     in_walk: bool,
+    /// The credential policy prepared for this walk: normalising thirteen roots per entry
+    /// costs more than the traversal that asks.
+    deny: Option<ops_protocol::DenyIndex>,
     /// Size of the entry the walk is currently handing to its visitor, when the
     /// enumeration reported it. A read of that entry can then skip the handle query that
     /// only exists to learn the same size.
@@ -165,6 +168,7 @@ impl Scan {
             source: SourceKind::Walk,
             parent_dir: None,
             in_walk: false,
+            deny: None,
             known_regular: None,
             preloaded: std::collections::HashMap::new(),
             include_hidden: false,
@@ -397,6 +401,7 @@ impl Scan {
     {
         self.source = SourceKind::Walk;
         self.in_walk = true;
+        self.deny = Some(request.deny_index());
         let started = self.profile.start();
         let result = (|| {
             let compiled = self.profile.start();
@@ -425,6 +430,7 @@ impl Scan {
         // delete of a scanned directory to every other process until this scan drops.
         self.in_walk = false;
         self.parent_dir = None;
+        self.deny = None;
         result
     }
 
@@ -700,7 +706,11 @@ impl Scan {
             };
             let file = !meta.dir;
             let is_dir = meta.dir;
-            if request.denies_path(&child) {
+            let denied = match self.deny.as_ref() {
+                Some(index) => request.denies_with(index, &child),
+                None => request.denies_path(&child),
+            };
+            if denied {
                 self.skip("credential", file, false);
                 continue;
             }
