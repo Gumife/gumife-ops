@@ -237,13 +237,13 @@ export const MUTATIONS = [
         gate: 'an instrument failure never spends the steer budget',
     },
     {
-        id: 'credential-path-memo',
-        what: 'the per-path fence check recomputes every denied location again',
+        id: 'canonical-cache',
+        what: 'the canonical form of a checked path is recomputed on every check',
         file: 'lib/credential-policy.js',
-        find: "    const memoized = rootsCache.get(key);",
-        replace: "    const memoized = undefined; // the memo is skipped: every check canonicalises the list again",
+        find: "    const hit = canonicalCache.get(key);",
+        replace: "    const hit = undefined; // the cache is skipped: every check resolves its path again",
         command: ['test/local/credential-path-memo.test.mjs'],
-        gate: 'one realpath per check',
+        gate: 'a repeated path must not be canonicalised again',
     },
     {
         id: 'usage-dir-retry',
