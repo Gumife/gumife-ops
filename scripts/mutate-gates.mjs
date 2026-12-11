@@ -204,7 +204,7 @@ export const MUTATIONS = [
         id: 'spawn-error-skipped',
         what: 'an asynchronous spawn error blocks the turn instead of skipping',
         file: 'lib/delivery-gate/gate.js',
-        find: "skip('spawn failed: ' + String(error instanceof Error ? error.message : error));",
+        find: "skip('spawn error: ' + String(error instanceof Error ? error.message : error));",
         replace: "finish(null);",
         command: ['--test', 'test/local/gate-child-env.test.mjs'],
         gate: 'an instrument failure never spends the steer budget',
