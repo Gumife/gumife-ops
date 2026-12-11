@@ -237,6 +237,15 @@ export const MUTATIONS = [
         gate: 'an instrument failure never spends the steer budget',
     },
     {
+        id: 'credential-path-memo',
+        what: 'the per-path fence check recomputes every denied location again',
+        file: 'lib/credential-policy.js',
+        find: "    const memoized = rootsCache.get(key);",
+        replace: "    const memoized = undefined; // the memo is skipped: every check canonicalises the list again",
+        command: ['test/local/credential-path-memo.test.mjs'],
+        gate: 'one realpath per check',
+    },
+    {
         id: 'usage-dir-retry',
         what: 'a ledger directory removed at runtime is never recreated',
         file: 'lib/kernel/tool-usage.js',
