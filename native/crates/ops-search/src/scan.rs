@@ -319,6 +319,14 @@ impl Scan {
     pub fn parent_handle(&self) -> Option<&cap_std::fs::Dir> {
         self.parent_dir.as_ref().map(|(_, directory)| directory)
     }
+    /// The cached handle only when it belongs to `parent`: a clone that failed leaves the
+    /// previous directory behind, and a reader that trusts it opens the wrong directory.
+    pub fn parent_handle_for(&self, parent: &Path) -> Option<&cap_std::fs::Dir> {
+        self.parent_dir
+            .as_ref()
+            .filter(|(cached, _)| cached == parent)
+            .map(|(_, directory)| directory)
+    }
 
     pub fn read(&mut self, path: &Path) -> Option<Vec<u8>> {
         if let Some(bytes) = self.preloaded.remove(path) {
