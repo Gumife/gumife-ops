@@ -1,7 +1,7 @@
 /** The counters exist so a silent fallback has somewhere to be visible. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import fs, { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PERSIST, degraded, healthFile, healthSnapshot, recordFallback, recordFrame, recordPool, resetHealth } from '../../lib/execution/resident-health.js';
@@ -162,3 +162,29 @@ test('deaths and rebuilds are counted, not just pool width', () => {
     assert.equal(healthSnapshot().channels.bash.deaths, 1, 'fields left out of the update keep their value');
 });
 
+test('a pool change inside the window waits, an empty pool does not', () => {
+    const home = mkdtempSync(join(tmpdir(), 'ops-health-throttle-'));
+    const previous = process.env.DSH_OPS_RESIDENT_HEALTH;
+    process.env.DSH_OPS_RESIDENT_HEALTH = join(home, 'health.json');
+    try {
+        const { existsSync } = fs;
+        resetHealth();
+        recordPool('bash', { instances: 2, peak: 2, busy: 0 });
+        const file = process.env.DSH_OPS_RESIDENT_HEALTH;
+        const first = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
+        recordPool('bash', { instances: 3, peak: 3, busy: 0 });
+        const second = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
+        assert.equal(second, first, 'a width change inside the window is held, not written');
+        assert.equal(healthSnapshot().channels.bash.instances, 3, 'the memory copy is already current');
+        recordPool('bash', { instances: 0, peak: 3, busy: 0 });
+        assert.ok(existsSync(file), 'a retirement writes at once');
+        const third = JSON.parse(readFileSync(file, 'utf8'));
+        assert.equal(third.channels.bash.instances, 0, 'a retirement is written at once');
+    }
+    finally {
+        if (previous === undefined) delete process.env.DSH_OPS_RESIDENT_HEALTH;
+        else process.env.DSH_OPS_RESIDENT_HEALTH = previous;
+        rmSync(home, { recursive: true, force: true });
+        resetHealth();
+    }
+});
