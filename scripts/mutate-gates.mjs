@@ -236,6 +236,15 @@ export const MUTATIONS = [
         command: ['--test', 'test/local/gate-child-env.test.mjs'],
         gate: 'an instrument failure never spends the steer budget',
     },
+    {
+        id: 'read-files-serialised',
+        what: 'a batch read pays its read-before-edit round trips on top of the worker again',
+        file: 'lib/execution/files.js',
+        find: 'const observations = reads ? Promise.all(',
+        replace: 'const observations = reads ? await Promise.all(',
+        command: ['--test', 'test/local/read-files-observation-overlap.test.mjs'],
+        gate: 'a batch read hides its observations behind the worker call',
+    },
 ];
 
 const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
