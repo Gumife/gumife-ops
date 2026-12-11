@@ -121,34 +121,71 @@ impl From<serde_json::Error> for Failure {
         Self::new("INVALID_ARGUMENT", e)
     }
 }
+/** Roots prepared once for a traversal: normal forms, their `/` prefixes, folding. */
+pub struct DenyIndex {
+    roots: Vec<String>,
+    prefixes: Vec<String>,
+    folded: bool,
+    names: bool,
+}
+fn normalize_path(value: impl AsRef<str>, folded: bool) -> String {
+    let text = value.as_ref().replace('\\', "/");
+    let text = text.strip_prefix("//?/").unwrap_or(&text).to_owned();
+    if folded {
+        text.to_lowercase()
+    }
+    else {
+        text
+    }
+}
+fn credential_name(target: &str) -> bool {
+    static NAMES: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    NAMES
+        .get_or_init(|| {
+            regex::Regex::new(r"(?i)(^|/)(id_(rsa|dsa|ecdsa|ed25519)(\.|$)|[^/]*credentials[^/]*\.(json|ya?ml|ini)$|service-account[^/]*\.json$|\.env(\.|$))").expect("fixed credential expression")
+        })
+        .is_match(target)
+}
 impl Request {
     /// The workspace root as a path, for rendering a relative display path.
     pub fn root_path(&self) -> std::path::PathBuf {
         std::path::PathBuf::from(&self.root)
     }
     /// Apply the host's credential policy to each actual traversal target.
-    pub fn denies_path(&self, path: &std::path::Path) -> bool {
-        let normalize = |value: &std::path::Path| {
-            let text = value.to_string_lossy().replace('\\', "/");
-            let text = text.strip_prefix("//?/").unwrap_or(&text).to_owned();
-            if cfg!(windows) || self.windows_paths {
-                text.to_lowercase()
-            } else {
-                text
-            }
-        };
-        let target = normalize(path);
-        if self.deny_roots.iter().any(|root| {
-            let root = normalize(std::path::Path::new(root));
-            target == root || target.starts_with(&format!("{}/", root.trim_end_matches('/')))
-        }) {
+    ///
+    /// Prepared once per traversal: normalising thirteen roots on every entry costs more
+    /// than the traversal itself, so callers that walk a tree build a [`DenyIndex`].
+    pub fn deny_index(&self) -> DenyIndex {
+        let folded = cfg!(windows) || self.windows_paths;
+        let roots: Vec<String> = self
+            .deny_roots
+            .iter()
+            .map(|root| normalize_path(root, folded))
+            .collect();
+        let prefixes = roots
+            .iter()
+            .map(|root| format!("{}/", root.trim_end_matches('/')))
+            .collect();
+        DenyIndex { roots, prefixes, folded, names: self.deny_credential_names }
+    }
+    /// The same policy as [`Request::denies_path`], against a prepared index.
+    pub fn denies_with(&self, index: &DenyIndex, path: &std::path::Path) -> bool {
+        let target = normalize_path(path.to_string_lossy(), index.folded);
+        if index
+            .roots
+            .iter()
+            .zip(index.prefixes.iter())
+            .any(|(root, prefix)| target == *root || target.starts_with(prefix.as_str()))
+        {
             return true;
         }
-        if !self.deny_credential_names {
+        if !index.names {
             return false;
         }
-        static NAMES: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-        NAMES.get_or_init(|| regex::Regex::new(r"(?i)(^|/)(id_(rsa|dsa|ecdsa|ed25519)(\.|$)|[^/]*credentials[^/]*\.(json|ya?ml|ini)$|service-account[^/]*\.json$|\.env(\.|$))").expect("fixed credential expression")).is_match(&target)
+        credential_name(&target)
+    }
+    pub fn denies_path(&self, path: &std::path::Path) -> bool {
+        self.denies_with(&self.deny_index(), path)
     }
     pub fn authorize_path(&self, path: &std::path::Path) -> Result<()> {
         if self.denies_path(path) {
@@ -289,5 +326,52 @@ impl Job {
             ));
         }
         Ok(())
+    }
+}
+#[cfg(test)]
+mod deny_index_tests {
+    use super::Request;
+
+    fn request(deny_roots: Vec<&str>, names: bool) -> Request {
+        serde_json::from_value(serde_json::json!({
+            "root": "C:/work",
+            "scope": "s1",
+            "tool": "glob",
+            "args": {},
+            "windows_paths": true,
+            "deny_roots": deny_roots,
+            "deny_credential_names": names
+        }))
+        .expect("request")
+    }
+
+    #[test]
+    fn the_prepared_index_answers_like_the_single_shot_check() {
+        let req = request(vec!["C:/Users/x/.ssh", "C:/Users/x/.aws/"], true);
+        let index = req.deny_index();
+        let cases = [
+            (r"C:\Users\x\.ssh\id_rsa", true),
+            ("C:/Users/x/.ssh", true),
+            ("c:/users/x/.AWS/config", true),
+            ("C:/work/lib/a.js", false),
+            ("C:/Users/x/notes.txt", false),
+            ("C:/Users/x/.env", true),
+        ];
+        for (path, expected) in cases {
+            let single = req.denies_path(std::path::Path::new(path));
+            let prepared = req.denies_with(&index, std::path::Path::new(path));
+            assert_eq!(prepared, expected, "{path}");
+            assert_eq!(prepared, single, "{path} disagrees with the single-shot check");
+        }
+    }
+
+    #[test]
+    fn an_empty_policy_denies_nothing_but_still_honours_the_name_rule() {
+        let quiet = request(vec![], false);
+        let index = quiet.deny_index();
+        assert!(!quiet.denies_with(&index, std::path::Path::new("C:/work/.env")));
+        let named = request(vec![], true);
+        let named_index = named.deny_index();
+        assert!(named.denies_with(&named_index, std::path::Path::new("C:/work/.env")));
     }
 }
