@@ -67,6 +67,16 @@ config:
 没有跑出结论的情况——超时，或缺解释器导致的 127——报 `BROKEN`，不回灌、不消耗 `maxRounds`；只有真正跑过
 并且失败的脚本才花回灌预算。
 
+## 脚本能看到什么环境
+
+验收脚本无人值守地跑，尾部输出还会被贴进 steer 文本，所以它拿不到宿主环境：
+`lib/delivery-gate/child-env.js` 在 spawn 前剥掉两类变量——凭据（按名字：`*_KEY`、`*TOKEN*`、`AWS_*`、
+`DSH_OPS_*` 之外的 `DSH_*`；按形状：带用户信息的 URL、含 `Password=` 的连接串），
+以及解释器劫持变量（`NODE_OPTIONS`、`BASH_ENV`、`LD_PRELOAD`、`GIT_SSH_COMMAND`、`BASH_FUNC_*`）。
+PATH、HOME 与插件自己的 `DSH_OPS_*` 目录保留，嵌套工具照旧写到该写的地方。
+
+被取消或超时的运行最多再等三秒：逃出 kill 的孙进程攥着管道不松手时，流会被销毁，判决按已收到的内容结算。
+
 ## 判决写到哪
 
 门只往宿主 logger 说话，而宿主不落盘日志：重启之后磁盘上没有任何东西能证明脚本跑过。所以每个

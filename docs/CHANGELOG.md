@@ -17,6 +17,8 @@ the `ops-ptc` mode are retired, and `global.forceDefaultOpsPtc` is parsed but dr
 guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `ptc` and `cordis` sections
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
+- The acceptance script no longer inherits the host environment: credentials (by name and by shape) and interpreter hijacks (`NODE_OPTIONS`, `BASH_ENV`, `LD_PRELOAD`, `GIT_SSH_COMMAND`, `BASH_FUNC_*`) are removed before the spawn, while PATH, HOME and `DSH_OPS_*` survive. A cancelled or timed-out run also stops waiting after three seconds instead of hanging on a pipe a grandchild never closes.
+- 验收脚本不再继承宿主环境：凭据（按名字与按形状）和解释器劫持变量（`NODE_OPTIONS`、`BASH_ENV`、`LD_PRELOAD`、`GIT_SSH_COMMAND`、`BASH_FUNC_*`）在 spawn 前剥掉，PATH、HOME 与 `DSH_OPS_*` 保留。被取消或超时的运行最多再等三秒，不再被孙进程攥住的管道挂死。
 - `dsh-ops doctor` now prints the code it judged: `source <commit> clean|N changed`, from the plugin worktree. The gate stamp only exists inside a git workspace, which most session workspaces are not; the plugin is the one tree every check actually inspects.
 - `dsh-ops doctor` 现在说明它判的是哪份代码：`source <提交> clean|N changed`，取自插件工作树。交付门的戳记只在 git 工作区里出现，而多数会话工作区不是仓库；插件才是每项检查真正在看的树。
 - Delivery-gate verdicts now record `head` and `tree`: the commit and a 16-character fingerprint of the porcelain status the pass was bound to. The digest already bound a pass to a tree, but a hash cannot be read: `dsh-ops doctor` now says which commit it judged, so "verified" answers "which code?".
