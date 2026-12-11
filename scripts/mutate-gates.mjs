@@ -246,6 +246,15 @@ export const MUTATIONS = [
         gate: 'a width change inside the window is held',
     },
     {
+        id: 'persistent-subshell',
+        what: 'user code runs inside the parent shell instead of a clean subshell',
+        file: 'lib/shells/persistent-shell.js',
+        find: '"(" + envScript(env, instance.envApplied)',
+        replace: '"" + envScript(env, instance.envApplied)',
+        command: ['--test', 'test/local/persistent-shell.test.mjs'],
+        gate: 'a call that changes cwd or exports cannot leak',
+    },
+    {
         id: 'anchor-cache',
         what: 'every anchored path resolves its root again',
         file: 'lib/authority-paths.js',
