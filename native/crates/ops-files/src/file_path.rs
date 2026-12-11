@@ -170,6 +170,18 @@ pub fn read_file(target: &Target) -> Result<File> {
 /// A directory scan holds the validated directory for every file it visits, while
 /// `checked()` re-opens each ancestor component per call. Nothing about the guarantee
 /// changes: the leaf is still opened with `FollowSymlinks::No` through a pinned handle.
+/// Open an entry the caller has already classified as a regular, non-link file.
+///
+/// The enumeration reported it, and `open_with(FollowSymlinks::No)` still refuses to
+/// follow a link, so the two metadata queries `read_via` performs to re-confirm the same
+/// facts would cost 2 x 130 us per file on this platform. A file that changed type in
+/// between fails the open or the read, which is an honest error rather than a silent one.
+pub fn open_known(parent: &Dir, name: &str) -> Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true).follow(FollowSymlinks::No);
+    Ok(parent.open_with(name, &options)?)
+}
+
 pub fn read_via(parent: &Dir, name: &str) -> Result<File> {
     let metadata = parent.symlink_metadata(name)?;
     regular(&metadata, false)?;

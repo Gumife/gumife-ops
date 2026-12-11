@@ -245,7 +245,11 @@ impl DirectoryEntries {
                 let name = entry.name.into_string().map_err(|_| non_utf8_name())?;
                 Ok((
                     name,
-                    Some(EntryAttributes { directory: entry.directory, reparse: entry.reparse }),
+                    Some(EntryAttributes {
+                        directory: entry.directory,
+                        reparse: entry.reparse,
+                        len: entry.len,
+                    }),
                 ))
             })
         })
@@ -265,6 +269,8 @@ pub(crate) struct EntryAttributes {
     pub directory: bool,
     /// The entry is a reparse point: a link, a junction or a mount point.
     pub reparse: bool,
+    /// Reported size in bytes (0 for directories).
+    pub len: u64,
 }
 
 fn non_utf8_name() -> std::io::Error {

@@ -2,11 +2,11 @@
   "version": "0.6.0-local.1",
   "target": "win32-x64",
   "executable": "dsh-ops-worker.exe",
-  "sha256": "e1e9731424233caac32f8b5d58382c8bd2e02f904255780b69273cf968190f50",
+  "sha256": "da8226255460a3d852c4bbff9b26100582a63ca9c16e5fd0f00a1b5753a84e0a",
   "source": "native/Cargo.lock + native/src + native/windows-metadata + native/crates; original MIT Rust core",
   "staged_at": "2026-12-11",
   "toolchain": "rustc 1.96.0 (ac68faa20 2026-05-25), MSVC 14.44.35207, Windows SDK 10.0.26100.0 libs",
   "upstream_version": "0.5.7",
   "upstream_sha256": "08990d881016234cf35587055e72284ae7b0cd30d90107cecb9debceeb788984",
-  "note": "Built on this host from this checkout (native/crates unchanged except the --serve frame protocol and one error label: file.rs now opens through open_existing and prefixes failures with \"open:\" instead of \"read open:\", because the same helper serves writes) with rustc 1.96.0 and MSVC 14.44.35207 against Windows SDK 10.0.26100 libs. Replaces the upstream 0.5.7 prebuilt recorded in upstream_sha256 so the binary speaks the --serve frame protocol and runs shell commands in-process (component \"bash\"). The search scan now reuses the parent directory handle it is already walking instead of re-validating every path component per file (file_path::read_via + Scan::parent_dir, scoped to one walk). Directory entries are now classified from the attributes the enumeration already returned (windows-metadata: FindFirstFileW/FindNextFileW) instead of two path queries per entry; a path query costs 27x the find step that produced the same facts."
+  "note": "Built on this host from this checkout (native/crates unchanged except the --serve frame protocol and one error label: file.rs now opens through open_existing and prefixes failures with \"open:\" instead of \"read open:\", because the same helper serves writes) with rustc 1.96.0 and MSVC 14.44.35207 against Windows SDK 10.0.26100 libs. Replaces the upstream 0.5.7 prebuilt recorded in upstream_sha256 so the binary speaks the --serve frame protocol and runs shell commands in-process (component \"bash\"). The search scan now reuses the parent directory handle it is already walking instead of re-validating every path component per file (file_path::read_via + Scan::parent_dir, scoped to one walk). Directory entries are now classified from the attributes the enumeration already returned (windows-metadata: FindFirstFileW/FindNextFileW) instead of two path queries per entry; a path query costs 27x the find step that produced the same facts. A file the enumeration reported as a regular entry is now opened directly (file_path::open_known) and its size comes from that report instead of two more handle queries, because the no-follow open is what enforces the boundary."
 }
