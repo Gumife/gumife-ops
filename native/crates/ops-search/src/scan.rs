@@ -126,6 +126,9 @@ pub struct Scan {
     /// The credential policy prepared for this walk: normalising thirteen roots per entry
     /// costs more than the traversal that asks.
     deny: Option<ops_protocol::DenyIndex>,
+    /// Read each directory's files ahead of the visitor, in parallel: the walk already knows
+    /// the names, so the opens overlap the traversal instead of following it.
+    pub read_ahead: bool,
     /// Size of the entry the walk is currently handing to its visitor, when the
     /// enumeration reported it. A read of that entry can then skip the handle query that
     /// only exists to learn the same size.
@@ -169,6 +172,7 @@ impl Scan {
             parent_dir: None,
             in_walk: false,
             deny: None,
+            read_ahead: false,
             known_regular: None,
             preloaded: std::collections::HashMap::new(),
             include_hidden: false,
@@ -320,6 +324,72 @@ impl Scan {
     }
 
     /// The parent directory handle the walk is currently reading from.
+    /// Read one directory's files into the preload map before the visitor asks for them.
+    ///
+    /// Only files the caller would actually be handed are read: the pattern filter runs here
+    /// too, because reading a directory's unfiltered files costs more than the opens it saves.
+    /// Small directories keep the sequential path; spawning threads for four files is slower.
+    fn read_ahead(
+        &mut self,
+        directory: &cap_std::fs::Dir,
+        display: &Path,
+        names: &[(String, Option<crate::EntryAttributes>)],
+        root: &Path,
+        patterns: &patterns::Patterns<'_>,
+        request: &Request,
+    ) {
+        const MIN_TASKS: usize = 4;
+        const WIDTH: usize = 16;
+        const MAX_TASKS: usize = 256;
+        const BUDGET_BYTES: u64 = 32 * 1024 * 1024;
+        let mut tasks: Vec<(cap_std::fs::Dir, String, std::path::PathBuf)> = Vec::new();
+        let mut budget: u64 = 0;
+        for (name, listed) in names {
+            let Some(attributes) = listed else { continue };
+            if attributes.directory || attributes.reparse || attributes.len > MAX_FILE_BYTES as u64 {
+                continue;
+            }
+            let child = display.join(name);
+            if !patterns.matches(root, &child) || request.denies_path(&child) {
+                continue;
+            }
+            let Ok(handle) = directory.try_clone() else { continue };
+            budget = budget.saturating_add(attributes.len);
+            tasks.push((handle, name.clone(), child));
+            if tasks.len() >= MAX_TASKS || budget >= BUDGET_BYTES {
+                break;
+            }
+        }
+        if tasks.len() < MIN_TASKS {
+            return;
+        }
+        let mut reads: Vec<Option<Vec<u8>>> = (0..tasks.len()).map(|_| None).collect();
+        let width = WIDTH.min(tasks.len());
+        let per_thread = tasks.len().div_ceil(width);
+        std::thread::scope(|scope| {
+            let mut started = Vec::with_capacity(width);
+            for (chunk, slots) in tasks.chunks(per_thread).zip(reads.chunks_mut(per_thread)) {
+                started.push(scope.spawn(move || {
+                    for (task, slot) in chunk.iter().zip(slots.iter_mut()) {
+                        let (directory, name, _) = task;
+                        let Ok(mut file) = file_path::open_known(directory, name) else { continue };
+                        let mut buffer = Vec::with_capacity(4096);
+                        if std::io::Read::read_to_end(&mut file, &mut buffer).is_ok() {
+                            *slot = Some(buffer);
+                        }
+                    }
+                }));
+            }
+            for handle in started {
+                let _ = handle.join();
+            }
+        });
+        for (task, bytes) in tasks.into_iter().zip(reads) {
+            if let Some(bytes) = bytes {
+                self.preload(task.2, bytes);
+            }
+        }
+    }
     pub fn parent_handle(&self) -> Option<&cap_std::fs::Dir> {
         self.parent_dir.as_ref().map(|(_, directory)| directory)
     }
@@ -643,6 +713,9 @@ impl Scan {
             }
         }
         names.sort_by(|left, right| left.0.cmp(&right.0));
+        if self.in_walk && self.read_ahead {
+            self.read_ahead(&directory, display, &names, root, patterns, request);
+        }
         for (name, listed) in names {
             if !self.running() {
                 break;
