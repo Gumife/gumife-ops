@@ -28,6 +28,22 @@ The process exits because `dispatch()` is not thread-cancellable: a deadline can
 operation it already started. Exiting nonzero keeps the receipt honest — the client discards the
 instance, and the frame reports unknown effects for a mutating call rather than a completion.
 
+## What it costs
+
+Measured here with three concurrent `sleep 30` commands, which is the bash cap:
+
+| State | Instances | Worker | Electron runner | Private total |
+| --- | --- | --- | --- | --- |
+| Steady (one file, one bash) | 2 | 12.8 MB working set | 2 x ~60 MB | about 135 MB |
+| Burst peak (bash 3 + file 2) | 5 | about 30 MB | 5 x ~60 MB | about 335 MB |
+
+The worker is the small half. Each resident instance also keeps alive the Electron runner the host
+spawns for every subprocess (`DeepSeek Harness.exe ... runner.js`, about 59-62 MB private and
+about 160 MB working set), and that runner is what dominates the bill. The plugin does not allocate
+it, but a resident instance is what holds it once the call that needed it is over. Overflow
+instances leave after a quiet minute, so a burst does not pin the peak for the session; the first
+instance of a channel lives until the idle window closes, and the health snapshot reports
+`instances`/`peak` so the peak stays visible after the fact.
 ## Client (`lib/execution/resident.js`)
 
 `createResident({ spawn, spec })` keeps processes alive and gives each frame one of them. A process
