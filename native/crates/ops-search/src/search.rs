@@ -707,7 +707,10 @@ fn preload_matches(scan: &mut Scan, root: &Path, args: &GrepArgs, request: &Requ
     const BUDGET_BYTES: u64 = 64 * 1024 * 1024;
     let mut probe = Scan::new();
     probe.include_hidden = args.include_hidden;
-    let mut tasks: Vec<(cap_std::fs::Dir, String, PathBuf)> = Vec::new();
+    // A task carries the parent handle when the walk still has it; otherwise the path, which
+    // the worker opens through the checked chain in its own thread. Both shapes preload, so a
+    // directory whose handle was already replaced costs a slower open instead of no preload.
+    let mut tasks: Vec<(Option<cap_std::fs::Dir>, String, PathBuf)> = Vec::new();
     let mut budget: u64 = 0;
     walk_request(
         &mut probe,
@@ -725,15 +728,18 @@ fn preload_matches(scan: &mut Scan, root: &Path, args: &GrepArgs, request: &Requ
                 return Ok(());
             }
             budget += meta.len;
-            let (Some(parent), Some(name)) = (
-                scan.parent_handle(),
-                file.file_name().and_then(|value| value.to_str()),
-            ) else {
+            let Some(name) = file.file_name().and_then(|value| value.to_str()) else {
+                scan.profile.count("preloadSkippedNoName");
                 return Ok(());
             };
-            let Ok(handle) = parent.try_clone() else {
-                return Ok(());
-            };
+            let parent = file.parent().unwrap_or_else(|| Path::new(""));
+            let handle = scan.parent_handle_for(parent).and_then(|dir| dir.try_clone().ok());
+            if handle.is_some() {
+                scan.profile.count("preloadQueued");
+            }
+            else {
+                scan.profile.count("preloadByPath");
+            }
             tasks.push((handle, name.to_string(), file.to_path_buf()));
             Ok(())
         },
@@ -749,11 +755,21 @@ fn preload_matches(scan: &mut Scan, root: &Path, args: &GrepArgs, request: &Requ
         for (chunk, slots) in tasks.chunks(per_thread).zip(reads.chunks_mut(per_thread)) {
             started.push(scope.spawn(move || {
                 for (task, slot) in chunk.iter().zip(slots.iter_mut()) {
-                    let (directory, name, _) = task;
+                    let (handle, name, path) = task;
                     // Every task here was listed as a regular, non-reparse file by the walk that
                     // produced it, and the no-follow open still enforces that: the two extra
                     // metadata queries read_via makes would only repeat the enumeration.
-                    let Ok(mut file) = file_path::open_known(directory, name) else {
+                    let opened = match handle {
+                        Some(directory) => file_path::open_known(directory, name),
+                        None => path
+                            .to_str()
+                            .and_then(|text| file_path::checked(text).ok())
+                            .map_or_else(
+                                || Err(Failure::new("INVALID_ARGUMENT", "Non-UTF8 path")),
+                                |target| file_path::open_known(&target.parent, &target.name),
+                            ),
+                    };
+                    let Ok(mut file) = opened else {
                         continue;
                     };
                     let mut buffer = Vec::with_capacity(4096);
@@ -769,7 +785,11 @@ fn preload_matches(scan: &mut Scan, root: &Path, args: &GrepArgs, request: &Requ
     });
     for (task, bytes) in tasks.into_iter().zip(reads) {
         if let Some(bytes) = bytes {
+            scan.profile.count("preloadStored");
             scan.preload(task.2, bytes);
+        }
+        else {
+            scan.profile.count("preloadFailed");
         }
     }
     Ok(())

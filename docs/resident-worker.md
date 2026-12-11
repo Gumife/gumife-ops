@@ -219,7 +219,7 @@ never fail the call it measures.
 
 | Target | Worker payload | Frame protocol |
 | --- | --- | --- |
-| win32-x64 | built on this host from this checkout (sha256 `7fa3e20b…460`, rustc 1.96.0, MSVC 14.44.35207, Windows SDK 10.0.26100 libs); rebuilt for the `bash` component, the scan path and the one-syscall open the walk already vouches for | yes |
+| win32-x64 | built on this host from this checkout (sha256 `342258e2…19d`, rustc 1.96.0, MSVC 14.44.35207, Windows SDK 10.0.26100 libs); rebuilt for the `bash` component, the scan path and the one-syscall open the walk already vouches for | yes |
 | linux-x64, darwin-arm64, darwin-x64 | upstream `0.5.7` prebuilt, accepted for this package version | no |
 
 On a target without the frame protocol the capability probe answers without `serve`, so every call stays one-shot (one process per call): the wiring is inert there rather than broken. Rebuilding those three payloads needs their own toolchains; until then the receipt records where each binary came from.

@@ -15,6 +15,14 @@ impl Profile {
     pub fn start(&self) -> Option<Instant> {
         self.enabled.then(Instant::now)
     }
+    /// Count an event that is not timed (a sample, not a duration).
+    pub fn count(&self, stage: &'static str) {
+        if self.enabled {
+            let mut stages = self.stages.borrow_mut();
+            let entry = stages.entry(stage).or_default();
+            entry.0 += 1;
+        }
+    }
     pub fn record(&self, stage: &'static str, started: Option<Instant>) {
         if let Some(started) = started {
             let elapsed = started.elapsed().as_nanos().min(u64::MAX as u128) as u64;
