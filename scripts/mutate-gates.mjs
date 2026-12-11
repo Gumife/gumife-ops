@@ -237,6 +237,15 @@ export const MUTATIONS = [
         gate: 'an instrument failure never spends the steer budget',
     },
     {
+        id: 'retire-not-persisted',
+        what: 'a pool that loses an instance leaves the snapshot at the old width',
+        file: 'lib/execution/resident.js',
+        find: "            live.delete(state);\n            stats.instances = live.size;\n            announce();\n            disarmIdle(state);\n            settle(state, { kind: 'died', exitCode: state.exitCode, signal: outcome?.signal ?? null });",
+        replace: "            live.delete(state)\n            stats.instances = live.size;\n            disarmIdle(state);\n            settle(state, { kind: 'died', exitCode: state.exitCode, signal: outcome?.signal ?? null });",
+        command: ['--test', 'test/local/resident-worker.test.mjs'],
+        gate: 'a retired instance is written to the snapshot, not left at the old width',
+    },
+    {
         id: 'read-files-serialised',
         what: 'a batch read pays its read-before-edit round trips on top of the worker again',
         file: 'lib/execution/files.js',
