@@ -143,7 +143,7 @@ fn scan_path(
 ) -> (Vec<PathBuf>, Scan) {
     let mut scan = Scan::new();
     let mut files = Vec::new();
-    let mut each = |path: &Path, _metadata: &cap_std::fs::Metadata, _scan: &mut Scan| {
+    let mut each = |path: &Path, _meta: &crate::scan::EntryMeta, _scan: &mut Scan| {
         files.push(path.to_path_buf());
         Ok(())
     };

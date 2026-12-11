@@ -1,6 +1,8 @@
 //! File search orchestration over the shared no-follow file primitives.
 #![forbid(unsafe_code)]
 pub mod candidates;
+#[cfg(test)]
+mod id_mapping_tests;
 mod definitions;
 mod exclusions;
 pub mod index_source;
@@ -211,9 +213,10 @@ fn visit_dir(
 /// traversal. cap-std's own Windows enumerator is path-based after mapping the
 /// handle, so this adds no path step it did not already take.
 pub(crate) enum DirectoryEntries {
-    /// Windows: the find handle, which carries each entry's attributes.
+    /// Windows: one read of the directory handle, which reports each entry's attributes,
+    /// timestamps, size and 64-bit file id together.
     #[cfg(windows)]
-    Win(dsh_ops_windows_metadata::directory::DirectoryReader),
+    Info(std::vec::IntoIter<dsh_ops_windows_metadata::directory_info::DirEntryInfo>),
     /// Everywhere else: cap-std's enumerator, which reports names only.
     #[cfg(not(windows))]
     Handle(cap_std::fs::ReadDir),
@@ -222,9 +225,9 @@ impl DirectoryEntries {
     fn next_name(&mut self) -> Option<std::io::Result<String>> {
         match self {
             #[cfg(windows)]
-            Self::Win(reader) => reader.next().map(|entry| {
-                entry.and_then(|entry| entry.name.into_string().map_err(|_| non_utf8_name()))
-            }),
+            Self::Info(entries) => {
+                entries.next().map(|entry| entry.name.into_string().map_err(|_| non_utf8_name()))
+            }
             #[cfg(not(windows))]
             Self::Handle(entries) => entries.next().map(|entry| {
                 entry.and_then(|entry| entry.file_name().into_string().map_err(|_| non_utf8_name()))
@@ -239,19 +242,27 @@ impl DirectoryEntries {
     /// caller stats the entry exactly as before.
     #[cfg(windows)]
     fn next_listed(&mut self) -> Option<std::io::Result<(String, Option<EntryAttributes>)>> {
-        let Self::Win(reader) = self;
-        reader.next().map(|entry| {
-            entry.and_then(|entry| {
-                let name = entry.name.into_string().map_err(|_| non_utf8_name())?;
-                Ok((
-                    name,
-                    Some(EntryAttributes {
-                        directory: entry.directory,
-                        reparse: entry.reparse,
-                        len: entry.len,
-                    }),
-                ))
-            })
+        let Self::Info(entries) = self;
+        // Names arrive as UTF-16, so a name that is not valid UTF-8 is reported here rather
+        // than silently replaced.
+        entries.next().map(|entry| {
+            let name = entry.name.to_string_lossy().to_string();
+            if name.is_empty() {
+                return Err(non_utf8_name());
+            }
+            if entry.name.clone().into_string().is_err() {
+                return Err(non_utf8_name());
+            }
+            Ok((
+                name,
+                Some(EntryAttributes {
+                    directory: entry.directory,
+                    reparse: entry.reparse,
+                    len: entry.len,
+                    mtime_ticks: entry.mtime_ticks,
+                    file_id: entry.file_id,
+                }),
+            ))
         })
     }
 
@@ -271,6 +282,23 @@ pub(crate) struct EntryAttributes {
     pub reparse: bool,
     /// Reported size in bytes (0 for directories).
     pub len: u64,
+    /// Last write time in 100 ns ticks since 1601, exactly as the system reported it.
+    pub mtime_ticks: u64,
+    /// The entry's 64-bit file id on its volume.
+    pub file_id: u64,
+}
+
+impl EntryAttributes {
+    /// Last write time in nanoseconds since the Unix epoch.
+    ///
+    /// The system counts 100 ns ticks from 1601, which is the same instant cap-std's
+    /// `modified()` reports, so a stamp built from this equals one built from the handle.
+    pub fn mtime_ns(&self) -> Option<u128> {
+        const EPOCH_DIFFERENCE_TICKS: u64 = 116_444_736_000_000_000;
+        self.mtime_ticks
+            .checked_sub(EPOCH_DIFFERENCE_TICKS)
+            .map(|ticks| u128::from(ticks) * 100)
+    }
 }
 
 fn non_utf8_name() -> std::io::Error {
@@ -283,23 +311,16 @@ pub(crate) fn read_entries(
     #[cfg(not(windows))]
     let _ = display;
     #[cfg(windows)]
-    if unc_display(display) {
-        // A verbatim UNC path cannot be reopened from the handle (cap-std #348), so the
-        // display path drives the enumeration after proving it still names this directory.
-        unchanged_directory(directory, display)?;
-        return Ok(DirectoryEntries::Win(
-            dsh_ops_windows_metadata::directory::DirectoryReader::open(display)?,
-        ));
-    }
-    #[cfg(windows)]
     {
-        // The handle still proves the directory is readable; the enumeration itself is the
-        // Win32 find call, which reports each entry's attributes next to its name. A per-entry
-        // path query costs 27x more than the find step that already returned the same facts.
-        let _ = directory;
-        return Ok(DirectoryEntries::Win(
-            dsh_ops_windows_metadata::directory::DirectoryReader::open(display)?,
-        ));
+        // Read the handle itself: no path is re-resolved, so the verbatim UNC case that cap-std
+        // cannot map back to a path (issue #348) never arises, and each entry arrives with the
+        // identity the scanner stamps.
+        let _ = display;
+        use std::os::windows::io::AsRawHandle;
+        let entries = dsh_ops_windows_metadata::directory_info::list_from_handle(
+            directory.as_raw_handle(),
+        )?;
+        return Ok(DirectoryEntries::Info(entries.into_iter()));
     }
     #[cfg(not(windows))]
     Ok(DirectoryEntries::Handle(directory.entries()?))

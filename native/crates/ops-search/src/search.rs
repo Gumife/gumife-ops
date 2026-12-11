@@ -1,5 +1,6 @@
 //! Search execution streams bounded files and keeps only the requested output page.
 use super::*;
+use crate::scan::EntryMeta;
 use super::{
     paging::{Cursor, Page, finish},
     scan::{Scan, SourceKind},
@@ -42,7 +43,7 @@ fn walk_request<F>(
     mut each: F,
 ) -> Result<SourceKind>
 where
-    F: FnMut(&Path, &cap_std::fs::Metadata, &mut Scan) -> Result<()>,
+    F: FnMut(&Path, &EntryMeta, &mut Scan) -> Result<()>,
 {
     // `cache_dir` says whether the index is available; `allow_index` is the G3
     // boundary that keeps it to `glob` (`grep` reads content and stays on the walk).
@@ -599,21 +600,11 @@ fn glob_with(request: &Request, source: Option<&dyn FsDataSource>) -> Result<Val
         request,
         allow_index,
         source,
-        |file, metadata, _| {
-            if args.kind == "directory" && !metadata.is_dir() {
+        |file, meta, _| {
+            if args.kind == "directory" && !meta.dir {
                 return Ok(());
             }
-            let modified = metadata
-                .modified()
-                .ok()
-                .and_then(|time| time.into_std().duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|time| time.as_millis());
-            files.push((
-                file.to_path_buf(),
-                modified,
-                metadata.len(),
-                metadata.is_dir(),
-            ));
+            files.push((file.to_path_buf(), meta.modified_ms(), meta.len, meta.dir));
             Ok(())
         },
     )?;
