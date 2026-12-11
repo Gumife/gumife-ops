@@ -237,6 +237,15 @@ export const MUTATIONS = [
         gate: 'an instrument failure never spends the steer budget',
     },
     {
+        id: 'usage-dir-retry',
+        what: 'a ledger directory removed at runtime is never recreated',
+        file: 'lib/kernel/tool-usage.js',
+        find: "            preparedDirs.delete(path.dirname(file));",
+        replace: "            // the memo is not cleared: the retry cannot create the directory",
+        command: ['--test', 'test/local/tool-usage.test.mjs'],
+        gate: 'a ledger directory removed underneath the process is recreated, not lost',
+    },
+    {
         id: 'credential-roots-memo-key',
         what: 'the memoized credential roots ignore an environment that widens them',
         file: 'lib/credential-policy.js',

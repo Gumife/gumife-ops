@@ -164,3 +164,20 @@ test('both recorders take their status through that derivation', async () => {
     for (const rel of ['lib/execution/files.js', 'lib/execution/monitored.js'])
         assert.match(readFileSync(new URL('../../' + rel, import.meta.url), 'utf8'), /const status = outcomeStatus\(value\)/u);
 });
+test('a ledger directory removed underneath the process is recreated, not lost', async () => {
+    const { mkdtempSync, rmSync, readFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const home = mkdtempSync(join(tmpdir(), 'ops-usage-retry-'));
+    try {
+        recordUsage({ api: 'first', ms: 1 }, { home });
+        const file = join(home, 'dsh-ops', 'usage.jsonl');
+        rmSync(join(home, 'dsh-ops'), { recursive: true, force: true });
+        recordUsage({ api: 'second', ms: 2 }, { home });
+        const rows = readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+        assert.deepEqual(rows.map((row) => row.api), ['second'], 'the ledger restarts after its directory was removed');
+    }
+    finally {
+        rmSync(home, { recursive: true, force: true });
+    }
+});
