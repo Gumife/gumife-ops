@@ -124,7 +124,7 @@ export const MUTATIONS = [
         id: 'export-budget',
         what: 'the export budget is exceeded',
         file: 'test/local/public-surface.test.mjs',
-        find: 'const BUDGET = 900;',
+        find: 'const BUDGET = 902;',
         replace: 'const BUDGET = 800;',
         command: ['--test', 'test/local/public-surface.test.mjs'],
         gate: 'the export surface stays inside its budget',
@@ -181,6 +181,15 @@ export const MUTATIONS = [
         replace: "    const source = { state: 'none' };",
         command: ['--test', 'test/local/doctor-source.test.mjs'],
         gate: 'the report names the commit it judged',
+    },
+    {
+        id: 'gate-env-scrubbed',
+        what: 'the acceptance script inherits the host environment again',
+        file: 'lib/delivery-gate/gate.js',
+        find: "{ cwd, env: scrubbedEnv(), windowsHide: true, detached: !win }",
+        replace: "{ cwd, env: process.env, windowsHide: true, detached: !win }",
+        command: ['--test', 'test/local/gate-child-env.test.mjs'],
+        gate: 'the acceptance script never sees credentials',
     },
 ];
 

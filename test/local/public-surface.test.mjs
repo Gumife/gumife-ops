@@ -11,7 +11,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-const BUDGET = 900;
+// 900 -> 902: lib/delivery-gate/child-env.js exports `scrubReason` and `scrubbedEnv`. The script
+// environment is now part of the contract (docs/delivery-gate.md), so both are named rather than
+// folded into one function that would have to be unit-tested through gate.js.
+const BUDGET = 902;
 const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 const DECLARATION = /^export\s+(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_$]+)/gm;
 

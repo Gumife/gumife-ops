@@ -87,6 +87,18 @@ digest is recorded, so the next stop knows whether the tree moved. A run that ne
 not steered, and does not consume `maxRounds`; only a script that ran and failed
 spends the re-steer budget.
 
+## What the script inherits
+
+The acceptance script runs unattended and its tail is pasted into the steer text, so it is not handed
+the host's environment. `lib/delivery-gate/child-env.js` removes two classes before the spawn:
+credentials (by name - `*_KEY`, `*TOKEN*`, `AWS_*`, `DSH_*` outside `DSH_OPS_*` - and by shape: a URL
+with a userinfo part, a connection string with `Password=`), and interpreter hijacks (`NODE_OPTIONS`,
+`BASH_ENV`, `LD_PRELOAD`, `GIT_SSH_COMMAND`, `BASH_FUNC_*`). PATH, HOME and the plugin's own
+`DSH_OPS_*` directories survive, so a nested tool still writes where it should.
+
+A cancelled or timed-out run stops waiting after three seconds: when a grandchild escaped the kill and
+holds the pipe open, the streams are destroyed and the verdict settles on what it collected.
+
 ## Where a verdict is written
 
 The gate narrates itself through the host logger, and the host persists no logger output: after a

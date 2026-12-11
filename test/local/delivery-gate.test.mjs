@@ -61,7 +61,9 @@ check('environment override wins over the section switch', () => {
 
 // --- script discovery -------------------------------------------------------
 check('interpreter follows the extension, not the platform', () => {
-    assert.deepEqual(interpreterFor('/w/verify.ps1', 'win32'), { command: 'pwsh', args: ['-NoProfile', '-NonInteractive', '-File', '/w/verify.ps1'] });
+    // `-ExecutionPolicy Bypass` belongs to both interpreters: a Restricted host would otherwise
+    // refuse the script under pwsh while running it under the shipped one.
+    assert.deepEqual(interpreterFor('/w/verify.ps1', 'win32'), { command: 'pwsh', args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', '/w/verify.ps1'] });
     assert.deepEqual(interpreterFor('/w/VERIFY.PS1', 'linux'), { command: 'pwsh', args: ['-NoProfile', '-NonInteractive', '-File', '/w/VERIFY.PS1'] });
     assert.deepEqual(interpreterFor('/w/verify.sh', 'win32'), { command: 'bash', args: ['/w/verify.sh'] });
     assert.deepEqual(interpreterFor('/w/verify.sh', 'linux'), { command: '/bin/bash', args: ['/w/verify.sh'] });
@@ -341,16 +343,19 @@ check('a fixed tree after a failure is re-verified without the gap', async () =>
 });
 check('a .ps1 has a shipped-PowerShell fallback', () => {
     const primary = interpreterFor('/w/verify.ps1', 'win32');
+    const posix = interpreterFor('/w/verify.ps1', 'linux');
     const candidates = interpreterCandidates('/w/verify.ps1', 'win32');
     if (WIN) {
-        assert.deepEqual(candidates.map((entry) => entry.command), ['pwsh', 'powershell.exe']);
+        // The fallback is the shipped PowerShell by absolute path, not whatever PATH answers.
+        assert.equal(candidates[0].command, 'pwsh');
+        assert.match(String(candidates[1].command), /System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe$/i);
         assert.deepEqual(candidates[1].args, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', '/w/verify.ps1']);
     }
     else {
         assert.deepEqual(candidates, [primary]);
     }
     assert.deepEqual(interpreterCandidates('/w/verify.sh', 'win32', 'D:/Git/bin/bash.exe'), [interpreterFor('/w/verify.sh', 'win32', 'D:/Git/bin/bash.exe')]);
-    assert.deepEqual(interpreterCandidates('/w/verify.ps1', 'linux'), [primary]);
+    assert.deepEqual(interpreterCandidates('/w/verify.ps1', 'linux'), [posix]);
 });
 check('a missing pwsh falls back to powershell.exe', async () => {
     if (!WIN) return;
@@ -368,7 +373,8 @@ check('a missing pwsh falls back to powershell.exe', async () => {
     const pending = runAcceptance({ script: '/w/verify.ps1', cwd: '/w', signal: undefined, spawnFn, timeoutMs: 5000 });
     child.emit('exit', 0);
     const result = await pending;
-    assert.deepEqual(calls, ['pwsh', 'powershell.exe']);
+    assert.equal(calls[0], 'pwsh');
+    assert.match(String(calls[1]), /powershell\.exe$/i);
     assert.equal(result.ok, true);
 });
 check('a bash on PATH is used when Git is not installed', () => {
