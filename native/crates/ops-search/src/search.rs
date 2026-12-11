@@ -750,7 +750,10 @@ fn preload_matches(scan: &mut Scan, root: &Path, args: &GrepArgs, request: &Requ
             started.push(scope.spawn(move || {
                 for (task, slot) in chunk.iter().zip(slots.iter_mut()) {
                     let (directory, name, _) = task;
-                    let Ok(mut file) = file_path::read_via(directory, name) else {
+                    // Every task here was listed as a regular, non-reparse file by the walk that
+                    // produced it, and the no-follow open still enforces that: the two extra
+                    // metadata queries read_via makes would only repeat the enumeration.
+                    let Ok(mut file) = file_path::open_known(directory, name) else {
                         continue;
                     };
                     let mut buffer = Vec::with_capacity(4096);

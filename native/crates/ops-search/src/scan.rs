@@ -286,7 +286,14 @@ impl Scan {
         if self.in_walk {
             if let Some((cached, directory)) = self.parent_dir.as_ref() {
                 if cached == parent {
-                    return file_path::read_via(directory, leaf);
+                    // The enumeration already reported this entry as a regular file, and the
+                    // no-follow open still refuses a reparse point that appeared since: the
+                    // second and third metadata queries read_via exists for would only repeat
+                    // what the walk knows.
+                    return match self.known_regular {
+                        Some(_) => file_path::open_known(directory, leaf),
+                        None => file_path::read_via(directory, leaf),
+                    };
                 }
             }
         }
