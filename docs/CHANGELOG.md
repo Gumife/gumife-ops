@@ -17,6 +17,12 @@ the `ops-ptc` mode are retired, and `global.forceDefaultOpsPtc` is parsed but dr
 guidance (`batchingGuidance`) is kept and defaults to on for the `standard`, `ptc` and `cordis` sections
 (off for `minimal`), delivered from `prompts/batching-guidance.md`. Entries below this heading describe
 upstream releases verbatim.
+- A failed capability probe is no longer written down as a permanent no: a transient EMFILE or probe timeout used to disable the resident file channel until the worker binary changed. Only a recorded yes survives a restart, a recorded no for `serve` is re-asked, and three simultaneous first calls now share one probe.
+- 能力探测失败不再被记成永久的「不支持」：一次瞬时的 EMFILE 或探测超时，以前会让常驻文件通道一直关闭到 worker 二进制被换掉。现在只有记录下来的「是」跨重启复用，`serve` 的「否」会重新询问，三个并发首调用共用一次探测。
+- The gate tells a cancel from a timeout: `timedOut` is only the budget expiring, `aborted` is the turn going away, and the verdict log's `reason: timeout` is finally reachable. An asynchronous spawn error (`EMFILE`, `EPERM`) skips the run the way the synchronous branch already did, instead of spending the re-steer budget on a script that never ran.
+- 交付门把取消与超时分开：`timedOut` 只表示预算用尽，`aborted` 表示回合没了，台账里的 `reason: timeout` 第一次真的会出现。异步 spawn 错误（`EMFILE`、`EPERM`）现在与同步分支一样记「跳过」，不再把没跑过的脚本算成交付失败去消耗重新引导的额度。
+- The resident worker reports one frame's stderr, not the process's history; the acceptance script's environment list also covers `PYTHONPATH`, `PYTHONHOME`, `NODE_PATH`, `LD_LIBRARY_PATH` and `GIT_CONFIG_*`, and a `DSH_OPS_` name that looks like a credential is still stripped.
+- 常驻 worker 只报本帧的 stderr，不再把整个进程的历史算到这条命令头上；验收脚本的环境黑名单补上 `PYTHONPATH`、`PYTHONHOME`、`NODE_PATH`、`LD_LIBRARY_PATH` 与 `GIT_CONFIG_*`，`DSH_OPS_` 前缀下像凭据的名字照样剥掉。
 - The acceptance script no longer inherits the host environment: credentials (by name and by shape) and interpreter hijacks (`NODE_OPTIONS`, `BASH_ENV`, `LD_PRELOAD`, `GIT_SSH_COMMAND`, `BASH_FUNC_*`) are removed before the spawn, while PATH, HOME and `DSH_OPS_*` survive. A cancelled or timed-out run also stops waiting after three seconds instead of hanging on a pipe a grandchild never closes.
 - 验收脚本不再继承宿主环境：凭据（按名字与按形状）和解释器劫持变量（`NODE_OPTIONS`、`BASH_ENV`、`LD_PRELOAD`、`GIT_SSH_COMMAND`、`BASH_FUNC_*`）在 spawn 前剥掉，PATH、HOME 与 `DSH_OPS_*` 保留。被取消或超时的运行最多再等三秒，不再被孙进程攥住的管道挂死。
 - `dsh-ops doctor` now prints the code it judged: `source <commit> clean|N changed`, from the plugin worktree. The gate stamp only exists inside a git workspace, which most session workspaces are not; the plugin is the one tree every check actually inspects.

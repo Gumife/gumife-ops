@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { PassThrough } from 'node:stream';
 import { createResident } from '../../lib/execution/resident.js';
 
 const endpoint = new URL('./fixtures/resident-endpoint.mjs', import.meta.url);
@@ -174,5 +175,33 @@ test('a frame the caller cancels is an abort, not a death', async () => {
     assert.equal(stats.aborts, 1, 'the cancelled frame is counted where it was cancelled');
     assert.equal(stats.deaths, 0, 'retiring on purpose is not a death');
     assert.equal(stats.timeouts, 0, 'and it is not the pool budget expiring either');
+});
+
+
+test('stderr belongs to one frame, not to the process history', async () => {
+    let handle;
+    const worker = createResident({
+        spawn: () => {
+            const stdin = new PassThrough();
+            const stdout = new PassThrough();
+            const stderr = new PassThrough();
+            stdin.resume();
+            handle = { stdin, stdout, stderr, done: new Promise(() => {}), terminate() {} };
+            return handle;
+        },
+        spec: {},
+    });
+    const first = worker.request('{"frame":1}', { timeoutMs: 2000, graceMs: 100 });
+    handle.stderr.write('WARN from frame 1' + String.fromCharCode(10));
+    handle.stdout.write('{"status":"completed","frame":1}' + String.fromCharCode(10));
+    const one = await first;
+    assert.equal(one.value.status, 'completed');
+    // The process keeps running, but its stderr history belongs to earlier frames: charging
+    // it to the next failing frame blamed a command for warnings it never produced.
+    const second = worker.request('{"frame":2}', { timeoutMs: 100, graceMs: 50 });
+    const two = await second;
+    assert.equal(two.interrupted, true);
+    assert.equal(two.stderr, '');
+    worker.close();
 });
 

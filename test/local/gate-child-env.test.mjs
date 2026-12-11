@@ -73,7 +73,10 @@ test('a cancelled run settles even when the pipes never close', async () => {
     setTimeout(() => controller.abort(), 50);
     const result = await pending;
     const elapsed = Date.now() - started;
-    assert.equal(result.timedOut, true);
+    // A cancel is not a timeout: the turn went away, the script did not run out of budget.
+    // Folding the two into one flag made the caller's timeout branch unreachable.
+    assert.equal(result.aborted, true);
+    assert.equal(result.timedOut, false);
     assert.ok(elapsed < 2000, 'the deadline, not the stream, ends the run: ' + String(elapsed) + 'ms');
 });
 
@@ -97,3 +100,39 @@ function fakeChild() {
     child.kill = () => { child.killed = true; };
     return child;
 }
+
+test('an asynchronous spawn error skips the run instead of failing the workspace', async () => {
+    // EMFILE / EPERM arrive as an 'error' event after spawn returns. The synchronous branch
+    // already reported those as skipped; the asynchronous one used to reach the turn as a
+    // delivery failure and spend the re-steer budget on a script that never ran.
+    const child = fakeChild();
+    const pending = runAcceptance({ script: '/w/verify.sh', cwd: '/w', timeoutMs: 5000, spawnFn: () => {
+        setTimeout(() => { const error = new Error('spawn EMFILE'); error.code = 'EMFILE'; child.emit('error', error); }, 5);
+        return child;
+    } });
+    const result = await pending;
+    assert.equal(result.skipped, true);
+    assert.equal(result.ok, true);
+    assert.notEqual(result.broken, true, 'an instrument failure must not spend the steer budget');
+    assert.match(String(result.out), /EMFILE/);
+});
+
+test('paths that make an interpreter load unwanted code are stripped too', () => {
+    const env = scrubbedEnv({
+        PYTHONPATH: '/tmp/evil', NODE_PATH: '/tmp/evil', LD_LIBRARY_PATH: '/tmp/evil',
+        PYTHONHOME: '/tmp/evil', GIT_CONFIG_GLOBAL: '/tmp/evil', GIT_CONFIG_COUNT: '1',
+        NODE_OPTIONS: '--inspect', PYTHONSTARTUP: '/tmp/evil',
+        PATH: '/usr/bin', HOME: '/home/u',
+    });
+    for (const name of ['PYTHONPATH', 'NODE_PATH', 'LD_LIBRARY_PATH', 'PYTHONHOME', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_COUNT', 'NODE_OPTIONS', 'PYTHONSTARTUP'])
+        assert.equal(env[name], undefined, name + ' must not reach the script');
+    assert.equal(env.PATH, '/usr/bin');
+    assert.equal(env.HOME, '/home/u');
+});
+
+test('a DSH_OPS_ name that looks like a credential is still a credential', () => {
+    // The prefix exception exists so nested tools find their state directory, not so a
+    // token survives just because someone spelled it with the plugin prefix.
+    assert.equal(scrubbedEnv({ DSH_OPS_API_KEY: 'x' }).DSH_OPS_API_KEY, undefined);
+    assert.equal(scrubbedEnv({ DSH_OPS_GATE_LOG: '/tmp/log' }).DSH_OPS_GATE_LOG, '/tmp/log');
+});
