@@ -90,3 +90,11 @@ if (failures.length > 0) {
     console.log('failed: ' + failures.join('; '));
     process.exit(1);
 }
+// The roots are canonicalised with realpath, about eight milliseconds for the whole list, and
+// every file call asks for them: the memo has to return the same answers, not a stale one.
+const memoFirst = credentialRoots({ home: 'C:/Users/memo-one', env: {} });
+const memoSecond = credentialRoots({ home: 'C:/Users/memo-one', env: {} });
+ok('a memoized answer equals the computed one', JSON.stringify(memoSecond) === JSON.stringify(memoFirst));
+ok('each caller gets its own array', memoSecond !== memoFirst);
+ok('a different home is a different list', JSON.stringify(credentialRoots({ home: 'C:/Users/memo-two', env: {} })) !== JSON.stringify(memoFirst));
+ok('the deny environment still widens a memoized home', credentialRoots({ home: 'C:/Users/memo-one', env: { [DENY_ENV]: 'custom/dir' } }).length > memoFirst.length);
