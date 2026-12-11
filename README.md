@@ -250,6 +250,7 @@ node --check lib/ptc/lesson-latch.js     # 改动过的文件逐个过一遍
 
 - [使用指南](docs/使用指南.md) · [常见问题](docs/常见问题.md) · [组件参考](docs/组件参考.md) · [配置参考](docs/配置参考.md)
 - [Windows 运行时证据](docs/windows-runtime-evidence.zh.md)：载荷兼容、Low 完整性、MSYS 启动及杀软/审批排查。
+- [一次调用的成本](docs/性能说明.md)：宿主地板、常驻 worker、少调用几次的收益、刻意不做的三条。
 - [PTC 设计与使用](docs/native-ptc.md) · [交付门](docs/delivery-gate.zh.md) · [手动验证](docs/手动验收.md)
 - [贡献指南](docs/贡献指南.md) · [路线图](docs/路线图.md) · [变更日志](docs/CHANGELOG.md) · [溯源记录](docs/PROVENANCE.md)
 - [CI 排错说明](docs/ci-troubleshooting.zh.md) · [CI troubleshooting](docs/ci-troubleshooting.md)
