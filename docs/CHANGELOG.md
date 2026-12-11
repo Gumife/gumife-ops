@@ -8,6 +8,8 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Local fork (dsh-ops-local)
+- A search no longer re-validates every path component for every file: the walk hands the directory handle it already holds to the read, so `grep` over 580 files drops from 1.2 s to 0.6 s on this host (about 2x; `glob` reads no file and is unchanged). The handle is dropped when the walk returns, because holding it would deny a rename or delete of a scanned directory to every other process.
+- 搜索不再为每个文件重验一遍路径的每一层：遍历已握着的目录句柄直接交给读取，本机 580 个文件的 `grep` 从 1.2 秒降到 0.6 秒（约 2 倍；`glob` 不读文件，没有变化）。句柄在遍历返回时丢弃，否则会让别的进程无法重命名或删除被扫描的目录。
 
 This checkout tracks upstream `dsh-ops` and deliberately retires the `ops-ptc` preset: the runtime
 registration in `lib/index.js` sits behind `REGISTER_RETIRED_PRESETS = false`, the `mode-ops-ptc` component and

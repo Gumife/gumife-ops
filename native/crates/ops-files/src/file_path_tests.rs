@@ -88,3 +88,31 @@ fn asar_file_components_are_archive_members_not_traversal_bypasses() {
     drop(archive);
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+/// The scan path hands every file of one directory to a single cached directory handle. That is
+/// only sound while the handle is really the parent the name belongs to, so two directories that
+/// hold same-named files must never read each other's bytes.
+#[test]
+fn read_via_reads_from_the_directory_it_was_handed() {
+    use std::io::Read;
+    let root = std::env::temp_dir().join(format!("dsh-ops-read-via-{}", uuid::Uuid::new_v4()));
+    let left = root.join("left");
+    let right = root.join("right");
+    std::fs::create_dir_all(&left).unwrap();
+    std::fs::create_dir_all(&right).unwrap();
+    std::fs::write(left.join("leaf.txt"), b"left").unwrap();
+    std::fs::write(right.join("leaf.txt"), b"right").unwrap();
+    let read = |dir: &std::path::Path| {
+        let handle = Dir::open_ambient_dir(dir, ambient_authority()).unwrap();
+        let mut bytes = Vec::new();
+        read_via(&handle, "leaf.txt").unwrap().read_to_end(&mut bytes).unwrap();
+        bytes
+    };
+    assert_eq!(read(&left), b"left");
+    assert_eq!(read(&right), b"right");
+    // A directory name is opened by the same helper, and must still be refused as a file.
+    let handle = Dir::open_ambient_dir(&left, ambient_authority()).unwrap();
+    assert_eq!(read_via(&handle, ".").unwrap_err().code, "IS_DIRECTORY");
+    drop(handle);
+    std::fs::remove_dir_all(&root).unwrap();
+}

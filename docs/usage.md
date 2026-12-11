@@ -311,7 +311,7 @@ $ dsh-ops doctor
 dsh-ops doctor (dsh-ops/doctor@1)
   home       C:\Users\me\.dsh
   source     cf6d9eb 1 changed
-  payload       ok    win32-x64 0.6.0-local.1, sha256 f6019d64caeb matches the receipt
+  payload       ok    win32-x64 0.6.0-local.1, sha256 a21125fa1843 matches the receipt
   capabilities  ok    1 binaries cached, frames and bash enabled
   resident      warn  bash resident (28 frames, 1 fallbacks) from pid 86496; bash fell back 1 time(s), last: restart-limit
                       -> Read the reason with: dsh-ops resident
