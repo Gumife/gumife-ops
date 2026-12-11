@@ -173,6 +173,15 @@ export const MUTATIONS = [
         command: ['--test', 'test/local/gate-tree-stamp.test.mjs'],
         gate: 'a verdict names the commit it judged',
     },
+    {
+        id: 'doctor-source',
+        what: 'the report no longer says which code it judged',
+        file: 'lib/cli/doctor.js',
+        find: "    const source = report?.source ?? { state: 'none' };",
+        replace: "    const source = { state: 'none' };",
+        command: ['--test', 'test/local/doctor-source.test.mjs'],
+        gate: 'the report names the commit it judged',
+    },
 ];
 
 const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
