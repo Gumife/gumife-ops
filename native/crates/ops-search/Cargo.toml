@@ -35,6 +35,7 @@ default = []
 win-index = ["dep:ops-win-index"]
 
 [target.'cfg(windows)'.dependencies]
+dsh-ops-windows-metadata = { path = "../../windows-metadata" }
 ops-win-index = { path = "../ops-win-index", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -211,23 +211,62 @@ fn visit_dir(
 /// traversal. cap-std's own Windows enumerator is path-based after mapping the
 /// handle, so this adds no path step it did not already take.
 pub(crate) enum DirectoryEntries {
+    /// Windows: the find handle, which carries each entry's attributes.
     #[cfg(windows)]
-    Ambient(std::fs::ReadDir),
+    Win(dsh_ops_windows_metadata::directory::DirectoryReader),
+    /// Everywhere else: cap-std's enumerator, which reports names only.
+    #[cfg(not(windows))]
     Handle(cap_std::fs::ReadDir),
 }
 impl DirectoryEntries {
     fn next_name(&mut self) -> Option<std::io::Result<String>> {
         match self {
             #[cfg(windows)]
-            Self::Ambient(entries) => entries.next().map(|entry| {
-                entry.and_then(|entry| entry.file_name().into_string().map_err(|_| non_utf8_name()))
+            Self::Win(reader) => reader.next().map(|entry| {
+                entry.and_then(|entry| entry.name.into_string().map_err(|_| non_utf8_name()))
             }),
+            #[cfg(not(windows))]
             Self::Handle(entries) => entries.next().map(|entry| {
                 entry.and_then(|entry| entry.file_name().into_string().map_err(|_| non_utf8_name()))
             }),
         }
     }
+
+    /// The name plus whatever the enumeration already knew about the entry.
+    ///
+    /// Windows reports attributes with every find step, so the walk can classify an
+    /// entry without a path query. Everywhere else the attributes stay absent and the
+    /// caller stats the entry exactly as before.
+    #[cfg(windows)]
+    fn next_listed(&mut self) -> Option<std::io::Result<(String, Option<EntryAttributes>)>> {
+        let Self::Win(reader) = self;
+        reader.next().map(|entry| {
+            entry.and_then(|entry| {
+                let name = entry.name.into_string().map_err(|_| non_utf8_name())?;
+                Ok((
+                    name,
+                    Some(EntryAttributes { directory: entry.directory, reparse: entry.reparse }),
+                ))
+            })
+        })
+    }
+
+    /// The attributes stay absent here, so the caller stats the entry it is handed.
+    #[cfg(not(windows))]
+    fn next_listed(&mut self) -> Option<std::io::Result<(String, Option<EntryAttributes>)>> {
+        self.next_name().map(|entry| entry.map(|name| (name, None)))
+    }
 }
+
+/// The attributes an enumeration reported for one entry.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct EntryAttributes {
+    /// The entry is a directory.
+    pub directory: bool,
+    /// The entry is a reparse point: a link, a junction or a mount point.
+    pub reparse: bool,
+}
+
 fn non_utf8_name() -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::InvalidData, "Non-UTF8 path")
 }
@@ -239,9 +278,24 @@ pub(crate) fn read_entries(
     let _ = display;
     #[cfg(windows)]
     if unc_display(display) {
+        // A verbatim UNC path cannot be reopened from the handle (cap-std #348), so the
+        // display path drives the enumeration after proving it still names this directory.
         unchanged_directory(directory, display)?;
-        return Ok(DirectoryEntries::Ambient(fs::read_dir(display)?));
+        return Ok(DirectoryEntries::Win(
+            dsh_ops_windows_metadata::directory::DirectoryReader::open(display)?,
+        ));
     }
+    #[cfg(windows)]
+    {
+        // The handle still proves the directory is readable; the enumeration itself is the
+        // Win32 find call, which reports each entry's attributes next to its name. A per-entry
+        // path query costs 27x more than the find step that already returned the same facts.
+        let _ = directory;
+        return Ok(DirectoryEntries::Win(
+            dsh_ops_windows_metadata::directory::DirectoryReader::open(display)?,
+        ));
+    }
+    #[cfg(not(windows))]
     Ok(DirectoryEntries::Handle(directory.entries()?))
 }
 

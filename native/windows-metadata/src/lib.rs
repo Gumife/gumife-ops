@@ -2,6 +2,7 @@
 //! model paths, shells, privilege enabling, or publication policy live here.
 #![cfg(windows)]
 mod ea;
+pub mod directory;
 mod inheritance;
 pub use inheritance::inherit_new_file_dacl;
 use std::{

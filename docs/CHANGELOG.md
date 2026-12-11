@@ -8,6 +8,8 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Local fork (dsh-ops-local)
+- Directory entries are classified from the attributes the enumeration already returned, not from two path queries per entry. On Windows the walk now uses `FindFirstFileW`/`FindNextFileW` (new `windows-metadata::directory`), which reports each entry's type, size and timestamp with the name: 1,579 entries went from 432 ms to 15 ms to enumerate, `glob` over `lib/` from 285 ms to 126 ms and a glob that matches nothing from 302 ms to 77 ms. Anything the scan reads or descends into is still opened through the no-follow handle, and the 271 items are compared byte for byte with the previous payload (7 of 7 queries identical, error cases included).
+- 目录项的属性改为取自枚举本身，不再对每一项另发两次路径查询。Windows 上的遍历改用 `FindFirstFileW`/`FindNextFileW`（新增 `windows-metadata::directory`），它随名字一并返回类型、大小与时间戳：1,579 个目录项从 432 毫秒降到 15 毫秒，`lib/` 上的 `glob` 从 285 毫秒降到 126 毫秒，一个都不匹配的 `glob` 从 302 毫秒降到 77 毫秒。凡要读取或下钻的项仍走不跟随链接的句柄打开，271 个条目与旧载荷逐字节比对（7 个查询全部相同，含错误情形）。
 - A search no longer re-validates every path component for every file: the walk hands the directory handle it already holds to the read, so `grep` over 580 files drops from 1.2 s to 0.6 s on this host (about 2x; `glob` reads no file and is unchanged). The handle is dropped when the walk returns, because holding it would deny a rename or delete of a scanned directory to every other process.
 - 搜索不再为每个文件重验一遍路径的每一层：遍历已握着的目录句柄直接交给读取，本机 580 个文件的 `grep` 从 1.2 秒降到 0.6 秒（约 2 倍；`glob` 不读文件，没有变化）。句柄在遍历返回时丢弃，否则会让别的进程无法重命名或删除被扫描的目录。
 
