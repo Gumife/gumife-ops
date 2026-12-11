@@ -60,6 +60,48 @@ impl SourceKind {
     }
 }
 
+/// What the walk knows about one entry.
+///
+/// The enumeration reports all of it (including the file id), so the walk hands this to
+/// its caller instead of a handle query per entry. `from_cap` is the fallback for the
+/// platforms whose enumeration reports names only, and for indexed candidates.
+#[derive(Clone, Copy, Debug)]
+pub struct EntryMeta {
+    /// Size in bytes.
+    pub len: u64,
+    /// Last write time in nanoseconds since the Unix epoch.
+    pub mtime_ns: Option<u128>,
+    /// Whether the entry is a directory.
+    pub dir: bool,
+    /// Volume identity of the directory the entry was found in.
+    pub dev: u64,
+    /// The entry's file id on that volume.
+    pub ino: u64,
+}
+
+impl EntryMeta {
+    /// Read the same facts from a handle query.
+    pub fn from_cap(metadata: &cap_std::fs::Metadata) -> Self {
+        let mtime_ns = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.into_std().duration_since(UNIX_EPOCH).ok())
+            .map(|time| time.as_nanos());
+        Self {
+            len: metadata.len(),
+            mtime_ns,
+            dir: metadata.is_dir(),
+            dev: metadata.dev(),
+            ino: metadata.ino(),
+        }
+    }
+
+    /// Last write time in milliseconds, as the tool reports it.
+    pub fn modified_ms(&self) -> Option<u128> {
+        self.mtime_ns.map(|ns| ns / 1_000_000)
+    }
+}
+
 pub struct Scan {
     /// Directory queries use the walk; file indexes cannot prove empty entries.
     pub include_directories: bool,
@@ -206,20 +248,15 @@ impl Scan {
         }
     }
 
-    pub fn stamp(&mut self, path: &Path, metadata: &cap_std::fs::Metadata) {
-        let modified = metadata
-            .modified()
-            .ok()
-            .and_then(|time| time.into_std().duration_since(UNIX_EPOCH).ok())
-            .map(|time| time.as_nanos());
+    pub fn stamp(&mut self, path: &Path, meta: &EntryMeta) {
         self.hash.update(
             serde_json::to_vec(&json!([
                 path,
-                metadata.dev(),
-                metadata.ino(),
-                metadata.len(),
-                modified,
-                metadata.is_dir()
+                meta.dev,
+                meta.ino,
+                meta.len,
+                meta.mtime_ns,
+                meta.dir
             ]))
             .unwrap(),
         );
@@ -320,7 +357,7 @@ impl Scan {
         mut each: F,
     ) -> Result<()>
     where
-        F: FnMut(&Path, &cap_std::fs::Metadata, &mut Self) -> Result<()>,
+        F: FnMut(&Path, &EntryMeta, &mut Self) -> Result<()>,
     {
         self.source = SourceKind::Walk;
         self.in_walk = true;
@@ -338,10 +375,11 @@ impl Scan {
                     .ok_or_else(|| Failure::new("INVALID_ARGUMENT", "Non-UTF8 path"))?,
             )?;
             let metadata = target.parent.symlink_metadata(&target.name)?;
-            self.stamp(root, &metadata);
+            let meta = EntryMeta::from_cap(&metadata);
+            self.stamp(root, &meta);
             if metadata.is_file() {
                 self.scanned += 1;
-                return each(root, &metadata, self);
+                return each(root, &meta, self);
             }
             let directory = target.parent.open_dir_nofollow(&target.name)?;
             self.visit(root, root, directory, 0, &patterns, request, &mut each)
@@ -390,7 +428,7 @@ impl Scan {
         mut each: F,
     ) -> Result<SourceKind>
     where
-        F: FnMut(&Path, &cap_std::fs::Metadata, &mut Self) -> Result<()>,
+        F: FnMut(&Path, &EntryMeta, &mut Self) -> Result<()>,
     {
         // Authorization precedes enumeration: a source must never be asked for
         // candidates under a root the operator policy refuses. The walk fallback
@@ -435,7 +473,7 @@ impl Scan {
         each: &mut F,
     ) -> Result<()>
     where
-        F: FnMut(&Path, &cap_std::fs::Metadata, &mut Self) -> Result<()>,
+        F: FnMut(&Path, &EntryMeta, &mut Self) -> Result<()>,
     {
         // `walk_indexed` authorized `root` before the source was consulted; do
         // not re-check here, so the decision happens exactly once.
@@ -478,8 +516,9 @@ impl Scan {
                     self.skip("pattern", true, false);
                     continue;
                 }
-                self.stamp(&fresh.path, &fresh.metadata);
-                each(&fresh.path, &fresh.metadata, self)?;
+                let meta = EntryMeta::from_cap(&fresh.metadata);
+                self.stamp(&fresh.path, &meta);
+                each(&fresh.path, &meta, self)?;
             } else {
                 let skip = &batch.skipped[slot - fresh_len];
                 self.skip(skip.reason.as_str(), skip.file, skip.gap());
@@ -504,7 +543,7 @@ impl Scan {
         each: &mut F,
     ) -> Result<()>
     where
-        F: FnMut(&Path, &cap_std::fs::Metadata, &mut Self) -> Result<()>,
+        F: FnMut(&Path, &EntryMeta, &mut Self) -> Result<()>,
     {
         if !self.running() {
             return Ok(());
@@ -544,6 +583,16 @@ impl Scan {
         if unc_display(display) {
             unchanged_directory(&directory, display)?;
         }
+        // One volume query per directory: every entry the enumeration returns belongs to it.
+        #[cfg(windows)]
+        let serial = {
+            use std::os::windows::io::AsRawHandle;
+            dsh_ops_windows_metadata::directory_info::volume_serial(directory.as_raw_handle())
+                .map(u64::from)
+                .unwrap_or(0)
+        };
+        #[cfg(not(windows))]
+        let serial = 0;
         names.sort_by(|left, right| left.0.cmp(&right.0));
         for (name, listed) in names {
             if !self.running() {
@@ -572,45 +621,42 @@ impl Scan {
             // 27x the cost of the find step that produced the entry, so it happens only where
             // the entry becomes an item: the two metadata calls below used to run for every
             // name, including the ones this loop then skips.
-            let (file, is_dir, link) = match &listed {
-                Some(attributes) => (!attributes.directory, attributes.directory, attributes.reparse),
+            // The enumeration already reported size, times and the file id, so an entry it
+            // described costs no handle query at all. Platforms whose enumeration reports
+            // names only keep the previous two stats, through `entry_metadata`.
+            let (meta, link) = match &listed {
+                Some(attributes) => (
+                    EntryMeta {
+                        len: attributes.len,
+                        mtime_ns: attributes.mtime_ns(),
+                        dir: attributes.directory,
+                        dev: serial,
+                        ino: attributes.file_id,
+                    },
+                    attributes.reparse,
+                ),
                 None => {
-                    let started = self.profile.start();
-                    let metadata = directory.symlink_metadata(&name);
-                    self.profile.record("relativeMetadata", started);
-                    let metadata = match metadata {
-                        Ok(metadata) => metadata,
-                        Err(error) => {
-                            self.skip_io("unreadable-entry", &child, false, &error);
-                            continue;
-                        }
+                    let Some(metadata) = self.entry_metadata(&directory, &name, &child) else {
+                        continue;
                     };
                     let started = self.profile.start();
                     let host = fs::symlink_metadata(&child);
                     self.profile.record("absoluteMetadata", started);
-                    let host = match host {
-                        Ok(metadata) => metadata,
-                        Err(error) => {
-                            self.skip_io(
-                                "unreadable-entry",
-                                &child,
-                                file_path::link(&metadata),
-                                &error,
-                            );
-                            continue;
-                        }
-                    };
-                    #[cfg(windows)]
-                    let reparse = host.file_attributes() & 0x400 != 0;
-                    #[cfg(not(windows))]
-                    let reparse = false;
-                    (
-                        metadata.is_file(),
-                        metadata.is_dir(),
-                        file_path::link(&metadata) || host.file_type().is_symlink() || reparse,
-                    )
+                    let host_link = host
+                        .map(|host| {
+                            #[cfg(windows)]
+                            let reparse = host.file_attributes() & 0x400 != 0;
+                            #[cfg(not(windows))]
+                            let reparse = false;
+                            host.file_type().is_symlink() || reparse
+                        })
+                        .unwrap_or(false);
+                    let link = file_path::link(&metadata) || host_link;
+                    (EntryMeta::from_cap(&metadata), link)
                 }
             };
+            let file = !meta.dir;
+            let is_dir = meta.dir;
             if request.denies_path(&child) {
                 self.skip("credential", file, false);
                 continue;
@@ -641,23 +687,17 @@ impl Scan {
                     self.skip("pattern", true, false);
                     continue;
                 }
-                let Some(metadata) = self.entry_metadata(&directory, &name, &child) else {
-                    continue;
-                };
-                self.stamp(&child, &metadata);
+                self.stamp(&child, &meta);
                 // The visitor may read this very entry; tell the read what the enumeration
                 // already reported so it does not ask the handle for the same size.
                 self.known_regular = listed.as_ref().map(|attributes| attributes.len);
-                let visited = each(&child, &metadata, self);
+                let visited = each(&child, &meta, self);
                 self.known_regular = None;
                 visited?;
             } else if is_dir {
-                let Some(metadata) = self.entry_metadata(&directory, &name, &child) else {
-                    continue;
-                };
-                self.stamp(&child, &metadata);
+                self.stamp(&child, &meta);
                 if self.include_directories && patterns.matches(root, &child) {
-                    each(&child, &metadata, self)?;
+                    each(&child, &meta, self)?;
                 }
                 if self.include_directories && patterns.shallow() {
                     continue;

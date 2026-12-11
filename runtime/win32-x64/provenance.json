@@ -2,7 +2,7 @@
   "version": "0.6.0-local.1",
   "target": "win32-x64",
   "executable": "dsh-ops-worker.exe",
-  "sha256": "da8226255460a3d852c4bbff9b26100582a63ca9c16e5fd0f00a1b5753a84e0a",
+  "sha256": "5992eb65509298d623aa1ff6943b3c55451ae321701c1d235e30ec8d46540b56",
   "source": "native/Cargo.lock + native/src + native/windows-metadata + native/crates; original MIT Rust core",
   "staged_at": "2026-12-11",
   "toolchain": "rustc 1.96.0 (ac68faa20 2026-05-25), MSVC 14.44.35207, Windows SDK 10.0.26100.0 libs",
