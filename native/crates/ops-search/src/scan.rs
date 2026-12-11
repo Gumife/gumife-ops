@@ -8,6 +8,7 @@
 use super::*;
 use crate::candidates::{self, Outcome};
 use cap_fs_ext::MetadataExt;
+use cap_std::fs::File;
 use ops_index::{EnumBudget, FsDataSource};
 use ops_protocol::search::TruncatedBy;
 use std::{
@@ -72,6 +73,14 @@ pub struct Scan {
     pub stopped: Option<TruncatedBy>,
     /// Traversal that produced this scan's observations.
     pub source: SourceKind,
+    /// The last validated parent directory handle, with the path it belongs to.
+    ///
+    /// A directory is scanned contiguously, so one entry is enough: every file in it
+    /// reuses the handle instead of re-resolving the whole ancestor chain per file.
+    parent_dir: Option<(std::path::PathBuf, cap_std::fs::Dir)>,
+    /// Whether a walk is running: the handle cache lives only inside one walk, so a
+    /// scan never keeps a directory open after it returns.
+    in_walk: bool,
     /// Whether ordinary dot-prefixed directories are traversed.
     ///
     /// The caller sets this from its own arguments; `Scan::new()` keeps the
@@ -101,6 +110,8 @@ impl Scan {
             failed: 0,
             stopped: None,
             source: SourceKind::Walk,
+            parent_dir: None,
+            in_walk: false,
             include_hidden: false,
             hash: Sha256::new(),
             started: Instant::now(),
@@ -185,16 +196,41 @@ impl Scan {
             .unwrap(),
         );
     }
+    /// Open a file through the parent directory handle the previous read used.
+    ///
+    /// `checked()` re-opens and re-stats every ancestor component on each call. For a
+    /// directory scan that is the whole cost: 581 files under `lib/` spent 927 ms of a
+    /// 1.2 s grep there, while the OS charges 9 ms to stat and 76 ms to read the same
+    /// files. A scan visits one directory's files contiguously, so one validated handle
+    /// per directory is enough, and the guarantee does not move: the leaf is still opened
+    /// with `FollowSymlinks::No` through a pinned handle.
+    fn open_file(&mut self, path: &Path) -> Result<File> {
+        let parent = path.parent().unwrap_or_else(|| Path::new(""));
+        let leaf = path
+            .file_name()
+            .and_then(|value| value.to_str())
+            .ok_or_else(|| Failure::new("INVALID_ARGUMENT", "Non-UTF8 path"))?;
+        if self.in_walk {
+            if let Some((cached, directory)) = self.parent_dir.as_ref() {
+                if cached == parent {
+                    return file_path::read_via(directory, leaf);
+                }
+            }
+        }
+        let target = file_path::checked(
+            path.to_str()
+                .ok_or_else(|| Failure::new("INVALID_ARGUMENT", "Non-UTF8 path"))?,
+        )?;
+        let file = file_path::read_via(&target.parent, &target.name)?;
+        if self.in_walk {
+            self.parent_dir = Some((parent.to_path_buf(), target.parent));
+        }
+        Ok(file)
+    }
     pub fn read(&mut self, path: &Path) -> Option<Vec<u8>> {
         let read = (|| -> Result<Option<Vec<u8>>> {
             let started = self.profile.start();
-            let opened = (|| {
-                let target = file_path::checked(
-                    path.to_str()
-                        .ok_or_else(|| Failure::new("INVALID_ARGUMENT", "Non-UTF8 path"))?,
-                )?;
-                file_path::read_file(&target)
-            })();
+            let opened = self.open_file(path);
             self.profile.record("pathValidationAndOpen", started);
             let mut file = opened?;
             if file.metadata()?.len() > MAX_FILE_BYTES as u64 {
@@ -250,6 +286,7 @@ impl Scan {
         F: FnMut(&Path, &cap_std::fs::Metadata, &mut Self) -> Result<()>,
     {
         self.source = SourceKind::Walk;
+        self.in_walk = true;
         let started = self.profile.start();
         let result = (|| {
             let compiled = self.profile.start();
@@ -273,6 +310,10 @@ impl Scan {
             self.visit(root, root, directory, 0, &patterns, request, &mut each)
         })();
         self.profile.record("walkTotal", started);
+        // Release the cached directory handle: holding it would deny a rename or
+        // delete of a scanned directory to every other process until this scan drops.
+        self.in_walk = false;
+        self.parent_dir = None;
         result
     }
 

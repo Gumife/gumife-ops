@@ -571,3 +571,37 @@ fn finish_rejects_a_cursor_from_another_source_kind() {
     assert_eq!(error.code, "SEARCH_STALE");
     fs::remove_dir_all(root).unwrap();
 }
+
+/// The scan keeps one directory handle and reuses it for the next file that shares a parent.
+/// Two directories holding same-named files must still read their own bytes, and a directory
+/// handle must not survive the walk that opened it.
+#[test]
+fn the_cached_parent_handle_never_reads_a_sibling_directory() {
+    let (root, request) = fixture();
+    let left = root.join("left");
+    let right = root.join("right");
+    fs::create_dir_all(&left).unwrap();
+    fs::create_dir_all(&right).unwrap();
+    fs::write(left.join("same.txt"), "left-bytes").unwrap();
+    fs::write(right.join("same.txt"), "right-bytes").unwrap();
+    let mut scan = Scan::new();
+    // Inside a walk the cache is live; the left file seeds it.
+    scan.in_walk = true;
+    assert_eq!(scan.read(&left.join("same.txt")).unwrap(), b"left-bytes");
+    assert_eq!(scan.read(&right.join("same.txt")).unwrap(), b"right-bytes");
+    assert_eq!(scan.read(&left.join("same.txt")).unwrap(), b"left-bytes");
+    assert!(scan.parent_dir.is_some(), "the walk should reuse one handle");
+    // A finished walk releases the handle: holding it would deny a rename or delete of the
+    // scanned directory to every other process.
+    let mut walked = Scan::new();
+    walked
+        .walk(&root, &[], &request, |_, _, _| Ok(()))
+        .unwrap();
+    assert!(!walked.in_walk);
+    assert!(
+        walked.parent_dir.is_none(),
+        "a finished walk must not keep a directory open"
+    );
+    scan.parent_dir = None;
+    fs::remove_dir_all(&root).unwrap();
+}

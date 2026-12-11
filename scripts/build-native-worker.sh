@@ -56,6 +56,22 @@ fi
 cd "$repo_root/native"
 
 echo "build-native-worker: MSVC $MSVC_VERSION, um $UM_VERSION, ucrt $(basename "$(dirname "$(dirname "$UCRT_X64")")")"
+
+# `bash scripts/build-native-worker.sh test [crate|--all]` runs the Rust suite with the
+# same toolchain. Without it the tests are unreachable from a Git Bash shell: a bare
+# `cargo test` picks up Git's `link` and fails with "link: extra operand".
+if [ "${1:-}" = "test" ]; then
+    shift
+    if [ "${1:-}" = "--all" ] || [ "$#" -eq 0 ]; then
+        cargo test --release --offline
+    else
+        args=()
+        for crate in "$@"; do args+=("-p" "$crate"); done
+        cargo test --release --offline "${args[@]}"
+    fi
+    exit $?
+fi
+
 cargo build --release
 
 binary="target/release/dsh-ops-worker.exe"

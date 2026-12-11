@@ -162,7 +162,16 @@ pub fn regular(metadata: &Metadata, directory: bool) -> Result<()> {
     Ok(())
 }
 pub fn read_file(target: &Target) -> Result<File> {
-    let metadata = target.parent.symlink_metadata(&target.name)?;
+    read_via(&target.parent, &target.name)
+}
+
+/// The same no-follow open, through a parent directory handle the caller already has.
+///
+/// A directory scan holds the validated directory for every file it visits, while
+/// `checked()` re-opens each ancestor component per call. Nothing about the guarantee
+/// changes: the leaf is still opened with `FollowSymlinks::No` through a pinned handle.
+pub fn read_via(parent: &Dir, name: &str) -> Result<File> {
+    let metadata = parent.symlink_metadata(name)?;
     regular(&metadata, false)?;
     if !metadata.is_file() {
         return Err(Failure::new(
@@ -172,7 +181,7 @@ pub fn read_file(target: &Target) -> Result<File> {
     }
     let mut options = OpenOptions::new();
     options.read(true).follow(FollowSymlinks::No);
-    let file = target.parent.open_with(&target.name, &options)?;
+    let file = parent.open_with(name, &options)?;
     regular(&file.metadata()?, false)?;
     Ok(file)
 }
