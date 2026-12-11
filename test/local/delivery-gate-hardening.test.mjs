@@ -138,7 +138,9 @@ check('a cancelled run kills the tree too', async () => {
     controller.abort();
     child.emit('exit', 1);
     const result = await pending;
-    assert.equal(result.timedOut, true);
+    // A cancel is its own event: reporting it as a timeout made the caller's timeout
+    // branch unreachable and hid which of the two actually happened.
+    assert.equal(result.aborted, true);
     assert.equal(calls.length, 2);
     assert.ok(calls[1][0].endsWith('taskkill.exe'));
 });

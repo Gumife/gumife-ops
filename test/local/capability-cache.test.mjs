@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { callWorker, closeResidents } from '../../lib/execution/resident-client.js';
@@ -165,17 +165,34 @@ test('a damaged cache is an empty cache', async () => {
     });
 });
 
-test('a negative verdict is cached as well', async () => {
+test('a probe that failed is not an answer, so the next process asks again', async () => {
     const { binary, cache } = workspace();
     await withCache(cache, async () => {
+        // The probe folds a transient failure (EMFILE, a timeout, a non-zero exit) into
+        // "no answer". Writing that down once used to disable the file channel until the
+        // worker binary changed: one bad moment became a permanent one.
         const service = fakeSubprocess({ serve: false });
         const first = await call(service, binary);
         assert.equal(first.value.via, 'one-shot');
         assert.equal(service.seen.probe, 1);
+        assert.equal(existsSync(cache) ? JSON.parse(readFileSync(cache, 'utf8'))[binaryFingerprint(binary)] : undefined, undefined, 'a failed probe writes nothing');
         closeResidents();
         await call(service, binary);
-        assert.equal(service.seen.probe, 1, 'a known one-shot binary must not be probed again');
+        assert.equal(service.seen.probe, 2, 'the next process asks again');
         assert.equal(service.seen.oneShot, 2);
+    });
+});
+
+test('a recorded no for serve is re-asked, because older builds wrote failures down as no', async () => {
+    const { binary, cache } = workspace();
+    writeFileSync(cache, JSON.stringify({ [binaryFingerprint(binary)]: { serve: false, at: '2026-12-10T00:00:00.000Z' } }));
+    await withCache(cache, async () => {
+        const service = fakeSubprocess();
+        const result = await call(service, binary);
+        assert.equal(service.seen.probe, 1, 'a poisoned no is re-asked');
+        assert.equal(service.seen.serve, 1, 'the re-asked yes puts the call on the resident path');
+        assert.equal(result.value.status, 'completed');
+        closeResidents();
     });
 });
 
@@ -220,4 +237,16 @@ test('the file keeps at most eight verdicts', async () => {
     assert.equal(Object.keys(stored).length, 8);
     assert.ok(readCapability({ binary: 'x', env: { DSH_OPS_CAPABILITY_CACHE: cache }, fingerprint: 'sha-11', argv1: '' })?.serve === true);
     assert.equal(readCapability({ binary: 'x', env: { DSH_OPS_CAPABILITY_CACHE: cache }, fingerprint: 'sha-00', argv1: '' }), undefined);
+});
+
+test('simultaneous first calls pay for one probe, not one each', async () => {
+    const { binary, cache } = workspace();
+    await withCache(cache, async () => {
+        const service = fakeSubprocess();
+        // The pool exists for bursts: three calls arriving together used to run three
+        // probes and three read-modify-write rounds over the same cache file.
+        await Promise.all([call(service, binary), call(service, binary), call(service, binary)]);
+        assert.equal(service.seen.probe, 1);
+        closeResidents();
+    });
 });
