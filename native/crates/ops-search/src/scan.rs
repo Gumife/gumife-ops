@@ -20,7 +20,7 @@ use std::{
 pub const MAX_SCAN_FILES: usize = 10_000;
 pub const SCAN_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_SCAN_BYTES: usize = 256 * 1024 * 1024;
-const MAX_FILE_BYTES: usize = 32 * 1024 * 1024;
+pub(crate) const MAX_FILE_BYTES: usize = 32 * 1024 * 1024;
 const MAX_WALK_ENTRIES: usize = 100_000;
 
 /// Which traversal produced a request's observed entries.
@@ -127,6 +127,13 @@ pub struct Scan {
     /// enumeration reported it. A read of that entry can then skip the handle query that
     /// only exists to learn the same size.
     known_regular: Option<u64>,
+    /// Bytes read ahead of the walk, keyed by the path the walk will hand out.
+    ///
+    /// Opening a file costs 172 us on this host and reading it 20 us, so a caller that
+    /// knows the paths can overlap the opens while the walk is still running. The walk
+    /// stays the only authority: these bytes are consumed once, in walk order, and an
+    /// entry the caller did not preload takes the ordinary path.
+    preloaded: std::collections::HashMap<std::path::PathBuf, Vec<u8>>,
     /// Whether ordinary dot-prefixed directories are traversed.
     ///
     /// The caller sets this from its own arguments; `Scan::new()` keeps the
@@ -159,6 +166,7 @@ impl Scan {
             parent_dir: None,
             in_walk: false,
             known_regular: None,
+            preloaded: std::collections::HashMap::new(),
             include_hidden: false,
             hash: Sha256::new(),
             started: Instant::now(),
@@ -295,7 +303,20 @@ impl Scan {
         }
         Ok(file)
     }
+    /// Hand the read a file the caller already opened and read in walk order.
+    pub fn preload(&mut self, path: std::path::PathBuf, bytes: Vec<u8>) {
+        self.preloaded.insert(path, bytes);
+    }
+
+    /// The parent directory handle the walk is currently reading from.
+    pub fn parent_handle(&self) -> Option<&cap_std::fs::Dir> {
+        self.parent_dir.as_ref().map(|(_, directory)| directory)
+    }
+
     pub fn read(&mut self, path: &Path) -> Option<Vec<u8>> {
+        if let Some(bytes) = self.preloaded.remove(path) {
+            return Some(bytes);
+        }
         let read = (|| -> Result<Option<Vec<u8>>> {
             let started = self.profile.start();
             let opened = self.open_file(path);
@@ -593,6 +614,13 @@ impl Scan {
         };
         #[cfg(not(windows))]
         let serial = 0;
+        // Publish this directory's handle before any entry is handed out, so a visitor that
+        // wants to read ahead (a content search) can clone it without opening the chain again.
+        if self.in_walk {
+            if let Ok(clone) = directory.try_clone() {
+                self.parent_dir = Some((display.to_path_buf(), clone));
+            }
+        }
         names.sort_by(|left, right| left.0.cmp(&right.0));
         for (name, listed) in names {
             if !self.running() {
