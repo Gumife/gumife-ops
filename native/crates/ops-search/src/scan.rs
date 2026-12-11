@@ -178,6 +178,29 @@ impl Scan {
     pub fn complete(&self) -> bool {
         !self.gap && self.stopped.is_none()
     }
+    /// The entry's metadata, read through the no-follow handle.
+    ///
+    /// Called only for entries that survive filtering, because the enumeration already
+    /// classified the rest. The handle query is what the display and the stamps use, so a
+    /// failure here is the same `unreadable-entry` gap the walk always reported.
+    fn entry_metadata(
+        &mut self,
+        directory: &cap_std::fs::Dir,
+        name: &str,
+        child: &Path,
+    ) -> Option<cap_std::fs::Metadata> {
+        let started = self.profile.start();
+        let metadata = directory.symlink_metadata(name);
+        self.profile.record("relativeMetadata", started);
+        match metadata {
+            Ok(metadata) => Some(metadata),
+            Err(error) => {
+                self.skip_io("unreadable-entry", child, false, &error);
+                None
+            }
+        }
+    }
+
     pub fn stamp(&mut self, path: &Path, metadata: &cap_std::fs::Metadata) {
         let modified = metadata
             .modified()
@@ -485,7 +508,7 @@ impl Scan {
             }
         };
         let mut names = Vec::new();
-        while let Some(entry) = entries.next_name() {
+        while let Some(entry) = entries.next_listed() {
             if !self.running() {
                 break;
             }
@@ -496,7 +519,7 @@ impl Scan {
                 break;
             }
             match entry {
-                Ok(name) => names.push(name),
+                Ok(listed) => names.push(listed),
                 Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
                     self.skip_at("non-utf8-path", display, false)
                 }
@@ -507,17 +530,20 @@ impl Scan {
         if unc_display(display) {
             unchanged_directory(&directory, display)?;
         }
-        names.sort();
-        for name in names {
+        names.sort_by(|left, right| left.0.cmp(&right.0));
+        for (name, listed) in names {
             if !self.running() {
                 break;
             }
             let child = display.join(&name);
             // Reserved audit entries remain intentional exclusions, not scan gaps.
             if name.eq_ignore_ascii_case(ops_files::paths::STORE) {
-                let file = directory
-                    .symlink_metadata(&name)
-                    .is_ok_and(|metadata| metadata.is_file());
+                let file = match &listed {
+                    Some(attributes) => !attributes.directory,
+                    None => directory
+                        .symlink_metadata(&name)
+                        .is_ok_and(|metadata| metadata.is_file()),
+                };
                 self.skip("excluded", file, false);
                 continue;
             }
@@ -528,36 +554,54 @@ impl Scan {
                 self.skip_at("invalid-path", &child, false);
                 continue;
             }
-            let started = self.profile.start();
-            let metadata = directory.symlink_metadata(&name);
-            self.profile.record("relativeMetadata", started);
-            let metadata = match metadata {
-                Ok(metadata) => metadata,
-                Err(error) => {
-                    self.skip_io("unreadable-entry", &child, false, &error);
-                    continue;
+            // Classify from what the enumeration already reported. A per-entry path query is
+            // 27x the cost of the find step that produced the entry, so it happens only where
+            // the entry becomes an item: the two metadata calls below used to run for every
+            // name, including the ones this loop then skips.
+            let (file, is_dir, link) = match &listed {
+                Some(attributes) => (!attributes.directory, attributes.directory, attributes.reparse),
+                None => {
+                    let started = self.profile.start();
+                    let metadata = directory.symlink_metadata(&name);
+                    self.profile.record("relativeMetadata", started);
+                    let metadata = match metadata {
+                        Ok(metadata) => metadata,
+                        Err(error) => {
+                            self.skip_io("unreadable-entry", &child, false, &error);
+                            continue;
+                        }
+                    };
+                    let started = self.profile.start();
+                    let host = fs::symlink_metadata(&child);
+                    self.profile.record("absoluteMetadata", started);
+                    let host = match host {
+                        Ok(metadata) => metadata,
+                        Err(error) => {
+                            self.skip_io(
+                                "unreadable-entry",
+                                &child,
+                                file_path::link(&metadata),
+                                &error,
+                            );
+                            continue;
+                        }
+                    };
+                    #[cfg(windows)]
+                    let reparse = host.file_attributes() & 0x400 != 0;
+                    #[cfg(not(windows))]
+                    let reparse = false;
+                    (
+                        metadata.is_file(),
+                        metadata.is_dir(),
+                        file_path::link(&metadata) || host.file_type().is_symlink() || reparse,
+                    )
                 }
             };
-            let file = metadata.is_file();
             if request.denies_path(&child) {
                 self.skip("credential", file, false);
                 continue;
             }
-            let started = self.profile.start();
-            let host = fs::symlink_metadata(&child);
-            self.profile.record("absoluteMetadata", started);
-            let host = match host {
-                Ok(metadata) => metadata,
-                Err(error) => {
-                    self.skip_io("unreadable-entry", &child, file, &error);
-                    continue;
-                }
-            };
-            #[cfg(windows)]
-            let reparse = host.file_attributes() & 0x400 != 0;
-            #[cfg(not(windows))]
-            let reparse = false;
-            if file_path::link(&metadata) || host.file_type().is_symlink() || reparse {
+            if link {
                 self.skip("symlink", file, false);
                 continue;
             }
@@ -583,9 +627,15 @@ impl Scan {
                     self.skip("pattern", true, false);
                     continue;
                 }
+                let Some(metadata) = self.entry_metadata(&directory, &name, &child) else {
+                    continue;
+                };
                 self.stamp(&child, &metadata);
                 each(&child, &metadata, self)?;
-            } else if metadata.is_dir() {
+            } else if is_dir {
+                let Some(metadata) = self.entry_metadata(&directory, &name, &child) else {
+                    continue;
+                };
                 self.stamp(&child, &metadata);
                 if self.include_directories && patterns.matches(root, &child) {
                     each(&child, &metadata, self)?;
