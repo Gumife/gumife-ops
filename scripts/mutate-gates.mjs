@@ -237,6 +237,15 @@ export const MUTATIONS = [
         gate: 'an instrument failure never spends the steer budget',
     },
     {
+        id: 'credential-roots-memo-key',
+        what: 'the memoized credential roots ignore an environment that widens them',
+        file: 'lib/credential-policy.js',
+        find: "const key = [resolvedHome ?? '', env?.DSH_HOME ?? '', env?.[DENY_ENV] ?? ''].join('\\u0000');",
+        replace: "const key = [resolvedHome ?? ''].join('\\u0000');",
+        command: ['test/local/credential-roots.test.mjs'],
+        gate: 'the credential roots memo still keys on the deny environment',
+    },
+    {
         id: 'retire-not-persisted',
         what: 'a pool that loses an instance leaves the snapshot at the old width',
         file: 'lib/execution/resident.js',
