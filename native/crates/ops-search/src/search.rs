@@ -705,6 +705,15 @@ fn preload_matches(scan: &mut Scan, root: &Path, args: &GrepArgs, request: &Requ
     // Bytes, not entries, bound the read-ahead: 1024 small files are cheap, 1024 large ones
     // are not, and a query that stops early should not have pulled a whole tree into memory.
     const BUDGET_BYTES: u64 = 64 * 1024 * 1024;
+    // Time, not just entries, bounds the probe walk: on a large tree the walk that only
+    // collects paths costs more than the opens it saves, so it gives up quickly and lets
+    // the real walk read the rest itself.
+    const PROBE_BUDGET: std::time::Duration = std::time::Duration::from_millis(120);
+    const MIN_PRELOAD: usize = 200;
+    let probe_started = std::time::Instant::now();
+    if std::env::var_os("DSH_OPS_PRELOAD").is_some_and(|value| value == "0") {
+        return Ok(());
+    }
     let mut probe = Scan::new();
     probe.include_hidden = args.include_hidden;
     // A task carries the parent handle when the walk still has it; otherwise the path, which
@@ -712,7 +721,7 @@ fn preload_matches(scan: &mut Scan, root: &Path, args: &GrepArgs, request: &Requ
     // directory whose handle was already replaced costs a slower open instead of no preload.
     let mut tasks: Vec<(Option<cap_std::fs::Dir>, String, PathBuf)> = Vec::new();
     let mut budget: u64 = 0;
-    walk_request(
+    let complete = walk_request(
         &mut probe,
         root,
         &args.glob,
@@ -720,11 +729,15 @@ fn preload_matches(scan: &mut Scan, root: &Path, args: &GrepArgs, request: &Requ
         false,
         None,
         |file, meta, scan| {
+            // Stop the probe walk once the window is full: walking the rest of a large tree
+            // only to throw those paths away costs as much as the traversal it feeds.
             if tasks.len() >= WINDOW
                 || budget >= BUDGET_BYTES
-                || meta.dir
-                || meta.len > MAX_FILE_BYTES as u64
+                || probe_started.elapsed() >= PROBE_BUDGET
             {
+                return Err(Failure::new("PRELOAD_FULL", "read-ahead window reached"));
+            }
+            if meta.dir || meta.len > MAX_FILE_BYTES as u64 {
                 return Ok(());
             }
             budget += meta.len;
@@ -743,8 +756,20 @@ fn preload_matches(scan: &mut Scan, root: &Path, args: &GrepArgs, request: &Requ
             tasks.push((handle, name.to_string(), file.to_path_buf()));
             Ok(())
         },
-    )?;
-    if tasks.len() < 2 {
+    )
+    .map(|_kind| true)
+    .or_else(|error| {
+        if error.code == "PRELOAD_FULL" {
+            Ok(false)
+        }
+        else {
+            Err(error)
+        }
+    })?;
+    // Only a walk that saw the whole tree is worth acting on: past the budget the collected
+    // paths are a prefix, and preloading a prefix costs the walk without covering the reads
+    // that follow it. A short list is not worth sixteen threads either.
+    if !complete || tasks.len() < MIN_PRELOAD {
         return Ok(());
     }
     let mut reads: Vec<Option<Vec<u8>>> = (0..tasks.len()).map(|_| None).collect();
