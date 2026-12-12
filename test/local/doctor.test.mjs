@@ -249,6 +249,20 @@ test('a real error still warns and names itself beside the expected ones', () =>
     finally { box.cleanup(); }
 });
 
+// A channel nothing has asked for yet is not a channel that fell back: a fresh host has "unused",
+// and reporting it as ONE-SHOT made every restart warn about a path that had never run.
+test('a channel with no calls yet is unused, not one-shot', () => {
+    const box = fixture();
+    try {
+        box.write('resident-health.json', { at: new Date().toISOString(), pid: 42, channels: { bash: { path: 'unused', frames: 0, fallbacks: 0 } } });
+        const resident = check(box.run({ quick: true }), 'resident');
+        assert.equal(resident.state, 'ok');
+        assert.match(resident.detail, /bash unused \(0 frames, 0 fallbacks\)/);
+        assert.doesNotMatch(resident.detail, /one-shot/);
+    }
+    finally { box.cleanup(); }
+});
+
 // A fast path that stopped being used is invisible in tool answers, so the mount leaves a record
 // and this check is the only place that reads it back.
 test("the mount proof is reported by the step that failed", () => {

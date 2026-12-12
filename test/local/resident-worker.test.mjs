@@ -238,6 +238,9 @@ test('a retired instance is written to the snapshot, not left at the old width',
         await worker.request(JSON.stringify({ op: 'ping' }));
         assert.equal(JSON.parse(readFileSync(file, 'utf8')).channels.bash.instances, 1);
         await waitFor(() => worker.stats().instances === 0, 3000);
+        // Read straight away, without waiting for the reap: the retirement itself has to be the
+        // write. Waiting also passes when the process exit is what announces, which is a snapshot
+        // that lags a terminate that never returns.
         const written = JSON.parse(readFileSync(file, 'utf8'));
         assert.equal(written.channels.bash.instances, 0, 'retirement has to reach disk without another frame');
         assert.equal(written.channels.bash.peak, 1, 'the peak is history and stays');
@@ -246,6 +249,43 @@ test('a retired instance is written to the snapshot, not left at the old width',
     finally {
         if (previous === undefined) delete process.env.DSH_OPS_RESIDENT_HEALTH;
         else process.env.DSH_OPS_RESIDENT_HEALTH = previous;
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+// The exit path announces the width too: a death that no retirement asked for is still a pool that
+// got smaller, and the snapshot is the only place an operator sees it.
+test('a death with no retirement reaches the snapshot too', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ops-pool-health-'));
+    const file = join(dir, 'health.json');
+    const previous = process.env.DSH_OPS_RESIDENT_HEALTH;
+    process.env.DSH_OPS_RESIDENT_HEALTH = file;
+    let worker;
+    try {
+        resetHealth();
+        // A long idle window keeps the process alive after its frame: this test is about the exit
+        // path, not about the idle timer retiring the instance first.
+        worker = createResident({
+            spawn: nodeSpawn, spec: {}, idleMs: 5000,
+            onInstances: () => recordPool('bash', { instances: worker.stats().instances, peak: worker.stats().peak }),
+        });
+        await worker.request(JSON.stringify({ op: 'ping' }));
+        assert.equal(JSON.parse(readFileSync(file, 'utf8')).channels.bash.instances, 1);
+        await worker.request(JSON.stringify({ op: 'die' }));
+        const reached = await waitFor(() => {
+            try { return JSON.parse(readFileSync(file, 'utf8')).channels.bash.instances === 0; }
+            catch { return false; }
+        }, 5000);
+        assert.equal(reached, true, 'the exit announces the width, not only retire()');
+    }
+    finally {
+        // A failing assertion above must not leave the endpoint running: an open handle keeps the
+        // test runner alive and the whole suite hangs instead of reporting.
+        worker?.close();
+        if (previous === undefined)
+            delete process.env.DSH_OPS_RESIDENT_HEALTH;
+        else
+            process.env.DSH_OPS_RESIDENT_HEALTH = previous;
         rmSync(dir, { recursive: true, force: true });
     }
 });

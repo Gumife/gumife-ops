@@ -300,6 +300,15 @@ export const MUTATIONS = [
         gate: 'the credential roots memo still keys on the deny environment',
     },
     {
+        id: 'retire-waits-for-reap',
+        what: 'a retirement waits for the process to be reaped before it reaches the snapshot',
+        file: 'lib/execution/resident.js',
+        find: '        // same width again, which the change check turns into a no-op.\n        announce();',
+        replace: '        // same width again, which the change check turns into a no-op.',
+        command: ['--test', 'test/local/resident-worker.test.mjs'],
+        gate: 'a retirement reaches the snapshot without waiting for the reap',
+    },
+    {
         id: 'retire-not-persisted',
         what: 'a pool that loses an instance leaves the snapshot at the old width',
         file: 'lib/execution/resident.js',
