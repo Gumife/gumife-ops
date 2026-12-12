@@ -522,3 +522,10 @@ runtime health.
 
 References: [Windows security information](https://learn.microsoft.com/en-us/windows/win32/secauthz/security-information)
 and [Mandatory Integrity Control](https://learn.microsoft.com/en-us/windows/win32/secauthz/mandatory-integrity-control).
+
+## `ops_bash` answers "must match exactly one oneOf branch"
+
+The host validates a shell result against a closed schema: a foreground answer may only carry the keys that schema names. A key it does not name — an empty-string `status`, a note like `resident: {...}` — voids the whole result, and the model sees `tool "ops_bash" returned invalid output: "value" must match exactly one oneOf branch (matched 0)` even though the command ran.
+
+That exact note was shipped by this fork between the resident fallback work and 2026-12-13, but only fail paths produced it: every call that fell back to the one-shot spawn failed. It is fixed; degradation reasons live in `~/.dsh/dsh-ops/resident-health.json` and `dsh-ops resident` instead. If you see the message again, a value field is breaking `lib/shells/host-contract.js` shape — `foreignValueKeys()` names the offending keys, and `test/local/bash-value-keys.test.mjs` is the gate that should have caught it.
+

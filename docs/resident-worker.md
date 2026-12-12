@@ -126,9 +126,12 @@ Two conditions keep this path off, on purpose:
 If the worker is alive but cannot start the interpreter — measured on Windows when the worker
 itself runs inside the ops sandbox job: cygwin fails with
 `NtCreateDirectoryObject(\BaseNamedObjects\msys-2.0S5-…): 0xC0000022` — the crash is recognised
-as a startup failure rather than a command result, remembered for that binary, traced as
-`resident-unsupported`, and the command is re-run through the host one-shot path. That is why the
-path can be enabled without betting the tool on one host chain: the worst case is the old speed.
+as a startup failure rather than a command result, remembered for that binary for ten minutes,
+traced as `resident-unsupported`, and the command is re-run through the host one-shot path. The
+remembrance decays because the collision belongs to whichever process owned that MSYS named
+object: a permanent blacklist turned one bad minute into the slow path for the rest of the host
+process (seen 2026-12-12, where a cross-context bash held the object). That is why the path can be
+enabled without betting the tool on one host chain: the worst case is the old speed.
 ## Proving the fast path at mount
 
 Every failure this file lists has the same shape: the fast path stops being used and nothing in a

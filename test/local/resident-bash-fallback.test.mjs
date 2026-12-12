@@ -128,3 +128,25 @@ test('a healthy resident shell never touches the host spawn', async () => {
     assert.equal(value.exitCode, 0);
     assert.equal(value.stdout.text, 'resident-out\n');
 });
+test('the interpreter blacklist decays instead of lasting the whole process', async () => {
+    let calls = 0;
+    const run = createResidentBash({
+        subprocess: fakeSubprocess(), binary: 'C:/fake/worker-decay.exe', workdir: process.cwd(),
+        brokenTtlMs: 20,
+        call: async () => {
+            calls += 1;
+            return { value: calls === 1 ? crashValue : okValue };
+        },
+    });
+    const first = await run.run({ argv: ['bash', '-c', 'echo hi'], timeoutMs: 1000 });
+    assert.equal(first.reason, 'interpreter-crash');
+    const second = await run.run({ argv: ['bash', '-c', 'echo hi'], timeoutMs: 1000 });
+    assert.equal(second.reason, 'interpreter-broken');
+    assert.equal(calls, 1, 'the frame is not paid again inside the window');
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const third = await run.run({ argv: ['bash', '-c', 'echo hi'], timeoutMs: 1000 });
+    assert.equal(third.unsupported, undefined, 'a later attempt may find the chain healthy again');
+    assert.equal(third.exitCode, 0);
+    assert.equal(calls, 2);
+});
+
