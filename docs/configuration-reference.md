@@ -81,6 +81,9 @@ cwd, exported variables, aliases and functions cannot survive a call: the parent
 user code. What it removes is the interpreter start, measured on Git Bash at about 130 ms of a
 145 ms call; the same machine measured 26-32 ms per call with this option on.
 
+The key is accepted on a mode section and on a custom preset row's options, beside `bashPath`: a
+preset that names its own shell executable also decides whether that shell is kept alive.
+
 A timeout, a cancellation, or a command that kills the parent retires that parent and the next call
 starts a new one. With the pool busy (two parents by default) the call falls back to the ordinary
 one-shot spawn and the result reports the fallback reason instead of pretending to be on the fast
