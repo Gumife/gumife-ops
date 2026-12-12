@@ -35,7 +35,7 @@
   &nbsp;&nbsp;&nbsp;
   <img src="https://github.com/user-attachments/assets/a0c0fdfe-337a-43d5-8ca2-326d9287bfea" height="300" alt="第二张图">
 </p>
-<p align="center"><em>左：deepseek-v4.1-flash-1017在各harness的跑分与开销<br>右：ops在自用benchmark上取得的的成绩。完整benchmark将随后续更新发布<br>dsh-ops团队将致力于持续优化dsh的token效率，以更低的成本更好地完成同样的任务</em></p>
+<p align="center"><em>上图随上游 dsh-ops 0.5.2 一起发布，是上游作者的自用 benchmark 截图。本 fork 里没有那套 <code>bench/</code> 与原始数据（<code>npm run bench:*</code> 会直接提示「bench/ 只存在于仓库、不随包发布」并退出），所以那两张图在本仓库无法复算，也不作为本 fork 的结论。<br>本 fork 只给能当场复算的数字：工具面 schema 体积、首轮教学体积、同一教学的重复投递次数、前台 30 秒转后台、<code>sleep</code> 当场拒绝——见 <a href="docs/性能说明.md">docs/性能说明.md</a>；工具调用耗时见 <a href="docs/usage.md">docs/usage.md</a> 的 <code>dsh-ops usage</code>。<br>本 fork 不做端到端等任务 token 对比，也不宣称任何跑分——英文版写的是同一件事：<em>measurements and log counts, not benchmark scores</em>。</em></p>
 
 交流群：企鹅 1127808570
 
