@@ -129,6 +129,31 @@ itself runs inside the ops sandbox job: cygwin fails with
 as a startup failure rather than a command result, remembered for that binary, traced as
 `resident-unsupported`, and the command is re-run through the host one-shot path. That is why the
 path can be enabled without betting the tool on one host chain: the worst case is the old speed.
+## Proving the fast path at mount
+
+Every failure this file lists has the same shape: the fast path stops being used and nothing in a
+tool result says so. A detached `spawn` (the service is a class instance, so `this` is undefined)
+threw inside the client and was swallowed into "resident unsupported"; a handle without pipes
+did the same; a payload predating `--serve` answered one envelope and exited. In each case the
+tools kept working, slower, and the only trace was a health snapshot that no one was reading.
+
+So `mountHostSmoke` runs once per mount, against the service the fast path is about to use, and
+records four steps:
+
+| Step | What it proves | What a failure usually means |
+| --- | --- | --- |
+| `spawn` | the service accepts `{ stdin/stdout/stderr: "pipe" }` | the method was called detached, or the host has no subprocess service |
+| `pipes` | the handle carries `stdin.write`, `stdout.on`, `stderr.on`, `done.then` | a host build that collects output instead of streaming it |
+| `frame` | one real `stat` envelope is answered with a line | the payload predates `--serve`, or the fence refused the probe path |
+| `terminate` | `terminate()` settles the process | a leak the operator would otherwise pay for |
+
+The record is written to `~/.dsh/dsh-ops/host-smoke.json` (override or disable with
+`DSH_OPS_SMOKE_FILE`), read back by `dsh-ops smoke` and by the doctor's `smoke` check, and
+skipped on platforms whose payload carries no `--serve`. It never delays a mount past 8 s, never
+throws, and never blocks publishing tools: a broken fast path is a record and a warning, not a
+failed row. The binding rule the first step depends on lives in `lib/execution/service-spawner.js`
+and is used by both the client and the smoke, so the two cannot drift apart on it.
+
 ## When the fast path is not used
 
 A fallback is allowed to be slow; it is not allowed to be invisible. Every call that asks for the

@@ -29,6 +29,7 @@ import { commandUninstall } from '../lib/cli/uninstall.js'
 import { commandPanel } from '../lib/cli/panel.js'
 import { commandDisk } from '../lib/cli/disk.js'
 import { commandResident } from '../lib/cli/resident.js'
+import { commandSmoke } from '../lib/cli/smoke.js'
 import { commandDoctor } from '../lib/cli/doctor.js'
 import { commandUsage } from '../lib/cli/usage.js'
 
@@ -69,6 +70,11 @@ Usage:
                                   the last reason a call fell back to the host one-shot path. Read-only.
                                   watch prints one line per change and a heartbeat when nothing moves,
                                   until Ctrl+C (--interval defaults to 2000 ms)
+  dsh-ops smoke [--json]
+                                  Print the proof the plugin ran at mount time (spawn, pipes, one
+                                  real frame, terminate). A record that is missing means no mount
+                                  has happened yet; a failed step is the reason the fast path is off.
+                                  Read-only; exits 1 when the last proof failed.
   dsh-ops doctor [--json] [--quick]
                                   Read every runtime artefact once (payload receipt, capability cache,
                                   resident health, cache, publication ledger, delivery-gate verdicts,
@@ -199,6 +205,8 @@ async function main() {
       return commandUsage({ json: values.json === true })
     case 'resident':
       return commandResident({ action: positionals[1], json: values.json === true, intervalMs: values.interval })
+    case 'smoke':
+      return commandSmoke({ json: values.json === true })
     case 'doctor':
       return commandDoctor({ json: values.json === true, quick: values.quick === true })
     case 'panel': {
