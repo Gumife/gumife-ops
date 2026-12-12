@@ -265,3 +265,25 @@ shipped `f6019d64…`, so `runtime/win32-x64/provenance.json` records the hash o
 actually in the tree — after replacing it, update `sha256` and `staged_at` there, run
 `node scripts/test-local.mjs` and `node bin/check-release.mjs`, and restart the host, because the
 resident worker is discovered per binary hash and a stale hash keeps the old process.
+
+### Installing the payload without lying about it
+
+A receipt that names a hash the payload does not have is worse than a missing payload: the doctor
+check reads the receipt, so every gate run passes while `ops_*` fails at the first call. That
+happened on 2026-12-12 — `runtime/win32-x64/dsh-ops-worker.exe` was absent while
+`provenance.json` still named `db3af68183ec…`, and nothing failed until a turn stop ran the
+acceptance script. The copy step was manual, so it could be skipped without a trace.
+
+```console
+bash scripts/build-native-worker.sh install
+```
+
+`install` builds (skip with `DSH_OPS_SKIP_BUILD=1`), replaces `runtime/win32-x64/dsh-ops-worker.exe`
+and then proves three things: the file it just wrote exists, the copy has the hash of the build it
+came from, and `provenance.json` names that same hash. On a mismatch it **puts the previous payload
+back** and exits non-zero, so the tree is never left in the state that hid the problem. Exit codes:
+`3` receipt disagrees, `4` the target cannot be written (a resident worker holds it — `taskkill /IM
+dsh-ops-worker.exe /F`), `5` the copy landed with a different hash, `6` no receipt at all.
+
+`DSH_OPS_PROVENANCE=<file>` points the check at another receipt; the suite uses that to exercise the
+failure paths without touching the real one.

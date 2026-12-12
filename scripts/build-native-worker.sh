@@ -72,10 +72,69 @@ if [ "${1:-}" = "test" ]; then
     exit $?
 fi
 
-cargo build --release
+# install: build (unless DSH_OPS_SKIP_BUILD=1), copy the payload into runtime/win32-x64 and
+# PROVE the copy landed. A receipt naming a hash the payload does not have is how a missing
+# payload survives every suite run: the doctor check reads the receipt, not the file (2026-12-12).
+install=0
+if [ "${1:-}" = "install" ]; then install=1; shift; fi
+
+if [ "${DSH_OPS_SKIP_BUILD:-0}" = "1" ]; then
+    echo "build-native-worker: reusing the existing binary (DSH_OPS_SKIP_BUILD=1)"
+else
+    cargo build --release
+fi
 
 binary="target/release/dsh-ops-worker.exe"
 [ -f "$binary" ] || { echo "build-native-worker: no binary at $binary" >&2; exit 1; }
+built_sha="$(sha256sum "$binary" | cut -d' ' -f1)"
 echo "build-native-worker: $binary $(stat -c %s "$binary") bytes"
-echo "build-native-worker: sha256 $(sha256sum "$binary" | cut -d' ' -f1)"
-echo "build-native-worker: copy it over runtime/win32-x64/dsh-ops-worker.exe and update runtime/win32-x64/provenance.json"
+echo "build-native-worker: sha256 $built_sha"
+
+if [ "$install" = "0" ]; then
+    echo "build-native-worker: copy it over runtime/win32-x64/dsh-ops-worker.exe and update provenance.json, or run: bash scripts/build-native-worker.sh install"
+    exit 0
+fi
+
+runtime_dir="$repo_root/runtime/win32-x64"
+target="$runtime_dir/dsh-ops-worker.exe"
+receipt="${DSH_OPS_PROVENANCE:-$runtime_dir/provenance.json}"
+
+# Keep the payload that is already installed: if the receipt disagrees with the new build,
+# the tree is put back exactly as it was instead of being left with a hash the receipt denies.
+backup="$target.install-bak"
+had_payload=0
+if [ -f "$target" ]; then
+    cp -f "$target" "$backup" && had_payload=1
+fi
+restore_payload() {
+    if [ "$had_payload" = "1" ]; then
+        mv -f "$backup" "$target"
+    else
+        rm -f "$target"
+    fi
+}
+
+cp -f "$binary" "$target" || {
+    echo "build-native-worker: cannot write $target" >&2
+    echo "build-native-worker: a resident worker usually holds it; run: taskkill /IM dsh-ops-worker.exe /F, then retry" >&2
+    exit 4
+}
+landed_sha="$(sha256sum "$target" | cut -d' ' -f1)"
+[ "$landed_sha" = "$built_sha" ] || {
+    echo "build-native-worker: the copy landed as $landed_sha, the build is $built_sha" >&2
+    exit 5
+}
+[ -f "$receipt" ] || {
+    echo "build-native-worker: no receipt at $receipt; write one whose sha256 is $landed_sha" >&2
+    exit 6
+}
+receipt_sha="$(node -e 'const fs=require("node:fs");const j=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));process.stdout.write(String(j.sha256||""))' "$(cygpath -w "$receipt")")"
+if [ "$receipt_sha" != "$landed_sha" ]; then
+    restore_payload
+    echo "build-native-worker: the build is $landed_sha but $receipt names ${receipt_sha:-nothing}" >&2
+    echo "build-native-worker: the installed payload was left as it was; update the receipt (sha256, note, toolchain) first" >&2
+    echo "build-native-worker: or pass DSH_OPS_PROVENANCE=<file> when the receipt lives elsewhere" >&2
+    exit 3
+fi
+rm -f "$backup"
+echo "build-native-worker: installed $target ($landed_sha); the receipt agrees"
