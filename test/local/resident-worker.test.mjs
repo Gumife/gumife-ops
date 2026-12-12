@@ -289,3 +289,52 @@ test('a death with no retirement reaches the snapshot too', async () => {
         rmSync(dir, { recursive: true, force: true });
     }
 });
+
+
+// The exact case the snapshot has to survive: terminate() returns, the process never does. Waiting
+// for the reap to announce would leave the width at 1 for as long as that process lives, and the
+// snapshot is the only place an operator reads the number.
+test('a retirement reaches the snapshot when the process never settles', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ops-pool-health-'));
+    const file = join(dir, 'health.json');
+    const previous = process.env.DSH_OPS_RESIDENT_HEALTH;
+    process.env.DSH_OPS_RESIDENT_HEALTH = file;
+    let worker;
+    try {
+        resetHealth();
+        const endless = new Promise(() => { });
+        const stubSpawn = () => {
+            const stdout = new PassThrough();
+            const stdin = new PassThrough();
+            let buffered = '';
+            stdin.on('data', (chunk) => {
+                buffered += String(chunk);
+                const index = buffered.indexOf('\n');
+                if (index < 0)
+                    return;
+                const line = buffered.slice(0, index);
+                buffered = buffered.slice(index + 1);
+                const frame = JSON.parse(line);
+                stdout.write(JSON.stringify({ requestId: frame.requestId, status: 'completed' }) + '\n');
+            });
+            return { pid: 1, stdin, stdout, stderr: new PassThrough(), done: endless, terminate() { } };
+        };
+        worker = createResident({
+            spawn: stubSpawn, spec: {}, idleMs: 100,
+            onInstances: () => recordPool('bash', { instances: worker.stats().instances, peak: worker.stats().peak }),
+        });
+        const answer = await worker.request(JSON.stringify({ op: 'ping' }));
+        assert.equal(answer.value.status, 'completed');
+        assert.equal(JSON.parse(readFileSync(file, 'utf8')).channels.bash.instances, 1);
+        assert.equal(await waitFor(() => worker.stats().instances === 0, 3000), true);
+        assert.equal(JSON.parse(readFileSync(file, 'utf8')).channels.bash.instances, 0, 'the retirement itself writes; the reap never comes');
+    }
+    finally {
+        worker?.close();
+        if (previous === undefined)
+            delete process.env.DSH_OPS_RESIDENT_HEALTH;
+        else
+            process.env.DSH_OPS_RESIDENT_HEALTH = previous;
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
