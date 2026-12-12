@@ -32,6 +32,7 @@ function fixture(options = {}) {
         DSH_OPS_RESIDENT_HEALTH: join(state, 'resident-health.json'),
         DSH_OPS_PUBLICATION_LOG: join(state, 'publication.jsonl'),
         DSH_OPS_GATE_LOG: join(state, 'verdicts.jsonl'),
+        DSH_OPS_SMOKE_FILE: join(state, 'host-smoke.json'),
     };
     const write = (name, value) => writeFileSync(join(state, name), typeof value === 'string' ? value : JSON.stringify(value));
     const run = (extra = {}) => doctorReport({ env, home, packageRoot: pkg, platform: 'win32', arch: 'x64', tmpRoot, workspace, ...extra });
@@ -48,7 +49,7 @@ test('a clean install passes every check it can read', () => {
         box.write('resident-health.json', { at: new Date().toISOString(), pid: 42, channels: { bash: { path: 'resident', frames: 4, fallbacks: 0 }, file: { path: 'resident', frames: 2, fallbacks: 0 } } });
         const report = box.run();
         assert.equal(report.schema, DOCTOR_SCHEMA);
-        assert.deepEqual(ids(report), ['payload', 'capabilities', 'resident', 'cache', 'ledger', 'gate', 'disk']);
+        assert.deepEqual(ids(report), ['payload', 'capabilities', 'resident', 'smoke', 'cache', 'ledger', 'gate', 'disk']);
         assert.equal(check(report, 'payload').state, 'ok');
         assert.match(check(report, 'payload').detail, /sha256 .* matches the receipt/);
         assert.equal(check(report, 'capabilities').state, 'ok');
@@ -209,7 +210,7 @@ test('--quick skips only the two inventory walks', () => {
     const box = fixture();
     try {
         const report = box.run({ quick: true });
-        assert.deepEqual(ids(report), ['payload', 'capabilities', 'resident', 'ledger', 'gate'], 'the walks are the expensive part, not the checks that matter');
+        assert.deepEqual(ids(report), ['payload', 'capabilities', 'resident', 'smoke', 'ledger', 'gate'], 'the walks are the expensive part, not the checks that matter');
         assert.equal(report.quick, true);
         assert.equal(report.summary.fail, 0);
         assert.match(renderDoctor(report), /doctor@1\) quick/, 'the quick scope is visible in the output');
@@ -244,6 +245,35 @@ test('a real error still warns and names itself beside the expected ones', () =>
         assert.equal(ledger.state, 'warn');
         assert.match(ledger.detail, /^1 of \d+ recent records are errors \(1 expected read-only cleanup refusals not counted\)/u);
         assert.match(ledger.detail, /kernel:kernel:result cleanup-failed/u);
+    }
+    finally { box.cleanup(); }
+});
+
+// A fast path that stopped being used is invisible in tool answers, so the mount leaves a record
+// and this check is the only place that reads it back.
+test("the mount proof is reported by the step that failed", () => {
+    const box = fixture();
+    try {
+        assert.equal(check(box.run({ quick: true }), "smoke").state, "skip", "no mount yet is a skip, not a pass");
+        const at = new Date().toISOString();
+        box.write("host-smoke.json", { schema: "dsh-ops/host-smoke@1", at, pid: 7, ok: false, totalMs: 30, steps: [
+            { step: "spawn", ok: true, ms: 1 },
+            { step: "pipes", ok: false, ms: 0, error: "the handle has no stdout.on" },
+        ] });
+        const warned = check(box.run({ quick: true }), "smoke");
+        assert.equal(warned.state, "warn");
+        assert.match(warned.detail, /pipes: the handle has no stdout\.on/);
+        box.write("host-smoke.json", { schema: "dsh-ops/host-smoke@1", at, pid: 7, ok: true, totalMs: 9, steps: [
+            { step: "spawn", ok: true, ms: 1 },
+            { step: "pipes", ok: true, ms: 0 },
+            { step: "frame", ok: true, ms: 6, reply: "completed" },
+            { step: "terminate", ok: true, ms: 2 },
+        ] });
+        const good = check(box.run({ quick: true }), "smoke");
+        assert.equal(good.state, "ok");
+        assert.match(good.detail, /proved the frame path in 9 ms \(4 steps/);
+        box.write("host-smoke.json", { schema: "dsh-ops/host-smoke@1", at, pid: 7, ok: false, totalMs: 0, steps: [], skipped: "the --serve payload ships on win32 only" });
+        assert.equal(check(box.run({ quick: true }), "smoke").state, "skip");
     }
     finally { box.cleanup(); }
 });

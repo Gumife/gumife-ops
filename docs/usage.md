@@ -315,6 +315,7 @@ dsh-ops doctor (dsh-ops/doctor@1)
   capabilities  ok    1 binaries cached, frames and bash enabled
   resident      warn  bash resident (28 frames, 1 fallbacks) from pid 86496; bash fell back 1 time(s), last: restart-limit
                       -> Read the reason with: dsh-ops resident
+  smoke         ok    the mount proved the frame path in 9 ms (4 steps, written 2026-12-12T08:18:40.251Z)
   cache         ok    0 B reclaimable in 9566 files
   ledger        warn  1 of 200 recent records are errors; last kernel:kernel:result cleanup-failed
                       -> Tail the ledger: C:\Users\me\.dsh\dsh-ops\publication\publication.jsonl
@@ -323,16 +324,44 @@ dsh-ops doctor (dsh-ops/doctor@1)
   summary       ok    5 ok, 2 warn, 0 fail, 0 skip
 ```
 
-Seven checks, each of which can also say `skip` when its input does not exist yet (no ledger, no
+Eight checks, each of which can also say `skip` when its input does not exist yet (no ledger, no
 snapshot, no verdict): `payload` compares the worker on disk with its receipt, `capabilities`
 notices a cache entry that predates the bash channel, `resident` reads the per-channel health
-snapshot, `cache` and `disk` report reclaimable bytes, `ledger` counts errors in the last 24 hours
-and `gate` reads the last delivery-gate verdict. A `fail` exits 1 so a script can gate on it;
+snapshot, `smoke` reads the proof the plugin ran at mount time, `cache` and `disk` report
+reclaimable bytes, `ledger` counts errors in the last 24 hours and `gate` reads the last
+delivery-gate verdict. A `fail` exits 1 so a script can gate on it;
 warnings print and exit 0, because "worth reading" is not "broken".
 
-`--quick` drops the two inventory walks (`cache`, `disk`) and keeps the five checks that read a
+`--quick` drops the two inventory walks (`cache`, `disk`) and keeps the six checks that read a
 single file each: about 0.3 s instead of 3 s. That is the scope a delivery gate can afford every
 turn — this workspace's `verify.ps1` runs it and counts it as one of its checks.
+
+### Smoke
+
+The fast path can stop being used without changing a single tool answer: the calls stay correct
+and only get slower. So once per mount the plugin proves it, against the host service it is about
+to use: spawn the payload with pipe stdio, check the three pipes and the `done` promise are
+there, write one real `stat` envelope and read its reply line, then terminate the process. The
+record lands in `~/.dsh/dsh-ops/host-smoke.json` and `dsh-ops smoke` prints it:
+
+```console
+$ dsh-ops smoke
+host smoke
+  record     C:\Users\me\.dsh\dsh-ops\host-smoke.json
+  written    2026-12-12T08:18:40.251Z, pid 3408
+  result     ok: 4 steps in 9 ms
+  steps      spawn      ok   1 ms
+             pipes      ok   0 ms
+             frame      ok   5 ms (completed)
+             terminate  ok   0 ms
+```
+
+A failed step names itself: `spawn` throwing is a host service that cannot be called from here
+(the class-instance binding), `pipes` missing is a handle without the pipes the protocol needs,
+`frame` answering an error is a payload that predates `--serve` or a fence that refused the
+probe. The proof never blocks or fails the mount: publishing tools comes first, and a broken
+fast path is a record plus a `warn` from the doctor. `DSH_OPS_SMOKE_FILE` points the record
+elsewhere or turns it off (`off`); the command exits 1 when the last proof failed.
 
 ### Environment variables
 
