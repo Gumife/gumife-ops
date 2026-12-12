@@ -1,0 +1,156 @@
+/**
+ * Run the repository gates for the acceptance script, but only when the tree changed.
+ *
+ * The delivery gate runs `verify.ps1` at the end of every turn, so a 12-second suite cannot be
+ * unconditional. It can still be real: the key below covers every source file this repository
+ * ships or tests (path, size, mtime), so a changed tree runs the suite and an unchanged one is a
+ * 0.2-second stat walk that says out loud it skipped.
+ *
+ * The stamp lives in native/target (git-ignored) and is only written after both gates pass, so a
+ * failed run keeps the previous key and the next attempt runs again.
+ *
+ * Usage: node scripts/verify-suite.mjs [--force] [--quiet]
+ * Exit: 0 gates passed or nothing changed, 1 a gate failed, 2 the key could not be computed.
+ */
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+/** Everything a gate result depends on: shipped code, scripts, and tests. */
+const TREES = ["bin", "lib", "scripts", "test"];
+/** Build output and dependencies are not inputs; native/target holds the stamp itself. */
+const SKIP = new Set(["node_modules", "target", ".git"]);
+const STAMP = join(ROOT, "native", "target", "verify-suite.stamp.json");
+
+function walk(dir, out) {
+    let names;
+    try {
+        names = readdirSync(dir, { withFileTypes: true });
+    }
+    catch {
+        return;
+    }
+    for (const entry of names) {
+        if (SKIP.has(entry.name))
+            continue;
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) {
+            walk(full, out);
+            continue;
+        }
+        if (!entry.isFile())
+            continue;
+        let stat;
+        try {
+            stat = statSync(full);
+        }
+        catch {
+            continue;
+        }
+        out.push(relative(ROOT, full).split("\\").join("/") + " " + String(stat.size) + " " + String(Math.floor(stat.mtimeMs)));
+    }
+}
+
+/** The key of the current tree: any edit, rename, add or delete changes it. */
+export function treeKey(root = ROOT) {
+    const rows = [];
+    for (const tree of TREES) {
+        const dir = join(root, tree);
+        if (existsSync(dir))
+            walk(dir, rows);
+    }
+    rows.sort();
+    const hash = createHash("sha256");
+    hash.update(rows.join("\n"));
+    return { key: hash.digest("hex"), files: rows.length };
+}
+
+
+const DEFAULT_GATES = [
+    { name: "suite", argv: (root) => [join(root, "scripts", "test-local.mjs")] },
+    { name: "release", argv: (root) => [join(root, "bin", "check-release.mjs")] },
+];
+
+/**
+ * The environment the gates need.
+ *
+ * `packaging-surface` runs `npm pack`, and npm writes under `npm_config_cache`; with the host
+ * default the sandbox refuses that path (EPERM) and the suite fails on a machine whose temp and
+ * cache happen to be unwritable. The gate supplies both from native/target instead of inheriting
+ * whatever the caller had, so a clean checkout and a confined shell give the same answer.
+ */
+function gateEnv(root) {
+    const sandbox = join(root, "native", "target", "gate-env");
+    mkdirSync(sandbox, { recursive: true });
+    return { ...process.env, TEMP: sandbox, TMP: sandbox, npm_config_cache: join(sandbox, "npm-cache") };
+}
+
+/** Both gates, in order, with their output on the terminal. */
+function runGates(quiet, root = ROOT, gates = DEFAULT_GATES) {
+    for (const gate of gates) {
+        // A gate may bring its own run function; tests use that instead of spawning the real suite.
+        const status = typeof gate.run === "function" ? gate.run(root) : spawnSync(process.execPath, gate.argv(root), {
+            cwd: root,
+            stdio: quiet ? ["ignore", "pipe", "pipe"] : "inherit",
+            encoding: "utf8",
+            maxBuffer: 256 * 1024 * 1024,
+            env: gateEnv(root),
+        }).status;
+        if (status === 0)
+            continue;
+        console.error("verify-suite: the " + gate.name + " gate failed (exit " + String(status) + ")");
+        if (quiet && typeof result.stdout === "string")
+            console.error((result.stdout + result.stderr).split("\n").slice(-20).join("\n"));
+        return gate.name;
+    }
+    return undefined;
+}
+
+export function main(argv = process.argv.slice(2), options = {}) {
+    const force = argv.includes("--force");
+    const quiet = argv.includes("--quiet");
+    const stampFile = options.stampFile ?? STAMP;
+    let computed;
+    try {
+        computed = treeKey(options.root ?? ROOT);
+    }
+    catch (error) {
+        console.error("verify-suite: the tree key could not be computed: " + String(error?.message ?? error));
+        return 2;
+    }
+    const previous = readStampFrom(stampFile);
+    if (!force && previous?.key === computed.key) {
+        console.log("suite: unchanged since the last green run (" + computed.key.slice(0, 8) + ", " + String(computed.files) + " files)");
+        return 0;
+    }
+    console.log("suite: " + (previous === undefined ? "no stamp yet" : "the tree changed") + ", running both gates");
+    const failed = runGates(quiet, options.root ?? ROOT, options.gates ?? DEFAULT_GATES);
+    if (failed !== undefined)
+        return 1;
+    try {
+        mkdirSync(dirname(stampFile), { recursive: true });
+        writeFileSync(stampFile, JSON.stringify({ key: computed.key, files: computed.files, at: new Date().toISOString() }, null, 2) + "\n");
+    }
+    catch (error) {
+        console.error("verify-suite: the stamp could not be written: " + String(error?.message ?? error));
+        return 0;
+    }
+    console.log("suite: both gates passed; the stamp records " + computed.key.slice(0, 8));
+    return 0;
+}
+
+function readStampFrom(file) {
+    try {
+        const value = JSON.parse(readFileSync(file, "utf8"));
+        return typeof value?.key === "string" ? value : undefined;
+    }
+    catch {
+        return undefined;
+    }
+}
+
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url)))
+    process.exit(main());

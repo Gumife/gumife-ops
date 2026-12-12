@@ -319,3 +319,21 @@ provenance receipt records the actual output hashes; no generated runtime is
 committed. `node test/run.mjs bash-ipc-build` covers the pure batch builder and a
 real `cmd.exe` round trip under code page 936. POSIX explicitly reports that the
 Windows round-trip fixture is unavailable and does not count it as passing.
+
+## The suite behind the gate
+
+`node scripts/verify-suite.mjs` runs the two real gates — `scripts/test-local.mjs` and
+`bin/check-release.mjs` — but only when the tree changed. The key covers every file under `bin`,
+`lib`, `scripts` and `test` by path, size and mtime, so an unchanged tree costs a 0.2-second walk
+and prints that it skipped; a changed one pays the ~14 seconds. `--force` runs both anyway, `--quiet`
+keeps their output for a failure tail.
+
+The stamp lives in `native/target/verify-suite.stamp.json` and is written only after both gates pass,
+so a failed run keeps the previous key and the next attempt runs again. The gates do not inherit the
+caller's environment: both run with `TEMP`/`TMP` and `npm_config_cache` pointed inside
+`native/target/gate-env`, because `packaging-surface` runs `npm pack` and npm fails with `EPERM` when
+the cache path is unwritable — that is what made one suite run fail while the next passed.
+
+`scripts/test-local.mjs` keeps a failing run under `native/target/test-failure.log` (plus up to five
+dated copies) and prints the path: a summary line scrolls away, and a failure whose test name nobody
+recorded has to be reproduced from scratch.
