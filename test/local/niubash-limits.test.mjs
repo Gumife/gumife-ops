@@ -58,4 +58,7 @@ test("both shells docs state the TEMP dependency", () => {
         assert.match(text, /TEMP/, "the doc names the variable the payload reads");
         assert.match(text, /dev\/fd/, "the doc names the path process substitution needs");
     }
+    // The rule is the direction, not the variable name: "reads TMPDIR" would be the opposite claim.
+    assert.match(en, /ignores `TMPDIR`/, "the English doc says TMPDIR is not what the payload reads");
+    assert.match(zh, /不读 `TMPDIR`/, "the Chinese doc says the same");
 });
