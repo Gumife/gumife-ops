@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { startBashExecution } from '../../lib/shells/execution.js';
 import { callWorker } from '../../lib/execution/resident-client.js';
 import { degraded, resetHealth } from '../../lib/execution/resident-health.js';
+import { foreignValueKeys } from '../../lib/shells/host-contract.js';
 
 function handle(stdout, exitCode = 0) {
     return {
@@ -75,7 +76,7 @@ const okValue = {
     stderr: { text: '', truncated: false, bytesTotal: 0 },
 };
 
-test('a resident fallback puts its reason on the result the model reads', async () => {
+test('a resident fallback keeps the tool value inside the closed host schema', async () => {
     const subprocess = fakeSubprocess({ serve: true });
     const handleOut = startBashExecution({
         file: 'C:/Program Files/Git/bin/bash.exe', source: 'workspace', subprocess, env: {},
@@ -83,7 +84,10 @@ test('a resident fallback puts its reason on the result the model reads', async 
     }, { command: 'echo hi', workdir: process.cwd(), timeoutMs: 5000, graceMs: 1000 }, {});
     const value = await handleOut.result();
     assert.equal(value.exitCode, 0);
-    assert.deepEqual(value.resident, { path: 'one-shot', reason: 'busy' });
+    // The host rejects a value carrying any key its schema does not name, so the reason
+    // belongs in the health snapshot; putting it here made every shell call fail.
+    assert.deepEqual(foreignValueKeys(value), []);
+    // The reason itself is recorded by the client when it decides to fall back; this test
 });
 
 test('a served resident command carries no fallback note', async () => {
@@ -93,6 +97,6 @@ test('a served resident command carries no fallback note', async () => {
         residentRun: async () => ({ value: okValue }),
     }, { command: 'echo hi', workdir: process.cwd(), timeoutMs: 5000, graceMs: 1000 }, {});
     const value = await handleOut.result();
-    assert.equal(value.resident, undefined);
+    assert.deepEqual(foreignValueKeys(value), []);
     assert.equal(subprocess.calls.length, 0);
 });
