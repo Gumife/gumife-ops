@@ -98,3 +98,29 @@ test("a failing gate exits 1 and leaves the stamp alone", () => {
         rmSync(root, { recursive: true, force: true });
     }
 });
+
+// The delivery gate always runs with --quiet, and its failure tail is the only thing an operator
+// sees. That path used to reference a variable the refactor had removed, so a failing gate became a
+// stack trace instead of "the suite gate failed" plus the last lines of output.
+test('a failing gate under --quiet reports instead of throwing', () => {
+    const { root, stampFile } = fixture();
+    const errors = [];
+    const lines = [];
+    const originalError = console.error;
+    const originalLog = console.log;
+    console.error = (line) => errors.push(String(line));
+    console.log = (line) => lines.push(String(line));
+    try {
+        const spawnsAndFails = { name: "suite", argv: () => ["-e", "process.exit(3)"] };
+        const code = main(["--quiet"], { root, stampFile, gates: [spawnsAndFails, passing([], "release")] });
+        assert.equal(code, 1);
+        assert.equal(errors.some((line) => /suite gate failed \(exit 3\)/.test(line)), true, errors.join(" | "));
+        assert.equal(errors.some((line) => /ReferenceError/.test(line)), false);
+        assert.equal(lines.some((line) => /no stamp yet/.test(line)), true);
+    }
+    finally {
+        console.error = originalError;
+        console.log = originalLog;
+        rmSync(root, { recursive: true, force: true });
+    }
+});
