@@ -128,18 +128,29 @@ function runGates(quiet, root = ROOT, gates = DEFAULT_GATES) {
 function runGatesWith(extraEnv, quiet, root = ROOT, gates = DEFAULT_GATES) {
     for (const gate of gates) {
         // A gate may bring its own run function; tests use that instead of spawning the real suite.
-        const status = typeof gate.run === "function" ? gate.run(root) : spawnSync(process.execPath, gate.argv(root), {
-            cwd: root,
-            stdio: quiet ? ["ignore", "pipe", "pipe"] : "inherit",
-            encoding: "utf8",
-            maxBuffer: 256 * 1024 * 1024,
-            env: { ...gateEnv(root), ...extraEnv },
-        }).status;
+        let status;
+        let captured = "";
+        if (typeof gate.run === "function") {
+            status = gate.run(root);
+        }
+        else {
+            // Keep the whole result: with --quiet the failure tail is the only thing an operator sees,
+            // and reaching for a variable that no longer exists turned that into a stack trace.
+            const result = spawnSync(process.execPath, gate.argv(root), {
+                cwd: root,
+                stdio: quiet ? ["ignore", "pipe", "pipe"] : "inherit",
+                encoding: "utf8",
+                maxBuffer: 256 * 1024 * 1024,
+                env: { ...gateEnv(root), ...extraEnv },
+            });
+            status = result.status ?? 1;
+            captured = typeof result.stdout === "string" ? result.stdout + (typeof result.stderr === "string" ? result.stderr : "") : "";
+        }
         if (status === 0)
             continue;
         console.error("verify-suite: the " + gate.name + " gate failed (exit " + String(status) + ")");
-        if (quiet && typeof result.stdout === "string")
-            console.error((result.stdout + result.stderr).split("\n").slice(-20).join("\n"));
+        if (quiet && captured !== "")
+            console.error(captured.split("\n").slice(-20).join("\n"));
         return gate.name;
     }
     return undefined;
