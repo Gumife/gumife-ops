@@ -28,7 +28,9 @@ if (files.length === 0) {
 
 console.log("running " + files.length + " suites from test/local");
 const started = Date.now();
-const result = spawnSync(process.execPath, ["--test", ...files], {
+const concurrency = process.env.DSH_OPS_TEST_CONCURRENCY;
+const limit = concurrency !== undefined && /^[1-9][0-9]*$/.test(concurrency) ? ["--test-concurrency=" + concurrency] : [];
+const result = spawnSync(process.execPath, ["--test", ...limit, ...files], {
     encoding: "utf8",
     maxBuffer: 256 * 1024 * 1024,
     env: process.env,

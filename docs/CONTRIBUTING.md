@@ -334,6 +334,12 @@ caller's environment: both run with `TEMP`/`TMP` and `npm_config_cache` pointed 
 `native/target/gate-env`, because `packaging-surface` runs `npm pack` and npm fails with `EPERM` when
 the cache path is unwritable — that is what made one suite run fail while the next passed.
 
+Two suites (`resident-burst`, `resident-busy-real`) start real workers and time them, so they can
+fail while a dozen other suites run beside them. The gate therefore re-runs exactly those two, one
+at a time, when nothing else failed, and prints a warning when the serial run disagrees: a genuine
+breakage still fails, and a busy machine says so instead of turning the gate red at random. Anything
+outside that list fails immediately — the retry is not a blanket "try again".
+
 `scripts/test-local.mjs` keeps a failing run under `native/target/test-failure.log` (plus up to five
 dated copies) and prints the path: a summary line scrolls away, and a failure whose test name nobody
 recorded has to be reproduced from scratch.

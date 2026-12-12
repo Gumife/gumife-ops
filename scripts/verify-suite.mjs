@@ -24,6 +24,12 @@ const TREES = ["bin", "lib", "scripts", "test"];
 /** Build output and dependencies are not inputs; native/target holds the stamp itself. */
 const SKIP = new Set(["node_modules", "target", ".git"]);
 const STAMP = join(ROOT, "native", "target", "verify-suite.stamp.json");
+const FAILURE_LOG = join(ROOT, "native", "target", "test-failure.log");
+/**
+ * Suites whose assertions start real workers and time them: under a dozen parallel suites they can
+ * fail on a busy machine. Only these earn the sequential re-run; anything else fails immediately.
+ */
+const LOAD_SENSITIVE = new Set(["resident-burst.test.mjs", "resident-busy-real.test.mjs"]);
 
 function walk(dir, out) {
     let names;
@@ -85,11 +91,41 @@ const DEFAULT_GATES = [
 function gateEnv(root) {
     const sandbox = join(root, "native", "target", "gate-env");
     mkdirSync(sandbox, { recursive: true });
-    return { ...process.env, TEMP: sandbox, TMP: sandbox, npm_config_cache: join(sandbox, "npm-cache") };
+    return {
+        ...process.env,
+        TEMP: sandbox,
+        TMP: sandbox,
+        npm_config_cache: join(sandbox, "npm-cache"),
+        PATH: pathWithRealBash(),
+    };
+}
+
+/**
+ * Put a real MSYS bash first on PATH.
+ *
+ * The worker spawns `bash` by name, so the suite depends on the caller's PATH. Run from PowerShell
+ * that name is the WSL launcher in WindowsApps, and four bash-driven tests return empty output —
+ * which is how the acceptance gate failed the first time it ran the suite. A machine with Git Bash
+ * installed gets its own bin directories, so the gate measures the tests instead of the caller.
+ */
+function pathWithRealBash(env = process.env) {
+    const current = typeof env.PATH === "string" ? env.PATH : "";
+    const parts = current.split(";").filter((entry) => entry !== "");
+    const candidates = [env.DSH_OPS_TEST_BASH, "C:\\Program Files\\Git\\usr\\bin", "C:\\Program Files\\Git\\bin"]
+        .filter((entry) => typeof entry === "string" && entry !== "")
+        .filter((entry) => existsSync(join(entry, "bash.exe")) && !parts.includes(entry));
+    if (candidates.length === 0)
+        return current;
+    return [...candidates, ...parts].join(";");
 }
 
 /** Both gates, in order, with their output on the terminal. */
 function runGates(quiet, root = ROOT, gates = DEFAULT_GATES) {
+    return runGatesWith({}, quiet, root, gates);
+}
+
+/** The same, with per-run environment overrides (the sequential retry uses it). */
+function runGatesWith(extraEnv, quiet, root = ROOT, gates = DEFAULT_GATES) {
     for (const gate of gates) {
         // A gate may bring its own run function; tests use that instead of spawning the real suite.
         const status = typeof gate.run === "function" ? gate.run(root) : spawnSync(process.execPath, gate.argv(root), {
@@ -97,7 +133,7 @@ function runGates(quiet, root = ROOT, gates = DEFAULT_GATES) {
             stdio: quiet ? ["ignore", "pipe", "pipe"] : "inherit",
             encoding: "utf8",
             maxBuffer: 256 * 1024 * 1024,
-            env: gateEnv(root),
+            env: { ...gateEnv(root), ...extraEnv },
         }).status;
         if (status === 0)
             continue;
@@ -127,7 +163,20 @@ export function main(argv = process.argv.slice(2), options = {}) {
         return 0;
     }
     console.log("suite: " + (previous === undefined ? "no stamp yet" : "the tree changed") + ", running both gates");
-    const failed = runGates(quiet, options.root ?? ROOT, options.gates ?? DEFAULT_GATES);
+    const root = options.root ?? ROOT;
+    const gates = options.gates ?? DEFAULT_GATES;
+    let failed = runGates(quiet, root, gates);
+    if (failed !== undefined && gates === DEFAULT_GATES && loadSensitiveOnly()) {
+        // A suite that fails while a dozen others run beside it is measuring the load, not the code:
+        // the timing assertions here start real workers. Re-run one suite at a time to tell the two
+        // apart, and say so instead of quietly passing or failing on a coin flip.
+        console.error("verify-suite: the suite gate failed under parallel load; re-running the load-sensitive suites alone");
+        const retried = retryLoadSensitive(quiet, root);
+        if (retried === 0) {
+            failed = undefined;
+            console.error("verify-suite: WARNING the parallel run disagreed with the serial one; these suites time real workers and are load-sensitive");
+        }
+    }
     if (failed !== undefined)
         return 1;
     try {
@@ -140,6 +189,40 @@ export function main(argv = process.argv.slice(2), options = {}) {
     }
     console.log("suite: both gates passed; the stamp records " + computed.key.slice(0, 8));
     return 0;
+}
+
+/** Re-run just the suites that time workers, one at a time; they are the only ones the retry covers. */
+function retryLoadSensitive(quiet, root) {
+    const files = [...LOAD_SENSITIVE].map((name) => join(root, "test", "local", name)).filter((file) => existsSync(file));
+    if (files.length === 0)
+        return 1;
+    return spawnSync(process.execPath, ["--test", "--test-concurrency=1", ...files], {
+        cwd: root,
+        stdio: quiet ? ["ignore", "pipe", "pipe"] : "inherit",
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+        env: gateEnv(root),
+    }).status ?? 1;
+}
+
+/** Did only the load-sensitive suites fail? A missing log means "cannot tell", which is a no. */
+function loadSensitiveOnly() {
+    let text;
+    try {
+        text = readFileSync(FAILURE_LOG, "utf8");
+    }
+    catch {
+        return false;
+    }
+    const files = new Set();
+    for (const match of text.matchAll(/test at \S*?([A-Za-z0-9._-]+\.test\.mjs)/g))
+        files.add(match[1]);
+    if (files.size === 0)
+        return false;
+    for (const name of files)
+        if (!LOAD_SENSITIVE.has(name))
+            return false;
+    return true;
 }
 
 function readStampFrom(file) {

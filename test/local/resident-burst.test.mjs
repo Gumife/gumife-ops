@@ -56,7 +56,10 @@ test('a frame that arrives during a busy one opens a second process', { skip: !u
     let elapsed = Number.POSITIVE_INFINITY;
     let stats;
     try {
-        const slow = runner.run({ argv: [shell, '-c', 'sleep 3; echo bg-done'], env, cwd: ROOT, timeoutMs: 0 });
+        // Eight seconds, not three: the claim is "the second command did not queue behind the busy
+        // one", and a wider gap keeps that claim while surviving the cold worker start that the
+        // overflow instance pays under load. A queued frame would wait the whole eight.
+        const slow = runner.run({ argv: [shell, '-c', 'sleep 8; echo bg-done'], env, cwd: ROOT, timeoutMs: 0 });
         await new Promise((resolve) => setTimeout(resolve, 300));
         const started = Date.now();
         fast = await runner.run({ argv: [shell, '-c', 'echo fg-during-bg'], env, cwd: ROOT, timeoutMs: 15_000 });
@@ -70,7 +73,7 @@ test('a frame that arrives during a busy one opens a second process', { skip: !u
     }
     assert.equal(fast.stdout?.text?.trim(), 'fg-during-bg', 'the second command ran and answered');
     assert.match(background.stdout?.text ?? '', /bg-done/, 'the first command still ran to its end');
-    assert.ok(elapsed < 2000, 'the second command waited ' + elapsed + ' ms, so it queued behind the first');
+    assert.ok(elapsed < 6000, 'the second command waited ' + elapsed + ' ms, so it queued behind the first');
     assert.ok(pids.length >= 2, 'the burst spawned ' + pids.length + ' process(es), not one per frame');
     assert.ok(stats.peak >= 2, 'the pool recorded a peak of ' + stats.peak + ' instance(s)');
     assert.equal(stats.instances, 2, 'both instances are alive right after the burst');
