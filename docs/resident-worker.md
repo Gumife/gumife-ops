@@ -149,10 +149,16 @@ records four steps:
 
 The record is written to `~/.dsh/dsh-ops/host-smoke.json` (override or disable with
 `DSH_OPS_SMOKE_FILE`), read back by `dsh-ops smoke` and by the doctor's `smoke` check, and
-skipped on platforms whose payload carries no `--serve`. It never delays a mount past 8 s, never
+skipped on platforms whose payload carries no `--serve`. It never delays a mount past 20 s, never
 throws, and never blocks publishing tools: a broken fast path is a record and a warning, not a
 failed row. The binding rule the first step depends on lives in `lib/execution/service-spawner.js`
 and is used by both the client and the smoke, so the two cannot drift apart on it.
+
+The deadline is 20 s, not the 8 s the first version used, because the proof runs while the host
+is still booting: the first real mount spent 6.4 s inside a frame that takes 5 ms warm - 7.0 s of
+an 8 s budget. A deadline a cold start nearly hits reports a failure the next boot would not
+have, and a warning that fires on every restart is noise an operator learns to ignore. Every
+record carries the `deadlineMs` it ran under, so a slow proof can be told from a failed one.
 
 ## When the fast path is not used
 

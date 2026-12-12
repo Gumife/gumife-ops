@@ -64,6 +64,9 @@ test("a working serve endpoint passes all four steps and is terminated", async (
     assert.equal(stateOf(record, "frame").reply, "completed");
     assert.equal(handle.terminated, true);
     assert.equal(record.schema, SMOKE_SCHEMA);
+    // The deadline is recorded so a slow proof can be told from a failed one: the first real mount
+    // spent 6.4 s inside one frame that takes 5 ms warm, against an 8 s budget that almost fired.
+    assert.equal(record.deadlineMs, 20000);
 });
 
 // The bug this guards: a service method called detached loses this and throws, which the client
@@ -114,6 +117,7 @@ test("an error reply fails the frame step with the code", async () => {
 test("silence is a failed frame, and the process is still terminated", async () => {
     const handle = new FakeHandle({ silent: true });
     const record = await runHostSmoke({ ...baseOptions(() => handle), deadlineMs: 1200 });
+    assert.equal(record.deadlineMs, 1200, 'an injected deadline is what the record reports');
     assert.equal(record.ok, false);
     assert.match(stateOf(record, "frame").error, /no reply line before the deadline/);
     assert.equal(stateOf(record, "terminate").ok, true);
