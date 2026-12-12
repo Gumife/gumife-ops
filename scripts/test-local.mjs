@@ -5,23 +5,84 @@
  * test/run.mjs, neither of which exists here; the suites that do live here are the
  * local regressions under test/local. This runs every one of them in a single node
  * --test process, so the exit code reflects the whole set.
+ *
+ * A failing run keeps its full output under native/target (git-ignored): a summary line
+ * scrolls away, and one full-suite failure has already happened with no record of which
+ * test it was. The path is printed so the next reader can open it instead of re-running.
  */
-import { readdirSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { mkdirSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const dir = join(here, '..', 'test', 'local');
-const files = readdirSync(dir).filter((name) => name.endsWith('.test.mjs')).sort().map((name) => join(dir, name));
+const root = join(here, "..");
+const dir = join(root, "test", "local");
+/** Keep the last few failures; native/target is disposable, but not unbounded. */
+const KEEP_FAILURES = 5;
+const files = readdirSync(dir).filter((name) => name.endsWith(".test.mjs")).sort().map((name) => join(dir, name));
 if (files.length === 0) {
-    console.error('no test/local/*.test.mjs found');
+    console.error("no test/local/*.test.mjs found");
     process.exit(2);
 }
-console.log('running ' + files.length + ' suites from test/local');
+
+console.log("running " + files.length + " suites from test/local");
+const started = Date.now();
+const result = spawnSync(process.execPath, ["--test", ...files], {
+    encoding: "utf8",
+    maxBuffer: 256 * 1024 * 1024,
+    env: process.env,
+});
+const stdout = typeof result.stdout === "string" ? result.stdout : "";
+const stderr = typeof result.stderr === "string" ? result.stderr : "";
+if (stdout !== "")
+    process.stdout.write(stdout);
+if (stderr !== "")
+    process.stderr.write(stderr);
+if (result.error !== undefined) {
+    console.error("the test process could not start: " + String(result.error?.message ?? result.error));
+    process.exit(1);
+}
+if (result.status === 0)
+    process.exit(0);
+
+// Keep the whole run, not the tail: the failing test name lives in the reporter block that a
+// summary line never shows.
+const target = join(root, "native", "target");
+const stamp = new Date(started).toISOString().replace(/[:.]/g, "-");
+const latest = join(target, "test-failure.log");
+const dated = join(target, "test-failure-" + stamp + ".log");
+const body = [
+    "dsh-ops-local suite failure",
+    "  started   " + new Date(started).toISOString(),
+    "  duration  " + String(Date.now() - started) + " ms",
+    "  exit      " + String(result.status),
+    "  suites    " + String(files.length),
+    "",
+    "--- stdout ---",
+    stdout,
+    "--- stderr ---",
+    stderr,
+    "",
+].join("\n");
 try {
-    execFileSync(process.execPath, ['--test', ...files], { stdio: 'inherit' });
+    mkdirSync(target, { recursive: true });
+    writeFileSync(latest, body);
+    writeFileSync(dated, body);
+    const dated_logs = readdirSync(target).filter((name) => name.startsWith("test-failure-")).sort();
+    for (const name of dated_logs.slice(0, Math.max(0, dated_logs.length - KEEP_FAILURES))) {
+        try {
+            unlinkSync(join(target, name));
+        }
+        catch {
+            // a log already gone is not worth failing over
+        }
+    }
+    console.error("");
+    console.error("the failing run is saved to " + latest);
+    console.error("a dated copy is at " + dated);
 }
 catch (error) {
-    process.exit(error.status ?? 1);
+    console.error("the failing run could not be saved: " + String(error?.message ?? error));
 }
+process.exit(result.status ?? 1);
