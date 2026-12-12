@@ -82,7 +82,9 @@ user code. What it removes is the interpreter start, measured on Git Bash at abo
 145 ms call; the same machine measured 26-32 ms per call with this option on.
 
 The key is accepted on a mode section and on a custom preset row's options, beside `bashPath`: a
-preset that names its own shell executable also decides whether that shell is kept alive.
+row that names its own shell executable also decides whether that shell is kept alive. A mode row
+needs it on the row itself — the mode resolver used to refuse the key, which meant the whole row was
+rejected rather than the shell starting per call.
 
 A timeout, a cancellation, or a command that kills the parent retires that parent and the next call
 starts a new one. With the pool busy (two parents by default) the call falls back to the ordinary
