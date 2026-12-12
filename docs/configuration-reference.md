@@ -87,9 +87,18 @@ needs it on the row itself — the mode resolver used to refuse the key, which m
 rejected rather than the shell starting per call.
 
 A timeout, a cancellation, or a command that kills the parent retires that parent and the next call
-starts a new one. With the pool busy (two parents by default) the call falls back to the ordinary
-one-shot spawn and the result reports the fallback reason instead of pretending to be on the fast
-path. `script_path` calls always take the one-shot path.
+starts a new one. With the pool busy (two parents by default), or a parent that cannot live in this
+host at all, the call hands over to the resident worker and only then to the one-shot spawn. The
+reason is recorded in `~/.dsh/dsh-ops/resident-health.json` and shown by
+`dsh-ops resident`, not carried on the tool result: the host validates that result against a closed
+schema, and one extra key makes it reject the whole call. `script_path` calls always take the
+one-shot path.
+
+Two more facts an operator needs, both learned the hard way: a parent that dies before its first
+frame is remembered for ten minutes, so a broken chain costs one failed start instead of one per
+call; and every mount probes the parent once, writing its verdict - alive, or its exit code and
+last words - to `~/.dsh/dsh-ops/parent-shell-smoke.json`. Read that file first when `ops_bash`
+feels slower than documented: it says whether the fast path ran at all.
 
 It is off by default on purpose: a shell that stays alive between calls is a behaviour the operator
 opts into, not something a mount turns on for them.

@@ -80,3 +80,43 @@ test('a full pool answers busy so the caller can use the one-shot path', async (
 // Late import keeps the helper above readable.
 import { writeFileSync as writeFileSyncNode } from 'node:fs';
 function writeFileSyncSafe(file, text) { writeFileSyncNode(file, text); }
+
+function deadParentHandle() {
+    return {
+        stdin: { write() {} },
+        stdout: new EventEmitter(),
+        stderr: new EventEmitter(),
+        kill() {},
+        done: Promise.resolve({ exitCode: 1, signal: null }),
+    };
+}
+
+test('a dead parent is declined once, then remembered instead of retried', async () => {
+    let spawns = 0;
+    const root = tempRoot();
+    const subject = createPersistentBash({
+        subprocess: { spawn: () => { spawns += 1; return deadParentHandle(); } },
+        binary: "/bin/bash", tempRoot: root,
+    });
+    const first = await subject.run({ argv: ["/bin/bash", "-c", "echo hi"], cwd: root, env: {}, timeoutMs: 1000 });
+    assert.equal(first.unsupported, "parent-died");
+    const second = await subject.run({ argv: ["/bin/bash", "-c", "echo hi"], cwd: root, env: {} });
+    assert.equal(second.unsupported, "parent-broken");
+    assert.equal(spawns, 1);
+    subject.close();
+});
+
+test('the dead-parent memory decays so a later call may try again', async () => {
+    let spawns = 0;
+    const root = tempRoot();
+    const subject = createPersistentBash({
+        subprocess: { spawn: () => { spawns += 1; return deadParentHandle(); } },
+        binary: "/bin/bash", tempRoot: root, brokenTtlMs: 20,
+    });
+    await subject.run({ argv: ["/bin/bash", "-c", "echo hi"], cwd: root, env: {}, timeoutMs: 1000 });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const third = await subject.run({ argv: ["/bin/bash", "-c", "echo hi"], cwd: root, env: {}, timeoutMs: 1000 });
+    assert.equal(third.unsupported, "parent-died");
+    assert.equal(spawns, 2);
+    subject.close();
+});
