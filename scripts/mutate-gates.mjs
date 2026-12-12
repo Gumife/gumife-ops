@@ -255,6 +255,15 @@ export const MUTATIONS = [
         gate: 'a call that changes cwd or exports cannot leak',
     },
     {
+        id: 'niubash-doc-drift',
+        what: 'the bundled shell doc stops naming the TEMP dependency its own test pins',
+        file: 'docs/shell-coexistence.md',
+        find: '**Two features write under the Windows `TEMP`/`TMP` variables**',
+        replace: '**Two features have options**',
+        command: ['--test', 'test/local/niubash-limits.test.mjs'],
+        gate: 'the shell doc states what the payload needs from TEMP',
+    },
+    {
         id: 'host-smoke-ok',
         what: 'the mount proof reports success without checking its steps',
         file: 'lib/execution/host-smoke.js',
