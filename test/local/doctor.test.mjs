@@ -291,3 +291,14 @@ test("the mount proof is reported by the step that failed", () => {
     }
     finally { box.cleanup(); }
 });
+
+test('a parent shell is a fast path, not a one-shot fallback', () => {
+    const box = fixture();
+    try {
+        box.write('resident-health.json', { at: new Date().toISOString(), pid: 42, channels: { bash: { path: 'parent', frames: 3, fallbacks: 0 } } });
+        const report = box.run();
+        assert.equal(check(report, 'resident').state, 'ok');
+        assert.match(check(report, 'resident').detail, /parent shell/);
+    }
+    finally { box.cleanup(); }
+});

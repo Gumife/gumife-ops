@@ -124,7 +124,7 @@ export const MUTATIONS = [
         id: 'export-budget',
         what: 'the export budget is exceeded',
         file: 'test/local/public-surface.test.mjs',
-        find: 'const BUDGET = 920;',
+        find: 'const BUDGET = 921;',
         replace: 'const BUDGET = 800;',
         command: ['--test', 'test/local/public-surface.test.mjs'],
         gate: 'the export surface stays inside its budget',
