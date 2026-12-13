@@ -126,3 +126,21 @@ test('the probe spawn carries the deadline the host requires', async () => {
     assert.equal(seen.graceMs, 1000);
 });
 
+
+test('the probe spawns with pipe stdio, like the feature it proves', async () => {
+    let seen;
+    const record = await probeParentShell({
+        spawn: (spec) => {
+            seen = spec;
+            if (!spec.stdio || spec.stdio.stdin !== "pipe") throw new Error("Cannot read properties of undefined (reading 'stdin')");
+            const stdout = new EventEmitter();
+            return { stdin: { write() { setTimeout(() => stdout.emit("data", Buffer.from("\u00010\u0002")), 5); }, end() {} }, stdout, stderr: new EventEmitter(), kill() {}, done: new Promise(() => {}) };
+        },
+        binary: "/bin/bash",
+        cwd: CWD,
+        aliveMs: 50,
+        frameMs: 1000,
+    });
+    assert.equal(record.ok, true);
+    assert.deepEqual(seen.stdio, { stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+});
