@@ -380,6 +380,15 @@ export const MUTATIONS = [
         command: ['--test', 'test/local/result-cache-flat-root.test.mjs'],
         gate: 'a cache root inside a sandbox grant directory is counted too',
     },
+    {
+        id: 'spill-receipt-skips-preview',
+        what: 'a spilled receipt keeps the worker resume position, so following it skips the rows the preview dropped',
+        file: 'lib/execution/spill.js',
+        find: 'const nextOffset = Math.min(value.nextOffset ?? delivered, delivered);',
+        replace: 'const nextOffset = value.nextOffset;',
+        command: ['--test', 'test/local/read-spill.test.mjs'],
+        gate: 'a spilled receipt resumes where its preview ends, not past the dropped rows',
+    },
 
     {
         id: 'read-files-serialised',

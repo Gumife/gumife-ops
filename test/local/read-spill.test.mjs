@@ -73,3 +73,15 @@ test('the spill fields are allowed by the outcome schema', () => {
     const schema = canonicalOutput('inspect_local_file');
     assert.notEqual(schema.additionalProperties, false, 'unknown receipt keys are permitted');
 });
+
+// The receipt shows PREVIEW_ITEMS rows, so the resume position has to follow them. Leaving the
+// worker's own nextOffset pointed past the rows the preview dropped: a caller that trusted it
+// skipped them without ever seeing them.
+test('a spilled receipt resumes where its preview ends, not past the dropped rows', () => {
+    const spilled = spillResult(page(40, 2000), { tool: 'inspect_local_file', args: { path: 'E:/x/a.txt', offset: 1 }, sessionId: 'session-spill-resume', readOnly: false });
+    assert.ok(spilled.spillPath, 'the page is spilled');
+    assert.equal(spilled.items.length, PREVIEW_ITEMS);
+    assert.equal(spilled.nextOffset, 1 + PREVIEW_ITEMS, 'the next read starts after the preview: ' + spilled.nextOffset);
+    const later = spillResult(page(40, 2000), { tool: 'inspect_local_file', args: { path: 'E:/x/a.txt', offset: 20 }, sessionId: 'session-spill-resume', readOnly: false });
+    assert.equal(later.nextOffset, 20 + PREVIEW_ITEMS, 'the base is the requested offset, not one: ' + later.nextOffset);
+});
