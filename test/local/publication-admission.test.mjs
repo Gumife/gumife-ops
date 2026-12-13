@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { admitsAmong } from '../../lib/publication/admission.js';
+import { admitsDefinition } from '../../lib/publication/identity.js';
 
 const activation = { agent: { id: 'agent-1' } };
 const quiet = { dispatch: async () => ({}) };
@@ -57,16 +58,35 @@ test('the activation is handed to every predicate unchanged', async () => {
 });
 
 
-// 0.3.0 hands the executor no captured tool set and no tools.executable(): the old guard
-// refused every call there with PUBLICATION_IDENTITY_MISMATCH. The identity check now asks
-// a helper, which keeps the strict comparison where the host can still supply both halves
-// and otherwise requires the registered name to resolve in the calling agent scope.
-test('the identity check survives a host without captured tool sets', async () => {
+// The identity decision moved into lib/publication/identity.js: 0.3.0 hands the executor no
+// captured tool set and no tools.executable(), and its registry views answer for the caller
+// (a PTC step sees only the outer tool), so the old guard refused every published call.
+test('a captured tool set still proves the definition exactly', () => {
+    const definition = { name: 'ops_stat' };
+    const same = admitsDefinition({ toolSet: {}, executable: () => definition, definition, next: definition });
+    const other = admitsDefinition({ toolSet: {}, executable: () => ({ name: 'ops_stat' }), definition, next: definition });
+    assert.equal(same, true);
+    assert.equal(other, false, 'a different object is a stale or foreign registration');
+});
+
+test('an executable that cannot answer refuses instead of guessing', () => {
+    const definition = { name: 'ops_stat' };
+    const verdict = admitsDefinition({ toolSet: {}, executable: () => { throw new Error('registry closed'); }, definition, next: definition });
+    assert.equal(verdict, false);
+});
+
+test('without a captured set the live registration is the whole proof', () => {
+    const definition = { name: 'ops_stat' };
+    assert.equal(admitsDefinition({ definition, next: definition }), true,
+        '0.3.0 keeps no captured set, so refusing here would refuse every published call');
+    assert.equal(admitsDefinition({ definition: { name: 'ops_stat' }, next: definition }), false, 'a withdrawn registration is stale');
+    assert.equal(admitsDefinition({ definition, next: definition, retired: true }), false, 'a retired publication serves nothing');
+});
+
+test('the registrar routes dispatch through the shared decision', async () => {
     const source = await readFile(new URL('../../lib/publication/registrar.js', import.meta.url), 'utf8');
-    assert.match(source, /admittedTo\(tools, exec, name, next\)/, 'the dispatch path asks the helper');
-    assert.match(source, /exec\.toolSet !== undefined && typeof tools\.executable === 'function'/, 'the strict branch needs both halves');
-    assert.match(source, /candidate\.name === name/, 'the fallback still proves the name resolves');
-    assert.doesNotMatch(source, /!exec\.toolSet \|\|/, 'a missing tool set alone must not refuse the call');
+    assert.match(source, /admitsDefinition\(\{ toolSet: exec\.toolSet, executable: tools\.executable/, 'the dispatch path asks identity.js with the host capabilities');
+    assert.doesNotMatch(source, /tools\.executable\(name, exec\.agent, exec\.toolSet\)/, 'no second, private copy of the check is left behind');
 });
 // The registrar must keep routing through the helper: a bare await on a predicate would restore the
 // old behaviour where one unreadable policy silently retracted the tool.
