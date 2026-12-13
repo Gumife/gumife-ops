@@ -372,6 +372,15 @@ export const MUTATIONS = [
         gate: 'a flat s-<nonce> root is counted, with its bytes and state',
     },
     {
+        id: 'cache-grant-root-blind',
+        what: 'the Windows grant directory is not descended into, so a root nested there reports 0 roots',
+        file: 'lib/kernel/result-cache-gc.js',
+        find: "    if (process.platform !== 'win32')\n        return [];\n    let entries;",
+        replace: '    return [];\n    let entries;',
+        command: ['--test', 'test/local/result-cache-flat-root.test.mjs'],
+        gate: 'a cache root inside a sandbox grant directory is counted too',
+    },
+    {
         id: 'read-files-serialised',
         what: 'a batch read pays its read-before-edit round trips on top of the worker again',
         file: 'lib/execution/files.js',

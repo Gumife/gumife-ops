@@ -117,7 +117,7 @@ test('the same root is a candidate once this process releases it', () => {
 test('both comparisons in the collector go through the shared key', () => {
     assert.match(gcSource, /live\.has\(key\)/u, 'the live check must use the canonical key');
     assert.match(gcSource, /const key = cacheRootKey\(inspection\.root\);/u);
-    assert.match(gcSource, /owned\.has\(cacheRootKey\(path\.join\(dir, name\)\)\)/u);
+    assert.match(gcSource, /owned\.has\(cacheRootKey\(path\.join\(candidate\.parent, candidate\.name\)\)\)/u);
     assert.match(gcSource, /owned\.has\(keyOf\.get\(inspection\)/u);
     assert.doesNotMatch(gcSource, /live\.has\(inspection\.root\)/u, 'the raw join must not be compared');
     assert.doesNotMatch(gcSource, /owned\.has\(inspection\.root\)/u);

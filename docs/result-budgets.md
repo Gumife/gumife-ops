@@ -40,7 +40,10 @@ internal operation and cannot be requested through model tool arguments.
 A pending record is dropped once its root no longer holds data: a root that is gone, and a root
 that is only an empty directory, both owe nothing, so the next pass removes the record (and the
 empty directory). Cache roots this build writes are `dsh-ops-results-<digest>` on POSIX and a flat
-`s-<nonce>` on Windows, so a record naming either shape is our own. Any other shape is legacy: the
+`s-<nonce>` on Windows, so a record naming either shape is our own. On Windows that flat root is
+nested one level down, inside the session's sandbox grant (`<temp>/dsh-nXXXXX/s-<nonce>`), and the
+collector descends into grant directories to find it: scanning only the configured directory
+reported zero roots while the data sat one directory away. Any other shape is legacy: the
 Windows sandbox hands the worker whatever `--temp` directory it granted, and an older build
 registered those as cache roots. Such a record is reported as `legacy` and never touched by the
 sweep — the files inside belong to whoever holds the grant — and
