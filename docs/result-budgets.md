@@ -100,3 +100,10 @@ With source.itemEncoding=tagged-json-v1, kind=item rows contain value. item-json
 index, chunk, byteOffset, text and complete; concatenate text for one index in byteOffset order and
 JSON.parse only after its final chunk. A final chunk alone is not a complete logical item. A stored
 snapshot represents the requested operation/page, not an unbounded whole-query result.
+A read gets a reference only when the worker holds a storage grant. A request without one — every
+full-access request, by design, and on 0.3.0 any runner whose argv carries no temp grant — returns its
+records inline within the byte budget, and the plugin keeps a five-row preview plus a `spillPath` file
+instead. `result page` therefore pages rows the caller put and reads made under a grant; it is not a
+continuation for every oversized read. Restoring the grant is a separate item, because it is a
+sandbox-authorized path rather than a formatting choice.
+
