@@ -17,7 +17,10 @@ import { closeResidents, residentStats } from '../../lib/execution/resident-clie
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const BINARY = path.join(ROOT, 'runtime', 'win32-x64', 'dsh-ops-worker.exe');
-const SHELLS = ['C:/Program Files/Git/bin/bash.exe', 'C:/Program Files/Git/usr/bin/bash.exe'];
+// The bundled payload first: an MSYS bash cannot start inside the host runner on this machine
+// (NtCreateDirectoryObject(\BaseNamedObjects\msys-2.0S5-...): 0xC0000022, measured 2026-12-13),
+// and these tests are about the pool, not about which shell the operator configured.
+const SHELLS = [path.join(ROOT, 'runtime', 'win32-x64', 'niubash', 'niu.exe'), 'C:/Program Files/Git/bin/bash.exe', 'C:/Program Files/Git/usr/bin/bash.exe'];
 const shell = SHELLS.find((candidate) => existsSync(candidate));
 const usable = process.platform === 'win32' && existsSync(BINARY) && shell !== undefined;
 
