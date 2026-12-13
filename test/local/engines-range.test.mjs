@@ -8,6 +8,12 @@
  * host may be one. Verified against semver with the host's own options:
  *   range '>=0.2.2-rc.1 <0.2.3-0' -> 0.2.3-alpha.2 false
  *   range '>=0.2.2-rc.1 <0.3.0-0' -> 0.2.3-alpha.2 true, 0.3.0-alpha.1 false
+ *
+ * 2026-12-13: the desktop host moved to 0.3.0-rc.1 and this fork was verified on it
+ * (ops_status ready, ops_bash, publication admissions), so the upper bound moved to
+ * '<0.4.0-0'. Both declarations moved together: the host gate reads engines.dsh while
+ * install-time tooling reads the peer range, and a split would let one accept a line
+ * the other rejects.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -25,11 +31,11 @@ check('engines.dsh and the DSH peer carry one range', () => {
         'a split range would let one check pass while the other rejects');
 });
 
-check('the range admits the whole 0.2 line and stops before 0.3', () => {
-    assert.equal(manifest.engines.dsh, '>=0.2.2-rc.1 <0.3.0-0',
-        'the upper bound must sit above every 0.2.x prerelease but below 0.3.0-0');
+check('the range admits the 0.2 and 0.3 lines and stops before 0.4', () => {
+    assert.equal(manifest.engines.dsh, '>=0.2.2-rc.1 <0.4.0-0',
+        '0.3.0-rc.1 is verified against this fork, so the bound sits above it and below 0.4.0-0');
     const [, upper] = manifest.engines.dsh.split('<').map(part => part.trim());
-    assert.equal(upper, '0.3.0-0', 'without includePrerelease parity the bound decides the next line');
+    assert.equal(upper, '0.4.0-0', 'without includePrerelease parity the bound decides the next line');
 });
 
 check('the lower bound still keeps rc.1 as the floor', () => {

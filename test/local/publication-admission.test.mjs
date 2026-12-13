@@ -56,6 +56,18 @@ test('the activation is handed to every predicate unchanged', async () => {
     assert.equal(received[0], activation);
 });
 
+
+// 0.3.0 hands the executor no captured tool set and no tools.executable(): the old guard
+// refused every call there with PUBLICATION_IDENTITY_MISMATCH. The identity check now asks
+// a helper, which keeps the strict comparison where the host can still supply both halves
+// and otherwise requires the registered name to resolve in the calling agent scope.
+test('the identity check survives a host without captured tool sets', async () => {
+    const source = await readFile(new URL('../../lib/publication/registrar.js', import.meta.url), 'utf8');
+    assert.match(source, /admittedTo\(tools, exec, name, next\)/, 'the dispatch path asks the helper');
+    assert.match(source, /exec\.toolSet !== undefined && typeof tools\.executable === 'function'/, 'the strict branch needs both halves');
+    assert.match(source, /candidate\.name === name/, 'the fallback still proves the name resolves');
+    assert.doesNotMatch(source, /!exec\.toolSet \|\|/, 'a missing tool set alone must not refuse the call');
+});
 // The registrar must keep routing through the helper: a bare await on a predicate would restore the
 // old behaviour where one unreadable policy silently retracted the tool.
 test('the registrar admits through the helper and files a failed predicate apart', async () => {
