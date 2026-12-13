@@ -135,3 +135,27 @@ adapter re-points it at the copy the host's own entry (`process.argv[1]`) resolv
 the profile layer; every other resolution already is the host's. A re-pointed URL that names the
 same file as the bare one is left alone, so a spelling difference cannot load the file twice. No
 scope check is relaxed by that choice; the wrong copy simply never loads.
+
+## Tool registry shapes (0.2.x and 0.3.0)
+
+dsh 0.2.x answers tool reads through `tools.definitions(scope, toolSet)` and captures a
+`ResolvedToolSet` with `tools.resolve(...)`. 0.3.0 removed both read calls: `definitions()` and
+`resolve()` are gone, `getAll(scope)` replaces the first, and `register(tool)` takes one
+argument, so a `{ when }` predicate passed as a second argument is silently ignored.
+
+Every read now goes through `lib/adapter/dsh/tool-registry.js`:
+
+- `toolDefinitions(tools, scope, toolSet)` keeps the 0.2.x shape exactly — same arguments, same
+  errors — and answers from `getAll(scope)` where the read call is gone. The captured-set argument
+  has no 0.3.0 equivalent and is ignored there.
+- `resolveToolSet(tools, request)` awaits `tools.resolve` where it exists and returns the same
+  `{ definitions, captured, dispose }` shape from the scope view otherwise, so callers never
+  branch on the host version.
+
+A registry with neither method answers with an empty list; a throwing registry still throws. A
+missing `tools` service stays a reported finding in diagnostics rather than an empty answer.
+
+Two 0.3.0 behaviours stay unverified until a preset-composed session can be booted there: whether
+`{ when }` conditional registration needs a per-scope root instead, and whether `engines.dsh` must
+be widened (the row is disabled before mount, and `<profile>/compatibility.json` is the
+exact-version exemption).

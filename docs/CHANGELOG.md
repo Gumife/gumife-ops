@@ -8,6 +8,8 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Local fork (dsh-ops-local)
+- Tool reads survive both host registry shapes (`lib/adapter/dsh/tool-registry.js`): dsh 0.3.0 dropped `tools.definitions()` and `tools.resolve()`, so every definition read now falls back to `getAll(scope)` while the 0.2.x path keeps its exact arguments and errors, and diagnostics keeps reporting a missing `tools` service instead of answering empty.
+- 工具读取同时兼容两代宿主注册表（`lib/adapter/dsh/tool-registry.js`）：0.3.0 删掉了 `tools.definitions()` 与 `tools.resolve()`，现在读不到旧接口时改走 `getAll(scope)`，0.2.x 那条路的参数与报错行为不变；`ops_status` 里缺 `tools` 服务仍然照旧报到，不会变成空列表。
 - The health snapshot now records the parent shell. Both fast paths share the bash channel, and only the resident worker used to report, so a host running the parent looked idle and `doctor` called it a one-shot fallback. A served frame writes `path: "parent"` on the same channel, the doctor shows `parent shell` as healthy, and `recordFrame` takes the path back when the worker answers next.
 - 健康快照现在会记父壳。两条快路径共用 bash 通道，而此前只有常驻 worker 上报，于是跑父壳的宿主看起来像闲着的，`doctor` 还把它叫成一次性回落。父壳答完一帧就写 `path: "parent"`，`doctor` 把 `parent shell` 当正常路径显示；worker 下次答帧时 `recordFrame` 把路径改回去。
 - The parent shell could not start at all in the host: its spawn spec omitted `graceMs`, and the host rejects any spec without a positive finite deadline (`subprocess graceMs must be a positive finite number`). The mount probe had recorded exactly that sentence without anyone reading it. Both spawn sites now pass 1 s, and two tests fail if the deadline is dropped, using a fake service that validates the spec the way the host does.
