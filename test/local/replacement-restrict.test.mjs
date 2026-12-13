@@ -46,6 +46,12 @@ test('hiding is one scope restriction per change, and it is lifted with the entr
     assert.match(source, /syncRestrictions\(agent, entry\);/u, 'reconcile must recompute what the scope hides');
 });
 
-test('a scope whose root lists only the program entry denies nothing', () => {
+test('a PTC scope hides through the publisher, not through a host lookup', () => {
     assert.match(source, /listed\.length === 1 && listed\[0\]\?\.name === 'run_code'/u);
+    assert.match(source, /ptc\?\.servable\?\.\(agent\)/u, 'bindings are not entries: ask the publisher');
+    assert.match(source, /served\.has\(RAW_OFFICIAL_REPLACEMENTS\[official\] \?\? official\)/u);
+});
+
+test('prompt guidance follows a restriction, not only a shadow', () => {
+    assert.match(source, /entry\.restricted\?\.has\(official\) === true/u);
 });
