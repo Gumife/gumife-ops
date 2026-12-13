@@ -72,6 +72,17 @@ test('a clipped note is the only free text a record may carry', () => {
     assert.equal(lines(file).length, 1, 'a refused record writes nothing');
 });
 
+test('a record names the API it is about, clipped, and still drops keys nobody lists', () => {
+    const file = path.join(scratch(), 'api.jsonl');
+    const log = createPublicationLog({ target: file });
+    assert.equal(log.record({ kind: 'publish', layer: 'ptc', site: 'ptc:load', api: 'stat', action: 'load', published: true }), true);
+    assert.equal(log.record({ kind: 'publish', layer: 'ptc', site: 'ptc:load', api: 'x'.repeat(90), action: 'load', published: false }), true);
+    const [first, second] = lines(file);
+    assert.equal(first.api, 'stat', 'five call sites pass an API name; dropping it makes a load unattributable');
+    assert.equal(second.api.length, 64, 'one API name cannot grow a record without bound');
+    assert.equal(first.prompt, undefined);
+});
+
 test('an unknown kind, layer or reason is refused instead of written', () => {
     const file = path.join(scratch(), 'pub.jsonl');
     const log = createPublicationLog({ target: file });
