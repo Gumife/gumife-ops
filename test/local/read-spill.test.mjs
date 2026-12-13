@@ -3,7 +3,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { PREVIEW_ITEMS, SPILL_THRESHOLD_CHARS, shouldSpill, spillResult } from '../../lib/execution/spill.js';
+import { CHARS_PER_TOKEN, PREVIEW_ITEMS, SPILL_THRESHOLD_CHARS, SPILL_THRESHOLD_TOKENS, shouldSpill, spillResult } from '../../lib/execution/spill.js';
 import { sessionTempDir } from '../../lib/session-temp.js';
 import { canonicalOutput } from '../../lib/projections/ptc/canonical-schema.js';
 
@@ -15,6 +15,22 @@ const page = (count, width) => ({ status: 'completed', complete: false, nextOffs
 test('a small page stays inline', () => {
     assert.equal(shouldSpill(page(3, 10)), false, 'too few rows to preview');
     assert.equal(shouldSpill({ ...page(40, 10) }), false, 'large row count but small text');
+});
+
+test('the budget is a token estimate, and the byte threshold is derived from it', () => {
+    assert.equal(CHARS_PER_TOKEN, 4);
+    assert.equal(SPILL_THRESHOLD_CHARS, SPILL_THRESHOLD_TOKENS * CHARS_PER_TOKEN);
+    // Six rows is enough to preview, so only the budget decides.
+    assert.equal(shouldSpill(page(6, 5000)), false, '30 KB stays inline');
+    assert.equal(shouldSpill(page(6, 6000)), true, '36 KB is past the budget');
+});
+
+test('a result the worker already stored behind a reference is not copied to disk', () => {
+    const stored = { ...page(40, 2000), reference: { refId: 'ref://x/y/z' }, referenceRoot: 'E:/x' };
+    assert.equal(shouldSpill(stored), false, 'the reference is the retrieval path');
+    const result = spillResult(stored, { tool: 'inspect_local_file', args: { path: 'E:/x/a.txt' }, sessionId: 'session-spill-ref', readOnly: false });
+    assert.equal(result, stored, 'the value passes through untouched');
+    assert.equal(result.spillPath, undefined);
 });
 
 test('a large row page qualifies, a non-row receipt does not', () => {
