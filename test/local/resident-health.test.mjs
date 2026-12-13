@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs, { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PERSIST, degraded, healthFile, healthSnapshot, recordFallback, recordFrame, recordPool, resetHealth } from '../../lib/execution/resident-health.js';
+import { PERSIST, degraded, healthFile, healthSnapshot, recordFallback, recordFrame, recordParentFrame, recordPool, resetHealth } from '../../lib/execution/resident-health.js';
 
 test('a served frame puts the channel on the resident path', () => {
     resetHealth();
@@ -180,6 +180,29 @@ test('a pool change inside the window waits, an empty pool does not', () => {
         assert.ok(existsSync(file), 'a retirement writes at once');
         const third = JSON.parse(readFileSync(file, 'utf8'));
         assert.equal(third.channels.bash.instances, 0, 'a retirement is written at once');
+    }
+    finally {
+        if (previous === undefined) delete process.env.DSH_OPS_RESIDENT_HEALTH;
+        else process.env.DSH_OPS_RESIDENT_HEALTH = previous;
+        rmSync(home, { recursive: true, force: true });
+        resetHealth();
+    }
+});
+
+test('a parent frame lands on the same channel, and the worker can take it back', () => {
+    const home = mkdtempSync(join(tmpdir(), 'ops-health-parent-'));
+    const previous = process.env.DSH_OPS_RESIDENT_HEALTH;
+    process.env.DSH_OPS_RESIDENT_HEALTH = join(home, 'health.json');
+    try {
+        resetHealth();
+        recordParentFrame('bash');
+        const first = JSON.parse(readFileSync(join(home, 'health.json'), 'utf8'));
+        assert.equal(first.channels.bash.path, 'parent');
+        assert.equal(first.channels.bash.frames, 1);
+        recordFrame('bash');
+        const second = JSON.parse(readFileSync(join(home, 'health.json'), 'utf8'));
+        assert.equal(second.channels.bash.path, 'resident', 'the path that answered last wins');
+        assert.equal(second.channels.bash.frames, 2);
     }
     finally {
         if (previous === undefined) delete process.env.DSH_OPS_RESIDENT_HEALTH;

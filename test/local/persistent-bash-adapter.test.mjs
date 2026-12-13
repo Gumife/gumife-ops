@@ -151,3 +151,35 @@ test('the parent spawn carries the deadline the host requires', async () => {
     subject.close();
 });
 
+
+test('a served parent frame reaches the health snapshot', async () => {
+    const { mkdtempSync, readFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const health = await import('../../lib/execution/resident-health.js');
+    const home = mkdtempSync(join(tmpdir(), "ps-adapter-health-"));
+    const previous = process.env.DSH_OPS_RESIDENT_HEALTH;
+    process.env.DSH_OPS_RESIDENT_HEALTH = join(home, 'health.json');
+    try {
+        health.resetHealth();
+        const root = tempRoot();
+        const subprocess = { spawn: () => fakeHandle({ onWrite: (text, stdout) => {
+            const out = /'([^']*\/out)'/.exec(text)?.[1];
+            const err = /'([^']*\/err)'/.exec(text)?.[1];
+            if (out) writeFileSyncSafe(out, 'ok');
+            if (err) writeFileSyncSafe(err, '');
+            setTimeout(() => stdout.emit('data', Buffer.from('\u00010\u0002')), 5);
+        } }) };
+        const subject = createPersistentBash({ subprocess, binary: '/bin/bash', tempRoot: root });
+        await subject.run({ argv: ['/bin/bash', '-c', 'echo hi'], cwd: root, env: {}, timeoutMs: 1000 });
+        const written = JSON.parse(readFileSync(process.env.DSH_OPS_RESIDENT_HEALTH, 'utf8'));
+        assert.equal(written.channels.bash.path, 'parent');
+        assert.equal(written.channels.bash.frames, 1);
+        subject.close();
+    }
+    finally {
+        if (previous === undefined) delete process.env.DSH_OPS_RESIDENT_HEALTH;
+        else process.env.DSH_OPS_RESIDENT_HEALTH = previous;
+        health.resetHealth();
+    }
+});
