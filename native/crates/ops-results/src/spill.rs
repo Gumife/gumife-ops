@@ -31,7 +31,12 @@ fn mark_head(request: &Request, value: &mut Value) {
     if let Some(total) = value["total"].as_u64() {
         value["omitted"] = json!(total.saturating_sub(skipped));
     }
-    if value.get("nextOffset").is_some() {
+    // Only a head that actually points at a reference may send the caller back to the window
+    // start: that is how a shrunken inline view avoids skipping lines the reference still holds.
+    // Without a reference the same rewrite is an infinite loop — the read succeeds, the caller
+    // resumes exactly where it started, and no page ever advances.
+    let paged = value.get("reference").is_some_and(|reference| !reference.is_null());
+    if value.get("nextOffset").is_some() && paged {
         value["nextOffset"] = json!(if matches!(
             request.tool.as_str(),
             "read_table" | "read_docx" | "read_pdf"
