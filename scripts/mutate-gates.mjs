@@ -380,6 +380,7 @@ export const MUTATIONS = [
         command: ['--test', 'test/local/result-cache-flat-root.test.mjs'],
         gate: 'a cache root inside a sandbox grant directory is counted too',
     },
+
     {
         id: 'read-files-serialised',
         what: 'a batch read pays its read-before-edit round trips on top of the worker again',

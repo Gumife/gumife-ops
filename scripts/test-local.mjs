@@ -14,13 +14,14 @@ import { mkdirSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { listSuites, stillPresent } from "./suite-files.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
 const dir = join(root, "test", "local");
 /** Keep the last few failures; native/target is disposable, but not unbounded. */
 const KEEP_FAILURES = 5;
-const files = readdirSync(dir).filter((name) => name.endsWith(".test.mjs")).sort().map((name) => join(dir, name));
+let files = listSuites(dir);
 if (files.length === 0) {
     console.error("no test/local/*.test.mjs found");
     process.exit(2);
@@ -30,11 +31,25 @@ console.log("running " + files.length + " suites from test/local");
 const started = Date.now();
 const concurrency = process.env.DSH_OPS_TEST_CONCURRENCY;
 const limit = concurrency !== undefined && /^[1-9][0-9]*$/.test(concurrency) ? ["--test-concurrency=" + concurrency] : [];
-const result = spawnSync(process.execPath, ["--test", ...limit, ...files], {
+const runSuites = (list) => spawnSync(process.execPath, ["--test", ...limit, ...list], {
     encoding: "utf8",
     maxBuffer: 256 * 1024 * 1024,
     env: process.env,
 });
+let result = runSuites(files);
+/* A suite that vanished between the listing and the spawn is not a failing test: node reports the
+ * missing module and the whole run reads as a regression (this cost a delivery gate once — the
+ * named file had been removed by its owner while the gate was running). Re-list once and re-run what
+ * is left; only a second failure is a verdict about this tree. */
+const vanished = files.length - stillPresent(files).length;
+if (result.status !== 0 && vanished > 0) {
+    const relisted = listSuites(dir);
+    if (relisted.length > 0) {
+        console.error("the suite list changed during the run (" + String(vanished) + " file(s) gone); re-listing and retrying once");
+        files = relisted;
+        result = runSuites(files);
+    }
+}
 const stdout = typeof result.stdout === "string" ? result.stdout : "";
 const stderr = typeof result.stderr === "string" ? result.stderr : "";
 if (stdout !== "")
