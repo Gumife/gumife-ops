@@ -107,3 +107,22 @@ test('the mount says why it skipped instead of writing nothing', () => {
     mountParentSmoke(root, { enabled: true, platform: 'linux', env: { DSH_OPS_PARENT_SMOKE: record } });
     assert.match(readParentSmoke(record).skipped, /Windows-only/);
 });
+
+test('the probe spawn carries the deadline the host requires', async () => {
+    let seen;
+    const record = await probeParentShell({
+        spawn: (spec) => {
+            seen = spec;
+            if (!(Number.isFinite(spec.graceMs) && spec.graceMs > 0)) throw new Error("subprocess graceMs must be a positive finite number");
+            const stdout = new EventEmitter();
+            return { stdin: { write() { setTimeout(() => stdout.emit("data", Buffer.from("\u00010\u0002")), 5); }, end() {} }, stdout, stderr: new EventEmitter(), kill() {}, done: new Promise(() => {}) };
+        },
+        binary: "/bin/bash",
+        cwd: CWD,
+        aliveMs: 50,
+        frameMs: 1000,
+    });
+    assert.equal(record.ok, true);
+    assert.equal(seen.graceMs, 1000);
+});
+
