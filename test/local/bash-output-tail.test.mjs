@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { collectStream } from '../../lib/shells/execution.js';
-import { TAIL_CHARS, withTail } from '../../lib/shells/output-tail.js';
+import { TAIL_CHARS, sanitizeStreamText, withTail } from '../../lib/shells/output-tail.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bash-tail-'));
 const spill = path.join(dir, 'out.log');
@@ -55,4 +55,21 @@ test('an in-memory stream keeps the end of its output, not just the start', () =
 
 test('a stream inside the cap is returned untouched', () => {
     assert.equal(withTail('short\n', 1024), 'short\n');
+});
+
+// Colour codes are display controls, not content: they cost bytes the model cannot use. A binary
+// stream must still arrive byte for byte, so anything with a NUL is left alone.
+test('colour codes and carriage returns are removed from text output', () => {
+    const raw = '\u001b[31mred\u001b[0m line\r\nsecond\r\n';
+    assert.equal(sanitizeStreamText(raw), 'red line\nsecond\n');
+});
+
+test('a stream carrying a NUL is data and passes through untouched', () => {
+    const binary = '\u001b[31m\u0000\r\n';
+    assert.equal(sanitizeStreamText(binary), binary);
+});
+
+test('plain text is not rewritten', () => {
+    assert.equal(sanitizeStreamText('a\nb\n'), 'a\nb\n');
+    assert.equal(sanitizeStreamText(''), '');
 });
