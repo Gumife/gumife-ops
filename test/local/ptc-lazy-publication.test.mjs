@@ -27,9 +27,11 @@ function lazyIssues(text) {
         issues.push('load_sdk cannot carry a release');
     if (!/for \(const \[api, loading\] of entry\.pending\)/u.test(text))
         issues.push('step/end cannot tell a load from a release');
-    if (!/entry\.selected\.delete\(api\);\n\s+unpublish\(entry, api\);\n\s+publicationRecord\(\{ kind: 'publish', layer: 'ptc', site: 'ptc:unload', session: sessionIdOf\(agent\), api: String\(api\), published,/u.test(text))
+    // A load may take a file lease before it records (0.3.0 has no `when` to hide an unloaded
+    // API), and a release hands the lease back first; both directions still owe their ledger line.
+    if (!/entry\.selected\.delete\(api\);[\s\S]{0,160}unpublish\(entry, api\);[\s\S]{0,160}site: 'ptc:unload'/u.test(text))
         issues.push('a release leaves the selection but no ledger line');
-    if (!/entry\.selected\.add\(api\);\n\s+publicationRecord\(\{ kind: 'publish', layer: 'ptc', site: 'ptc:load', session: sessionIdOf\(agent\), api: String\(api\), published: activate\(entry, api\) === true,/u.test(text))
+    if (!/entry\.selected\.add\(api\);[\s\S]{0,600}activate\(entry, api\) === true;[\s\S]{0,160}site: 'ptc:load'/u.test(text))
         issues.push('a load registers the API but leaves no ledger line');
     return issues;
 }
