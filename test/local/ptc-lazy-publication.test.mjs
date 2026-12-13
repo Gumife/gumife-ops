@@ -31,8 +31,15 @@ function lazyIssues(text) {
     // API), and a release hands the lease back first; both directions still owe their ledger line.
     if (!/entry\.selected\.delete\(api\);[\s\S]{0,160}unpublish\(entry, api\);[\s\S]{0,160}site: 'ptc:unload'/u.test(text))
         issues.push('a release leaves the selection but no ledger line');
-    if (!/entry\.selected\.add\(api\);[\s\S]{0,600}activate\(entry, api\) === true;[\s\S]{0,160}site: 'ptc:load'/u.test(text))
+    // 900, not 600: the file-API branch sits between the selection and the registration path.
+    if (!/entry\.selected\.add\(api\);[\s\S]{0,900}activate\(entry, api\) === true;[\s\S]{0,160}site: 'ptc:load'/u.test(text))
         issues.push('a load registers the API but leaves no ledger line');
+    // A file lease lands after the boundary, so a line written there would say "not published"
+    // for every successful file load. The outcome belongs to the lease.
+    if (!/if \(isFileApi\) \{[\s\S]{0,200}leaseFile\(entry, agent, api\);[\s\S]{0,120}continue;/u.test(text))
+        issues.push('a file load is recorded before its lease can answer');
+    if (!/entry\.files\.set\(api, \{ lease, dispatch: def\.execute \}\);[\s\S]{0,220}site: 'ptc:load'/u.test(text))
+        issues.push('the lease outcome is never written to the ledger');
     return issues;
 }
 
@@ -56,8 +63,10 @@ test('a release is recorded once, by the caller', () => {
 });
 
 test('the ledger gate catches a missing line in either direction', () => {
-    const noLoad = ptc.replace(/publicationRecord\(\{ kind: 'publish', layer: 'ptc', site: 'ptc:load'[^\n]*\n/u, '\n');
-    const noRelease = ptc.replace(/publicationRecord\(\{ kind: 'publish', layer: 'ptc', site: 'ptc:unload'[^\n]*\n/u, '\n');
+    // Every load site, not just the first: a file load records its outcome at the lease, so a
+    // single surviving line would keep the rule satisfied while a direction lost its trace.
+    const noLoad = ptc.replace(/publicationRecord\(\{ kind: 'publish', layer: 'ptc', site: 'ptc:load'[^\n]*\n/gu, '\n');
+    const noRelease = ptc.replace(/publicationRecord\(\{ kind: 'publish', layer: 'ptc', site: 'ptc:unload'[^\n]*\n/gu, '\n');
     assert.notEqual(noLoad, ptc, 'the load line must exist to be removed');
     assert.notEqual(noRelease, ptc, 'the release line must exist to be removed');
     assert.ok(lazyIssues(noLoad).length >= 1, 'a load without a ledger line must be caught');
