@@ -77,7 +77,7 @@ check('the hook skips presentation probes', /if \(stopped \|\| keepOfficial\(\) 
 check('the hook respects a closed gate', /!gate\.allows\(agent\) \|\| broken\.has\(agent\)/u.test(source));
 
 // 10. A tool this step can still call keeps its guidance: the retiral must ask the step.
-check('the hook asks the step what is callable', /tools\.executable\(name, agent, context\.toolSet\)/u.test(source));
+check('the hook asks the step what is callable', /resolvedEntry\(tools, agent, name, context\.toolSet\)/u.test(source));
 check('a callable official is skipped', /if \(callable\(official\)\)\n\s+continue;/u.test(source));
 
 // 11. A shadow whose lease never settled proves nothing about hiding.
