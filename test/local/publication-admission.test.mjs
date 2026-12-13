@@ -63,15 +63,15 @@ test('the activation is handed to every predicate unchanged', async () => {
 // (a PTC step sees only the outer tool), so the old guard refused every published call.
 test('a captured tool set still proves the definition exactly', () => {
     const definition = { name: 'ops_stat' };
-    const same = admitsDefinition({ toolSet: {}, executable: () => definition, definition, next: definition });
-    const other = admitsDefinition({ toolSet: {}, executable: () => ({ name: 'ops_stat' }), definition, next: definition });
+    const same = admitsDefinition({ toolSet: {}, tools: { executable: () => definition }, definition, next: definition });
+    const other = admitsDefinition({ toolSet: {}, tools: { executable: () => ({ name: 'ops_stat' }) }, definition, next: definition });
     assert.equal(same, true);
     assert.equal(other, false, 'a different object is a stale or foreign registration');
 });
 
 test('an executable that cannot answer refuses instead of guessing', () => {
     const definition = { name: 'ops_stat' };
-    const verdict = admitsDefinition({ toolSet: {}, executable: () => { throw new Error('registry closed'); }, definition, next: definition });
+    const verdict = admitsDefinition({ toolSet: {}, tools: { executable: () => { throw new Error('registry closed'); } }, definition, next: definition });
     assert.equal(verdict, false);
 });
 
@@ -85,7 +85,7 @@ test('without a captured set the live registration is the whole proof', () => {
 
 test('the registrar routes dispatch through the shared decision', async () => {
     const source = await readFile(new URL('../../lib/publication/registrar.js', import.meta.url), 'utf8');
-    assert.match(source, /admitsDefinition\(\{ toolSet: exec\.toolSet, executable: tools\.executable/, 'the dispatch path asks identity.js with the host capabilities');
+    assert.match(source, /admitsDefinition\(\{ toolSet: exec\.toolSet, tools, agent: exec\.agent/, 'the dispatch path asks identity.js with the host service');
     assert.doesNotMatch(source, /tools\.executable\(name, exec\.agent, exec\.toolSet\)/, 'no second, private copy of the check is left behind');
 });
 // The registrar must keep routing through the helper: a bare await on a predicate would restore the
