@@ -49,7 +49,7 @@ only the named operator command may reclaim it; `never-touch` means no OPS entry
 | Id | Resource | Location (pattern) | Category | Action |
 | --- | --- | --- | --- | --- |
 | R1 | Niubash execution copies | `<OS temp>/dsh-ops-niu-exec-*` | renewable | report-only |
-| R2 | Result cache roots | `<OS temp>/dsh-ops-results-*` | renewable | report-only |
+| R2 | Result cache roots | `<OS temp>/dsh-ops-results-*` (POSIX) or `<sandbox temp>/s-*` (Windows) | renewable | report-only |
 | R3 | Result snapshots (nested in R2) | `<root>/s-*` | renewable | report-only |
 | R4 | Batch audit stores (nested in R2) | `<root>/.dsh-ops` | diagnostic | never-touch |
 | R5 | Session temporary directories | `<OS temp>/dsh-ops-session-*` | user-artifact | never-touch |

@@ -39,10 +39,11 @@ internal operation and cannot be requested through model tool arguments.
 
 A pending record is dropped once its root no longer holds data: a root that is gone, and a root
 that is only an empty directory, both owe nothing, so the next pass removes the record (and the
-empty directory). A record whose root is not a `dsh-ops-results-<digest>` directory at all is a
-different shape: the Windows sandbox hands the worker whatever `--temp` directory it granted, and
-an older build registered those as cache roots. Such a record is reported as `legacy` and never
-touched by the sweep — the files inside belong to whoever holds the grant — and
+empty directory). Cache roots this build writes are `dsh-ops-results-<digest>` on POSIX and a flat
+`s-<nonce>` on Windows, so a record naming either shape is our own. Any other shape is legacy: the
+Windows sandbox hands the worker whatever `--temp` directory it granted, and an older build
+registered those as cache roots. Such a record is reported as `legacy` and never touched by the
+sweep — the files inside belong to whoever holds the grant — and
 `dsh-ops result-cache forget-legacy --yes` drops the record itself, deleting nothing on disk. A
 record whose own ledger entry cannot be removed is reported as an error instead of being counted as
 settled, so `pending` never reads lower than the ledger actually is. That message is appended to the
@@ -53,9 +54,10 @@ than understating it.
 The native purge deliberately keeps the root directory, its `s-<hash>/` scope directory and the
 stable lock inode, and the root is created eagerly on the first non-read-only call. A host-side
 sweep therefore reclaims roots at start-up and after the last owner unloads. It only touches a
-directory named `dsh-ops-results-<64 hex>` that is a private, current-user-owned, non-linked
-directory whose contents are limited to `s-<64 hex>/` scope directories holding `lock`,
-`<uuid>.json` and `<uuid>.tmp`; one unknown entry skips the whole root and is reported. Roots
+directory named `dsh-ops-results-<64 hex>` (POSIX; its contents are limited to `s-<64 hex>/`
+scope directories holding `lock`, `<uuid>.json` and `<uuid>.tmp`) or `s-<64 hex>` (Windows; the
+snapshots sit directly inside it). Either shape must be private, current-user-owned and not a link,
+and one unknown entry skips the whole root and is reported. Roots
 referenced by this process are excluded, a root must be idle for `resultCache.maxAgeMs` before it
 is touched (roots this process created skip that grace during shutdown), and one pass is bounded by
 a root count and a wall-clock budget and stops at the first failed removal. By default only roots

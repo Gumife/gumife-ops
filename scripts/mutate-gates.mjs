@@ -363,6 +363,15 @@ export const MUTATIONS = [
         gate: 'a registry without schemas still yields storage, and claims every capability as a holder',
     },
     {
+        id: 'cache-flat-root-blind',
+        what: 'the Windows flat s-<nonce> cache layout is ignored, so status reports 0 roots while data sits there',
+        file: 'lib/kernel/result-cache-gc.js',
+        find: 'const flat = SHARD_NAME.test(name);',
+        replace: 'const flat = false;',
+        command: ['--test', 'test/local/result-cache-flat-root.test.mjs'],
+        gate: 'a flat s-<nonce> root is counted, with its bytes and state',
+    },
+    {
         id: 'read-files-serialised',
         what: 'a batch read pays its read-before-edit round trips on top of the worker again',
         file: 'lib/execution/files.js',
