@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createResident } from '../../lib/execution/resident.js';
-import { recordPool, resetHealth } from '../../lib/execution/resident-health.js';
+import { PERSIST, recordPool, resetHealth } from '../../lib/execution/resident-health.js';
 
 const endpoint = new URL('./fixtures/resident-endpoint.mjs', import.meta.url);
 
@@ -262,7 +262,16 @@ test('a death with no retirement reaches the snapshot too', async () => {
     process.env.DSH_OPS_RESIDENT_HEALTH = file;
     let worker;
     try {
+        // A pool an earlier test closed can still announce its death (width 0) after this test
+        // resets, and that write landed before the first frame. Let the previous generation
+        // finish dying, then start from a clean snapshot.
+        await new Promise((resolve) => setTimeout(resolve, 200));
         resetHealth();
+        // The snapshot throttles pool writes to one per window; an earlier test in this file may
+        // have just spent it, which made this assertion depend on test order. Drive the clock
+        // instead of hoping the window is open.
+        const previousWindow = PERSIST.frameMs;
+        PERSIST.frameMs = 0;
         // A long idle window keeps the process alive after its frame: this test is about the exit
         // path, not about the idle timer retiring the instance first.
         worker = createResident({
@@ -277,6 +286,7 @@ test('a death with no retirement reaches the snapshot too', async () => {
             catch { return false; }
         }, 5000);
         assert.equal(reached, true, 'the exit announces the width, not only retire()');
+        PERSIST.frameMs = previousWindow;
     }
     finally {
         // A failing assertion above must not leave the endpoint running: an open handle keeps the
