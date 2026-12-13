@@ -21,4 +21,12 @@ export interface CounterpartLatch {
 }
 export declare function counterpartLatch(): CounterpartLatch;
 /** Select the official fallback and its counterpart in the same host resolve. */
+/** Official names one agent's scope hides once its replacements are live (0.3.0 restrictions). */
+export declare function restrictionTargets(input: {
+    targets: ReadonlyMap<string, string>;
+    keep: boolean;
+    allowed: boolean;
+    broken: boolean;
+    live: (name: string) => boolean;
+}): string[];
 export declare function mountReplacements(root: Context, publication: ReplacementPublication): void;
