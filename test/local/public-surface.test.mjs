@@ -18,7 +18,10 @@ import { test } from 'node:test';
 // `when`, so the replacement decision moved from an activation predicate to a scope
 // restriction; the decision is named rather than folded into the controller because
 // test/local/replacement-restrict.test.mjs pins it directly.
-const BUDGET = 931;
+// 931 -> 933: lib/execution/spill.js exports `CHARS_PER_TOKEN` and `SPILL_THRESHOLD_TOKENS`. The
+// budget is a token estimate now, and both halves are named so a test can derive the byte threshold
+// instead of hard-coding 48 KiB.
+const BUDGET = 933;
 const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 const DECLARATION = /^export\s+(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_$]+)/gm;
 
