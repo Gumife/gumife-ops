@@ -7,6 +7,8 @@ export declare function isPtcTools(tools: PromptAssembly['tools']): boolean;
 export declare function hasPtcSection(assembly: Pick<PromptAssembly, 'sections'>): boolean;
 /** One `run_code` and PTC text: the whole judgement a layer makes about one assembly. */
 export declare function isPtcAssembly(assembly: Pick<PromptAssembly, 'tools' | 'sections'>): boolean;
+/** A step-less probe of a PTC scope: 0.3.0 renders the section text per step. */
+export declare function isPtcProbe(assembly: Pick<PromptAssembly, 'tools' | 'sections'>): boolean;
 export declare function isPresentationProbe(context: AssembleContext): boolean;
 export declare function inspectPresentation(prompt: Pick<SystemPrompt, 'assemble'>, scope: NonNullable<AssembleContext['scope']>, signal?: AbortSignal): Promise<PromptAssembly>;
 /** One read-only mode probe per exact resolve context; never publishes or consumes selection. */

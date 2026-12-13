@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-    activationIsPtc, hasPtcSection, isNativePresentation, isPtcAssembly, isPtcTools, PTC_ONLY_SECTION,
+    activationIsPtc, hasPtcSection, isNativePresentation, isPtcAssembly, isPtcProbe, isPtcTools, PTC_ONLY_SECTION,
 } from '../../lib/publication/presentation.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -38,6 +38,16 @@ test('F262 the section test stands on its own for layers that only ask about tex
     assert.equal(hasPtcSection(assembly([], [])), false);
 });
 
+
+test('a step-less probe of a PTC scope still reads as PTC (0.3.0 per-step section text)', () => {
+    const stepped = assembly([RUN_CODE], [ptc()]);
+    const probed = assembly([RUN_CODE], [ptc('')]);
+    assert.equal(isPtcProbe(stepped), true);
+    assert.equal(isPtcProbe(probed), true, 'the section is present and the only tool is run_code');
+    assert.equal(isPtcAssembly(probed), false, 'the strict assembly test still wants the text');
+    assert.equal(isPtcProbe(assembly([{ name: 'ops_bash' }], [ptc('')])), false, 'not a PTC shape');
+    assert.equal(isPtcProbe(assembly([RUN_CODE], [])), false, 'without the section it is not a PTC step');
+});
 test('F262 the public probes agree with the shared predicates', async () => {
     const prompt = (result) => ({ assemble: async () => result });
     const context = { agent: { options: {} }, signal: undefined };
