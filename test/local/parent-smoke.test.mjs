@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parentSmokeFile, probeParentShell, recordParentSmoke, readParentSmoke } from '../../lib/execution/parent-smoke.js';
+import { mountParentSmoke, parentSmokeFile, probeParentShell, recordParentSmoke, readParentSmoke } from '../../lib/execution/parent-smoke.js';
 
 const CWD = mkdtempSync(path.join(os.tmpdir(), "ps-smoke-test-"));
 
@@ -92,4 +92,18 @@ test('records honour an explicit file and stay out of the real state directory',
     assert.equal(parentSmokeFile({}, process.argv[1]), undefined);
     assert.equal(parentSmokeFile({ DSH_OPS_PARENT_SMOKE: "off" }, "x.js"), undefined);
     assert.equal(parentSmokeFile({ DSH_OPS_PARENT_SMOKE: file }, "x.js"), file);
+});
+
+test('the record lives beside the other state files, under dsh-ops', () => {
+    const file = parentSmokeFile({ DSH_HOME: 'C:/fake-home' }, 'script.js');
+    assert.equal(file, path.join('C:/fake-home', 'dsh-ops', 'parent-shell-smoke.json'));
+});
+
+test('the mount says why it skipped instead of writing nothing', () => {
+    const record = path.join(CWD, 'skipped.json');
+    const root = { inject: (deps, callback) => callback({ get: () => undefined }) };
+    mountParentSmoke(root, { enabled: false, env: { DSH_OPS_PARENT_SMOKE: record } });
+    assert.match(readParentSmoke(record).skipped, /persistentShell is off/);
+    mountParentSmoke(root, { enabled: true, platform: 'linux', env: { DSH_OPS_PARENT_SMOKE: record } });
+    assert.match(readParentSmoke(record).skipped, /Windows-only/);
 });
