@@ -75,8 +75,30 @@ try {
         ok('9 a read-only call after the loss simply loses the cache', readonly === undefined, String(readonly?.root));
         ok('10 a read-only call does not prepare storage', preps === before, String(preps));
 
-        ok('11 the win32 branch checks the remembered root before reusing it', /if \(location !== undefined && !fs\.existsSync\(location\.root\)\) \{\n\s+location = undefined;\n\s+cache\.delete\(key\);\n\s+confined = undefined;\n\s+\}/u.test(source));
-        ok('12 the win32 branch re-checks a derived root', /location = windowsCacheLocation\(confined\.argv\);\n\s+\/\/[^\n]*\n\s+\/\/[^\n]*\n\s+if \(location !== undefined && !fs\.existsSync\(location\.root\)\)\n\s+location = undefined;/u.test(source));
+        /* A grant that names a root which does not exist must not become a cache EVEN when the
+         * sandbox reports full enforcement: the win32 branch has to re-check the root it just
+         * derived, not only the one it remembered. Asserted by driving the call, not by matching
+         * the branch's brace layout — the two assertions here used to be source-shape regexes and
+         * went red on a refactor that changed no behaviour at all. */
+        recreate = true;
+        const missingGrant = path.join(tmp, 'granted-missing');
+        const deriveMissing = async (argv) => {
+            preps += 1;
+            return { enforcement: 'full', argv: ['python.exe', '--temp', missingGrant, '--temp-write-sid', 'S-1-4-1234-5678-1', '--', String(argv[0])] };
+        };
+        const originalPrepare = sandbox.prepareResultStorage;
+        sandbox.prepareResultStorage = deriveMissing;
+        const preparesBefore = preps;
+        const missing = await call();
+        sandbox.prepareResultStorage = originalPrepare;
+        ok('11 a full grant naming a missing root yields no cache', missing === undefined, String(missing?.root));
+        ok('12 that path did derive a root and re-check it', preps === preparesBefore + 1, String(preps));
+
+        /* One structural anchor, kept narrow on purpose: after deriving a root from a grant, the
+         * branch must validate THAT root before handing it out. Anchored to the derivation so the
+         * remembered-root guard elsewhere in the function cannot satisfy it. */
+        ok('13 the win32 branch validates the root it just derived',
+            /location = windowsCacheLocation\(confined\.argv\);[\s\S]{0,300}?!fs\.existsSync\(location\.root\)/u.test(source));
     }
     else {
         const first = await call();
