@@ -282,6 +282,34 @@ fn load_inspection(raw: &str) -> Result<PreparedInspection> {
     let bytes = read_bytes(&path)?;
     Ok(PreparedInspection { path, bytes })
 }
+/// Windows text is frequently UTF-16 with a BOM. Decode only what a BOM proves: guessing an
+/// encoding would turn an arbitrary binary stream into plausible-looking garbage.
+fn decode_text(bytes: &[u8]) -> Result<(String, bool)> {
+    let (raw, little) = if bytes.starts_with(&[0xFF, 0xFE]) {
+        (&bytes[2..], true)
+    } else if bytes.starts_with(&[0xFE, 0xFF]) {
+        (&bytes[2..], false)
+    } else {
+        return String::from_utf8(bytes.to_vec())
+            .map(|text| (text, false))
+            .map_err(|_| Failure::new("ERR_INVALID_ENCODING", "File is not valid UTF-8"));
+    };
+    if raw.len() % 2 != 0 {
+        return Err(Failure::new("ERR_INVALID_ENCODING", "UTF-16 text has an odd byte length"));
+    }
+    let units = raw.chunks_exact(2).map(|pair| {
+        if little {
+            u16::from_le_bytes([pair[0], pair[1]])
+        } else {
+            u16::from_be_bytes([pair[0], pair[1]])
+        }
+    });
+    let mut text = String::with_capacity(raw.len() / 2);
+    for unit in char::decode_utf16(units) {
+        text.push(unit.map_err(|_| Failure::new("ERR_INVALID_ENCODING", "UTF-16 text has an unpaired surrogate"))?);
+    }
+    Ok((text, true))
+}
 fn inspect_prepared(
     args: InspectArgs,
     prepared: PreparedInspection,
@@ -300,8 +328,11 @@ fn inspect_prepared(
             "file exceeds the 32 MiB in-memory content budget for text inspection",
         ));
     }
-    let text = String::from_utf8(bytes)
-        .map_err(|_| Failure::new("ERR_INVALID_ENCODING", "File is not valid UTF-8"))?;
+    let (text, utf16) = decode_text(&bytes)?;
+    if utf16 {
+        // content_facts counted LF bytes, and a UTF-16 line break is two bytes wide.
+        facts["lineCount"] = json!(text.lines().count());
+    }
     // str::lines splits physical LF/CRLF, never bare CR or Unicode separators.
     // Empty files have zero lines; a final LF does not create a phantom line.
     let lines: Vec<_> = text
