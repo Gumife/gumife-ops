@@ -73,3 +73,11 @@ test('plain text is not rewritten', () => {
     assert.equal(sanitizeStreamText('a\nb\n'), 'a\nb\n');
     assert.equal(sanitizeStreamText(''), '');
 });
+
+// The collector is where the two paths meet: sanitizing the helper alone would leave the wiring
+// free to pass the raw bytes through, which is exactly what the mutation check noticed.
+test('a stream read through the collector is sanitized as well', () => {
+    const reader = { readFrom: () => ({ text: '\u001b[31mred\u001b[0m\r\n', lossy: false, nextOffset: 14 }) };
+    const { stream } = collectStream(reader, false);
+    assert.equal(stream.text, 'red\n');
+});
