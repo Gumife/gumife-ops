@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { collectStream, SPILL_TAIL_CHARS } from '../../lib/shells/execution.js';
+import { collectStream } from '../../lib/shells/execution.js';
+import { TAIL_CHARS, withTail } from '../../lib/shells/output-tail.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bash-tail-'));
 const spill = path.join(dir, 'out.log');
@@ -25,7 +26,7 @@ test('a truncated stream ends with the tail of the spill file', () => {
 test('the tail is capped, so a huge log cannot flood the result', () => {
     const { stream } = collectStream(reader({ text: head, lossy: true, spillPath: spill, nextOffset: Buffer.byteLength(full) }), false);
     const tail = stream.text.split('前面省略')[1] ?? '';
-    assert.ok(tail.length <= SPILL_TAIL_CHARS + 64, 'tail stays under the cap: ' + tail.length);
+    assert.ok(tail.length <= TAIL_CHARS + 64, 'tail stays under the cap: ' + tail.length);
 });
 
 test('an untruncated stream is untouched', () => {
@@ -41,3 +42,17 @@ test('a missing spill file leaves the result exactly as it was', () => {
 });
 
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+// The fast path (persistent shell) keeps its output in memory, so it needs the same treatment
+// without a spill file: the head keeps its room, the tail is added under the same marker.
+test('an in-memory stream keeps the end of its output, not just the start', () => {
+    const body = Array.from({ length: 20000 }, (_, index) => 'line ' + (index + 1)).join('\n');
+    const shown = withTail(body, 128 * 1024);
+    assert.ok(shown.length <= 128 * 1024 + 8, 'the result stays inside the cap: ' + shown.length);
+    assert.match(shown, /前面省略/);
+    assert.ok(shown.trimEnd().endsWith('line 20000'), 'the last line survives: ' + shown.slice(-40));
+    assert.ok(shown.startsWith('line 1\n'), 'the first line survives too');
+});
+
+test('a stream inside the cap is returned untouched', () => {
+    assert.equal(withTail('short\n', 1024), 'short\n');
+});
