@@ -120,3 +120,34 @@ test('the dead-parent memory decays so a later call may try again', async () => 
     assert.equal(spawns, 2);
     subject.close();
 });
+
+/** The host validates every spawn spec; a parent spawn without a deadline never starts. */
+function strictHostSubprocess(onSpawn) {
+    return {
+        spawn(spec) {
+            if (!(Number.isFinite(spec.graceMs) && spec.graceMs > 0)) {
+                throw new Error("subprocess graceMs must be a positive finite number no greater than 2147483647");
+            }
+            onSpawn?.(spec);
+            const stdout = new EventEmitter();
+            return {
+                stdin: { write() { setTimeout(() => stdout.emit("data", Buffer.from("\u00010\u0002")), 5); } },
+                stdout,
+                stderr: new EventEmitter(),
+                kill() {},
+                done: new Promise(() => {}),
+            };
+        },
+    };
+}
+
+test('the parent spawn carries the deadline the host requires', async () => {
+    let seen;
+    const root = tempRoot();
+    const subject = createPersistentBash({ subprocess: strictHostSubprocess((spec) => { seen = spec; }), binary: "/bin/bash", tempRoot: root });
+    const answer = await subject.run({ argv: ["/bin/bash", "-c", "echo hi"], cwd: root, env: {}, timeoutMs: 1000 });
+    assert.equal(answer.exitCode, 0);
+    assert.equal(seen.graceMs, 1000);
+    subject.close();
+});
+
