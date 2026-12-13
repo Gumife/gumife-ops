@@ -124,7 +124,7 @@ export const MUTATIONS = [
         id: 'export-budget',
         what: 'the export budget is exceeded',
         file: 'test/local/public-surface.test.mjs',
-        find: 'const BUDGET = 934;',
+        find: 'const BUDGET = 936;',
         replace: 'const BUDGET = 800;',
         command: ['--test', 'test/local/public-surface.test.mjs'],
         gate: 'the export surface stays inside its budget',
@@ -388,6 +388,15 @@ export const MUTATIONS = [
         replace: 'const nextOffset = value.nextOffset;',
         command: ['--test', 'test/local/read-spill.test.mjs'],
         gate: 'a spilled receipt resumes where its preview ends, not past the dropped rows',
+    },
+    {
+        id: 'bash-tail-dropped',
+        what: 'a truncated command output keeps only the head, so the lines that explain the failure are missing',
+        file: 'lib/shells/execution.js',
+        find: "const tail = read.lossy === true ? tailOf(read.spillPath, Buffer.byteLength(text)) : '';",
+        replace: "const tail = '';",
+        command: ['--test', 'test/local/bash-output-tail.test.mjs'],
+        gate: 'a truncated stream ends with the tail of the spill file',
     },
 
     {
