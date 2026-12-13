@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 
 /// Shared bound for file reads and proposed write/replacement content.
 pub const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
+/// Ceiling for the windowed reader: one pass for the revision, one for the lines.
+pub const MAX_STREAM_BYTES: u64 = 512 * 1024 * 1024;
 /// Ceiling for one worker response. The host collects worker stdout with
 /// `maxBytes: 128 * 1024` and turns a lossy read into `OUTPUT_LIMIT` plus
 /// `effectState: "unknown"`, so a response that overflows is reported to the model
@@ -231,8 +233,26 @@ fn inspect_args(
     if args.view != "text" {
         return Err(Failure::new("INVALID_ARGUMENT", "view must be text or hex"));
     }
-    let prepared = load_inspection(&args.path)?;
-    inspect_prepared(args, prepared, budget, include_path, capture)
+    // Decide by size before reading: a log too large for memory is streamed, never loaded.
+    let path = target(&args.path, false)?;
+    if !path.is_file() {
+        return Err(Failure::new(
+            "INVALID_ARGUMENT",
+            "path is a directory; choose a file, or list directory entries with the shell",
+        ));
+    }
+    let size = std::fs::metadata(&path)?.len();
+    if size > MAX_FILE_BYTES {
+        if size > MAX_STREAM_BYTES {
+            return Err(Failure::new(
+                "OUTPUT_LIMIT",
+                "file exceeds the 512 MiB windowed-read budget",
+            ));
+        }
+        return inspect_large(path, args, budget, include_path, capture);
+    }
+    let bytes = read_bytes(&path)?;
+    inspect_prepared(args, PreparedInspection { path, bytes }, budget, include_path, capture)
 }
 
 fn inspect_hex(args: InspectArgs, include_path: bool) -> Result<Value> {
@@ -309,6 +329,54 @@ fn decode_text(bytes: &[u8]) -> Result<(String, bool)> {
         text.push(unit.map_err(|_| Failure::new("ERR_INVALID_ENCODING", "UTF-16 text has an unpaired surrogate"))?);
     }
     Ok((text, true))
+}
+/// A file too large to hold in memory, read as a window: the whole file is streamed once for the
+/// revision and line count, then once more for the requested lines. Memory stays flat, so a log of
+/// any size is readable as long as the budget allows the scan.
+fn inspect_large(
+    path: PathBuf,
+    args: InspectArgs,
+    budget: usize,
+    include_path: bool,
+    capture: Option<(&ops_protocol::capture::OutputSink, bool)>,
+) -> Result<Value> {
+    let mut file = open_existing(&path)?;
+    let facts = stream_facts(&mut file, None)?;
+    let total = facts.line_count.unwrap_or(0) as usize;
+    file.seek(SeekFrom::Start(0))?;
+    let mut reader = std::io::BufReader::new(file);
+    let mut lines = Vec::new();
+    let mut buffer = String::new();
+    let mut number = 0usize;
+    while lines.len() < args.limit {
+        buffer.clear();
+        let read = std::io::BufRead::read_line(&mut reader, &mut buffer)
+            .map_err(|_| Failure::new("ERR_INVALID_ENCODING", "File is not valid UTF-8"))?;
+        if read == 0 {
+            break;
+        }
+        number += 1;
+        if number < args.offset {
+            continue;
+        }
+        let text = buffer.trim_end_matches(['\n', '\r']);
+        lines.push(json!({"path":path,"line":number,"text":text}));
+    }
+    let mut facts_value = json!({"revision":facts.revision,"bytes":facts.bytes,"lineCount":facts.line_count});
+    if include_path {
+        facts_value["path"] = json!(path);
+    }
+    Ok(output::bounded(
+        lines,
+        total,
+        args.offset.saturating_sub(1),
+        args.offset,
+        total,
+        false,
+        facts_value,
+        budget,
+        capture,
+    ))
 }
 fn inspect_prepared(
     args: InspectArgs,
