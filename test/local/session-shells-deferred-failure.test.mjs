@@ -116,16 +116,23 @@ const attachPlugin = (calls) => (factory) => {
 };
 
 test('a throwing deferred reconcile is logged instead of thrown into the host', async () => {
-    let throws = false;
+    // The gate itself is guarded (session-shells-gate-failure covers that), so this test reaches
+    // the deferred catch through the pass's other unguarded host read: the mask branch asks
+    // `ctx.get('tools')` for a session the gate denies.
+    let blowUp = false;
     let gateCalls = 0;
-    const gate = { allows: () => { gateCalls += 1; if (throws) throw new Error('mode resolution blew up'); return true; } };
+    const gate = { allows: () => { gateCalls += 1; return false; } };
     const { ctx, handlers, warnings } = fakeRow();
+    const readService = ctx.get;
+    ctx.get = (name) => { if (blowUp && name === 'tools') throw new Error('mode resolution blew up'); return readService(name); };
     const mounted = mountSessionBash(ctx, CONFIG, SHELLS, gate);
     assert.equal(typeof mounted?.reloadBash, 'function', 'the row mounted');
     const calls = { count: 0 };
     const agent = fakeAgent('agent-1', 'session-1', attachPlugin(calls));
-    throws = true;
     await handlers.get('agent/created')({ agent });
+    await tick();
+    blowUp = true;
+    handlers.get('session/event')({}, { type: 'sandbox/mode' });
     await tick();
     const failed = warnings.filter(message => message.includes('deferred bash reconcile failed'));
     assert.equal(failed.length, 1, 'the failure is reported once: ' + JSON.stringify(warnings));
@@ -134,7 +141,7 @@ test('a throwing deferred reconcile is logged instead of thrown into the host', 
     const failedRows = rows.filter(row => row.reason === 'deferred-failed' && row.site === 'shell:reconcile');
     assert.equal(failedRows.length, 1, 'the failure reaches the ledger once: ' + JSON.stringify(rows));
     assert.ok(String(failedRows[0].note ?? '').includes('mode resolution blew up'), 'and the row carries the cause: ' + JSON.stringify(failedRows[0]));
-    throws = false;
+    blowUp = false;
     const before = gateCalls;
     handlers.get('session/event')({}, { type: 'sandbox/mode' });
     await tick();
