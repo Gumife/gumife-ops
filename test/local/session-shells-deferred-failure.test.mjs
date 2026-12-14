@@ -20,7 +20,12 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-process.env.DSH_OPS_PUBLICATION_LOG = '0';
+// Records go to a per-run file instead of the real sink, so this file can read one back: the
+// class a deferred pass records has to travel with the message that caused it, or the row only
+// says 'something threw'.
+const recordDir = mkdtempSync(path.join(os.tmpdir(), 'dsh-ops-publication-'));
+const recordFile = path.join(recordDir, 'publication.jsonl');
+process.env.DSH_OPS_PUBLICATION_LOG = recordFile;
 const { createPublicationLog, REASONS, LAYERS } = await import('../../lib/publication/publication-ledger.js');
 const { mountSessionBash } = await import('../../lib/session-shells.js');
 
@@ -69,6 +74,10 @@ test('every direct publicationRecord call names a reason and layer the ledger ke
                 offenders.push(where + ' -> reason ' + JSON.stringify(reason));
             if (layer !== undefined && !LAYERS.includes(layer))
                 offenders.push(where + ' -> layer ' + JSON.stringify(layer));
+            // A deferred failure with no message is undiagnosable by construction: the class
+            // says a pass threw, and nothing says which call did it.
+            if (reason === 'deferred-failed' && !/note:\s*\S/u.test(body))
+                offenders.push(where + ' -> deferred-failed without note');
         }
     }
     assert.ok(sites >= 10, 'the scan found the call sites: ' + sites);
@@ -121,6 +130,10 @@ test('a throwing deferred reconcile is logged instead of thrown into the host', 
     const failed = warnings.filter(message => message.includes('deferred bash reconcile failed'));
     assert.equal(failed.length, 1, 'the failure is reported once: ' + JSON.stringify(warnings));
     assert.ok(failed[0].includes('mode resolution blew up'), 'and it keeps the cause: ' + failed[0]);
+    const rows = readFileSync(recordFile, 'utf8').trim().split(String.fromCharCode(10)).map(line => JSON.parse(line));
+    const failedRows = rows.filter(row => row.reason === 'deferred-failed' && row.site === 'shell:reconcile');
+    assert.equal(failedRows.length, 1, 'the failure reaches the ledger once: ' + JSON.stringify(rows));
+    assert.ok(String(failedRows[0].note ?? '').includes('mode resolution blew up'), 'and the row carries the cause: ' + JSON.stringify(failedRows[0]));
     throws = false;
     const before = gateCalls;
     handlers.get('session/event')({}, { type: 'sandbox/mode' });
