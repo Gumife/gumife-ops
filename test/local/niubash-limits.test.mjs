@@ -5,9 +5,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { payloadTempBase } from "./payload-temp.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const niu = join(root, "runtime", `${process.platform}-${process.arch}`, "niubash", "niu.exe");
@@ -18,11 +18,16 @@ function run(code, temp) {
     return spawnSync(niu, ["-c", code], { encoding: "utf8", env: { ...process.env, TEMP: temp, TMP: temp } });
 }
 
+/** niu writes through TEMP itself, so niu decides where the fixture may live; <() is the probe. */
+function niuBase() {
+    return payloadTempBase((directory) => run("grep hi <(echo hi)", directory).status === 0, "niu");
+}
+
 // The payload builds /dev/fd/N for <( ) under the Windows TEMP variable, so a confined shell whose
 // TEMP is a POSIX path such as /tmp gets no path at all. Both halves are pinned: the claim is about
 // where it writes, not about a missing feature.
 test("process substitution works when TEMP is writable and fails when it is not", { skip }, () => {
-    const dir = mkdtempSync(join(tmpdir(), "ops-niu-procsub-"));
+    const dir = mkdtempSync(join(niuBase(), "ops-niu-procsub-"));
     try {
         const ok = run("grep hi <(echo hi)", dir);
         assert.equal(ok.status, 0, "with a writable TEMP <( ) is a real path: " + (ok.stderr ?? ""));
@@ -37,7 +42,7 @@ test("process substitution works when TEMP is writable and fails when it is not"
 });
 
 test("sort follows the same rule: a writable TEMP or no sort at all", { skip }, () => {
-    const dir = mkdtempSync(join(tmpdir(), "ops-niu-sort-"));
+    const dir = mkdtempSync(join(niuBase(), "ops-niu-sort-"));
     try {
         const ok = run("printf 'b\\nA\\n' | sort | tr '\\n' ','", dir);
         assert.equal(ok.status, 0, "a writable TEMP is enough: " + (ok.stderr ?? ""));
