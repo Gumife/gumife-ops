@@ -94,6 +94,15 @@ export const MUTATIONS = [
         gate: 'missing capability evidence is re-probed',
     },
     {
+        id: 'receipt-merge-lost',
+        what: 'a stage writes a receipt that forgets the hand-written provenance',
+        file: 'lib/execution/provenance.js',
+        find: 'return { ...existing, ...owned };',
+        replace: 'return { ...owned };',
+        command: ['--test', 'test/local/provenance-receipt-merge.test.mjs'],
+        gate: 'a written receipt keeps its provenance',
+    },
+    {
         id: 'release-provenance',
         what: 'a runtime payload stops matching its receipt',
         file: 'runtime/win32-x64/provenance.json',
