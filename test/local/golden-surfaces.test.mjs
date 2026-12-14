@@ -9,10 +9,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { payloadTempBase } from './payload-temp.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const WORKER = path.join(ROOT, 'runtime', process.platform + '-' + process.arch, process.platform === 'win32' ? 'dsh-ops-worker.exe' : 'dsh-ops-worker');
@@ -22,12 +22,28 @@ const usable = existsSync(WORKER) && process.platform === 'win32';
 
 /** Fixture tree every case starts from. Same bytes on every run, so goldens can be compared. */
 function fixture() {
-    const root = mkdtempSync(path.join(os.tmpdir(), 'dsh-ops-golden-'));
+    const root = mkdtempSync(path.join(goldenBase(), 'dsh-ops-golden-'));
     mkdirSync(path.join(root, 'sub'), { recursive: true });
     writeFileSync(path.join(root, 'a.txt'), 'alpha\nbeta\ngamma\n');
     writeFileSync(path.join(root, 'sub', 'b.txt'), 'beta in sub\n');
     writeFileSync(path.join(root, 'table.csv'), 'name,score\na,1\nb,2\n');
     return root;
+}
+
+/** The worker has to write these samples itself, so the worker decides where the fixture may live. */
+function goldenBase() {
+    return payloadTempBase((directory) => {
+        const outcome = spawnSync(WORKER, [], { input: frame(directory, 'write_file', { path: path.join(directory, 'probe.txt'), content: 'probe\n', expectedRevision: 'absent' }), encoding: 'utf8' });
+        if (outcome.status !== 0)
+            return false;
+        try {
+            return JSON.parse(outcome.stdout).status === 'completed';
+        }
+        catch {
+            // A frame the payload could not parse is not proof of a writable directory.
+            return false;
+        }
+    }, 'golden');
 }
 
 function frame(root, tool, args, readOnly = false) {
