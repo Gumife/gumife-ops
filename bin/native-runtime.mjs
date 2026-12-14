@@ -21,7 +21,7 @@ import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { PLATFORMS, PACKAGE_ROOT, workerName } from '../lib/execution/runtime.js'
-import { provenanceVerdict } from '../lib/execution/provenance.js'
+import { buildReceipt, provenanceVerdict } from '../lib/execution/provenance.js'
 const { values, positionals } = parseArgs({ options: { input: {type:'string'}, root: {type:'string'}, platform: {type:'string'}, staged: {type:'boolean'} }, allowPositionals:true })
 const command = positionals[0] ?? 'check'
 if (command !== 'stage' && command !== 'check') throw Error('Expected stage or check')
@@ -57,6 +57,9 @@ const targets = values.platform
 if (values.staged && targets.length === 0) throw Error('No staged native runtime under runtime/; run npm run build:ptc on the target platform first')
 if (targets.some(t=>!PLATFORMS.includes(t))) throw Error('Unsupported target')
 const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+// The date a build ran is a local calendar fact: an ISO string would report yesterday for any
+// build after local midnight in a timezone east of UTC.
+const localDate = () => { const now = new Date(); return [now.getFullYear(), String(now.getMonth()+1).padStart(2,'0'), String(now.getDate()).padStart(2,'0')].join('-') }
 for (const target of targets) {
   const name = workerName(target.split('-')[0])
   const directory = path.join(root,'runtime',target), destination = path.join(directory,name)
@@ -68,7 +71,13 @@ for (const target of targets) {
     fs.mkdirSync(directory,{recursive:true})
     fs.copyFileSync(source,destination)
     if (!target.startsWith('win32-')) fs.chmodSync(destination,0o755)
-    fs.writeFileSync(path.join(directory,'provenance.json'),JSON.stringify({version,target,executable:name,sha256:hash(destination),source:'native/Cargo.lock + native/src + native/windows-metadata; original MIT Rust core'},null,2)+'\n')
+    // A receipt carries hand-written provenance the build cannot derive (upstream origin, toolchain,
+    // the note naming which upstream commits were ported). Replacing the whole file deleted that on
+    // every stage, so this reads what is there and lets the built facts override only their own keys.
+    const receiptPath = path.join(directory,'provenance.json')
+    const previous = fs.existsSync(receiptPath) ? readJson(receiptPath,`runtime provenance for ${target}`) : null
+    const owned = {version,target,executable:name,sha256:hash(destination),staged_at:localDate(),source:'native/Cargo.lock + native/src + native/windows-metadata + native/crates; original MIT Rust core'}
+    fs.writeFileSync(receiptPath,JSON.stringify(buildReceipt(previous,owned),null,2)+'\n')
   } else if (command !== 'check') throw Error('Expected stage or check')
   const receiptPath = path.join(directory,'provenance.json')
   // `check` without a scope demands every declared target, so on a one-host source
