@@ -133,8 +133,9 @@ export const MUTATIONS = [
         id: 'export-budget',
         what: 'the export budget is exceeded',
         file: 'test/local/public-surface.test.mjs',
-        find: 'const BUDGET = 940;',
-        replace: 'const BUDGET = 800;',
+        // Anchor on the assignment, not on a number: bumping the budget used to strand this entry.
+        find: 'const BUDGET = ',
+        replace: 'const BUDGET = 1; // ',
         command: ['--test', 'test/local/public-surface.test.mjs'],
         gate: 'the export surface stays inside its budget',
     },    {
@@ -492,27 +493,33 @@ async function main() {
         let outcome = 'survived';
         let detail = '';
         try {
-            let next;
+            let next = null;
             if (item.find === undefined) {
                 next = original + (item.append ?? '');
             }
             else {
                 const hits = original.split(item.find).length - 1;
+                // A missing anchor is not a caught mutation: the file it names drifted, so this
+                // entry stopped testing anything. Continuing here used to skip the push below, which
+                // dropped the entry from the results entirely and let the run exit 0 with a mutation
+                // that never executed (export-budget, 2026-12-15). Report it as a harness error.
                 if (hits !== 1) {
                     outcome = 'harness-error';
                     detail = 'anchor occurs ' + hits + ' times in ' + item.file;
-                    continue;
                 }
-                next = original.split(item.find).join(item.replace);
+                else
+                    next = original.split(item.find).join(item.replace);
             }
-            writeFileSync(file, next);
-            const gate = runCommand(item.command);
-            if (gate.status === 0) {
-                detail = 'the gate passed on broken input';
-            }
-            else {
-                outcome = 'caught';
-                detail = firstFailureLine(gate.output) ?? 'exit ' + gate.status;
+            if (next !== null) {
+                writeFileSync(file, next);
+                const gate = runCommand(item.command);
+                if (gate.status === 0) {
+                    detail = 'the gate passed on broken input';
+                }
+                else {
+                    outcome = 'caught';
+                    detail = firstFailureLine(gate.output) ?? 'exit ' + gate.status;
+                }
             }
         }
         finally {
