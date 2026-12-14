@@ -462,7 +462,7 @@ impl Scan {
     pub fn walk<F>(
         &mut self,
         root: &Path,
-        patterns: &[String],
+        patterns: &patterns::Patterns,
         request: &Request,
         mut each: F,
     ) -> Result<()>
@@ -474,9 +474,6 @@ impl Scan {
         self.deny = Some(request.deny_index());
         let started = self.profile.start();
         let result = (|| {
-            let compiled = self.profile.start();
-            let patterns = patterns::Patterns::new(patterns);
-            self.profile.record("globCompile", compiled);
             request.authorize_path(root)?;
             if !self.running() {
                 return Ok(());
@@ -493,7 +490,7 @@ impl Scan {
                 return each(root, &meta, self);
             }
             let directory = target.parent.open_dir_nofollow(&target.name)?;
-            self.visit(root, root, directory, 0, &patterns, request, &mut each)
+            self.visit(root, root, directory, 0, patterns, request, &mut each)
         })();
         self.profile.record("walkTotal", started);
         // Release the cached directory handle: holding it would deny a rename or
@@ -535,7 +532,7 @@ impl Scan {
         &mut self,
         root: &Path,
         source: &dyn FsDataSource,
-        patterns: &[String],
+        patterns: &patterns::Patterns,
         request: &Request,
         mut each: F,
     ) -> Result<SourceKind>
@@ -580,7 +577,7 @@ impl Scan {
     fn apply_batch<F>(
         &mut self,
         root: &Path,
-        patterns: &[String],
+        patterns: &patterns::Patterns,
         batch: &candidates::Batch,
         each: &mut F,
     ) -> Result<()>
@@ -589,9 +586,6 @@ impl Scan {
     {
         // `walk_indexed` authorized `root` before the source was consulted; do
         // not re-check here, so the decision happens exactly once.
-        let compiled = self.profile.start();
-        let patterns = patterns::Patterns::new(patterns);
-        self.profile.record("globCompile", compiled);
         self.entries += batch.entries;
         // A truncated (or oversized) source still lists the rows it has; only
         // after they are applied is the answer marked incomplete, exactly like
@@ -650,7 +644,7 @@ impl Scan {
         display: &Path,
         directory: cap_std::fs::Dir,
         depth: usize,
-        patterns: &patterns::Patterns<'_>,
+        patterns: &patterns::Patterns,
         request: &Request,
         each: &mut F,
     ) -> Result<()>

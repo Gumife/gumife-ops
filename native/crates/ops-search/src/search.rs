@@ -37,7 +37,7 @@ fn cursor_for(
 fn walk_request<F>(
     scan: &mut Scan,
     root: &Path,
-    patterns: &[String],
+    patterns: &patterns::Patterns,
     request: &Request,
     allow_index: bool,
     source: Option<&dyn FsDataSource>,
@@ -515,7 +515,7 @@ mod include_hidden_tests {
 
         let walked = files_for(
             fixture.root.to_str().unwrap(),
-            &["**/*.ts".to_string()],
+            &crate::patterns::test_patterns(&["**/*.ts"]),
             &fixture.request("replace", json!({"pattern": "x", "replacement": "y"})),
         )
         .unwrap();
@@ -580,6 +580,12 @@ fn glob_with(request: &Request, source: Option<&dyn FsDataSource>) -> Result<Val
             "kind must be file, directory or all",
         ));
     }
+    // Compiled before the root is opened, so a malformed entry is refused as
+    // INVALID_ARGUMENT instead of walking the tree and matching nothing.
+    let mut scan = Scan::new();
+    let compiled = scan.profile.start();
+    let patterns = patterns::Patterns::compile("pattern", &args.pattern)?;
+    scan.profile.record("globCompile", compiled);
     let root = target(&args.path, false)?;
     reject_internal_root(&root)?;
     if !root.is_dir() {
@@ -589,7 +595,6 @@ fn glob_with(request: &Request, source: Option<&dyn FsDataSource>) -> Result<Val
         ));
     }
     let (cursor, expected) = cursor_for(request, args.offset, args.continuation.as_deref())?;
-    let mut scan = Scan::new();
     scan.include_directories = matches!(args.kind.as_str(), "directory" | "all");
     scan.include_hidden = args.include_hidden;
     let allow_index = !scan.include_directories;
@@ -597,7 +602,7 @@ fn glob_with(request: &Request, source: Option<&dyn FsDataSource>) -> Result<Val
     let used = walk_request(
         &mut scan,
         &root,
-        &args.pattern,
+        &patterns,
         request,
         allow_index,
         source,
@@ -730,10 +735,14 @@ fn grep_with(request: &Request, source: Option<&dyn FsDataSource>) -> Result<Val
         .multi_line(args.multiline)
         .build()
         .map_err(|error| Failure::new("INVALID_ARGUMENT", error))?;
+    // The same preflight for `glob`: a malformed filter never reaches the walk.
+    let mut scan = Scan::new();
+    let compiled = scan.profile.start();
+    let patterns = patterns::Patterns::compile("glob", &args.glob)?;
+    scan.profile.record("globCompile", compiled);
     let root = target(&args.path, false)?;
     reject_internal_root(&root)?;
     let (cursor, expected) = cursor_for(request, args.offset, args.continuation.as_deref())?;
-    let mut scan = Scan::new();
     scan.include_hidden = args.include_hidden;
     // A content search reads every file it is handed, so the walk reads each directory's
     // matching files ahead of the visitor instead of after it.
@@ -752,7 +761,7 @@ fn grep_with(request: &Request, source: Option<&dyn FsDataSource>) -> Result<Val
     let used = walk_request(
         &mut scan,
         &root,
-        &args.glob,
+        &patterns,
         request,
         false,
         source,
