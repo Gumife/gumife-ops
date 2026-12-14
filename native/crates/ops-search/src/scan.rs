@@ -335,7 +335,7 @@ impl Scan {
         display: &Path,
         names: &[(String, Option<crate::EntryAttributes>)],
         root: &Path,
-        patterns: &patterns::Patterns<'_>,
+        patterns: &patterns::Patterns,
         request: &Request,
     ) {
         const MIN_TASKS: usize = 4;
