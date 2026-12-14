@@ -967,10 +967,13 @@ fn preload_matches(scan: &mut Scan, root: &Path, args: &GrepArgs, request: &Requ
     // directory whose handle was already replaced costs a slower open instead of no preload.
     let mut tasks: Vec<(Option<cap_std::fs::Dir>, String, PathBuf)> = Vec::new();
     let mut budget: u64 = 0;
+    // The probe walk shares the request's compiled patterns: compiling them once here keeps a
+    // malformed entry failing the whole call instead of only the preload.
+    let compiled = patterns::Patterns::compile("glob", &args.glob)?;
     let complete = walk_request(
         &mut probe,
         root,
-        &args.glob,
+        &compiled,
         request,
         false,
         None,
