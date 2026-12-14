@@ -22,7 +22,10 @@ import { test } from 'node:test';
 // budget is a token estimate now, and both halves are named so a test can derive the byte threshold
 // instead of hard-coding 48 KiB. 933 -> 934: the host adapter exports `projectedNames()`, the one
 // place that may read the registry's enumeration view.
-const BUDGET = 940;
+// 940 -> 941: lib/execution/provenance.js exports `buildReceipt`, the one place that decides which
+// receipt fields a build replaces and which hand-written ones survive; bin/native-runtime.mjs and
+// test/local/provenance-receipt-merge.test.mjs both call it, so it is named rather than inlined.
+const BUDGET = 941;
 const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 const DECLARATION = /^export\s+(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_$]+)/gm;
 
