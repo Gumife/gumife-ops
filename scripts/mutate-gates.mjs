@@ -112,6 +112,15 @@ export const MUTATIONS = [
         gate: 'a running batch keeps its record',
     },
     {
+        id: 'preset-identity-stale',
+        what: 'the preset resolver never asks the recorded selection, so a lagging projection wins',
+        file: 'lib/consumer/identity.js',
+        find: "if (entry && entry.meta?.error !== true && typeof entry.value === 'string' && entry.value !== '')",
+        replace: 'if (false)',
+        command: ['--test', 'test/local/preset-identity-sources.test.mjs'],
+        gate: 'the recorded selection answers before the projection',
+    },
+    {
         id: 'receipt-merge-lost',
         what: 'a stage writes a receipt that forgets the hand-written provenance',
         file: 'lib/execution/provenance.js',
