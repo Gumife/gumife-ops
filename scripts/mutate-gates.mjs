@@ -220,6 +220,15 @@ export const MUTATIONS = [
         gate: 'nothing to run is a skip, not a broken gate',
     },
     {
+        id: 'unchanged-without-tree',
+        what: 'a digest that hashed only the script still excuses a rerun',
+        file: 'lib/components/delivery-gate/index.js',
+        find: "            && observed?.scope === 'script+git'",
+        replace: '            && true',
+        command: ['--test', 'test/local/delivery-gate-digest.test.mjs'],
+        gate: 'a digest that only covers the script never skips a rerun',
+    },
+    {
         id: 'verdict-stamp',
         what: 'a verdict no longer records the commit it judged',
         file: 'lib/delivery-gate/verdict-log.js',
