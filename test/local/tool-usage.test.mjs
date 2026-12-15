@@ -41,7 +41,7 @@ test('the summary counts outcomes, repeats and characters per API', () => {
     assert.equal(summary.calls, 4);
     assert.equal(summary.repeats, 1);
     assert.deepEqual(summary.apis.map(row => row.api), ['grep', 'stat']);
-    assert.deepEqual(summary.apis[0], { api: 'grep', calls: 3, ok: 2, partial: 0, failed: 1, repeats: 1, outChars: 250, inChars: 30, ms: 0, statuses: { completed: 2, error: 1 } });
+    assert.deepEqual(summary.apis[0], { api: 'grep', calls: 3, ok: 2, partial: 0, failed: 1, repeats: 1, outChars: 250, inChars: 30, ms: 0, statuses: { completed: 2, error: 1 }, codes: {} });
 });
 
 test('the same call is a repeat only inside the window', () => {

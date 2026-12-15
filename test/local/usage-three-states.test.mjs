@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readUsage, recordUsage, summarizeUsage, usagePath } from '../../lib/kernel/tool-usage.js';
+import { outcomeFailure, readUsage, recordUsage, summarizeUsage, usagePath } from '../../lib/kernel/tool-usage.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -16,6 +16,25 @@ const rows = [
     { api: 'inspect_local_file', status: 'error', ok: false, partial: false, failed: true, ms: 1 },
 ];
 
+test('a failed call records the code and phase it died with', () => {
+    const failure = { status: 'error', error: { code: 'NOT_FOUND', phase: 'preflight', message: 'no such file' } };
+    assert.deepEqual(outcomeFailure(failure), { code: 'NOT_FOUND', phase: 'preflight' });
+    assert.deepEqual(outcomeFailure({ status: 'completed', matched: 3 }), {}, 'a success names no failure');
+    assert.deepEqual(outcomeFailure({ status: 'partial', error: { code: 'RESULT_PARTIAL' } }), { code: 'RESULT_PARTIAL' }, 'a partial may still name one');
+    assert.deepEqual(outcomeFailure(undefined), {});
+});
+
+test('a recorded failure line carries its code, and the summary counts it', () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'ops-usage-codes-'));
+    recordUsage({ api: 'glob', status: 'error', ok: false, partial: false, failed: true, ms: 5, ...outcomeFailure({ status: 'error', error: { code: 'INVALID_ARGUMENT', phase: 'preflight' } }) }, { home });
+    recordUsage({ api: 'glob', status: 'error', ok: false, partial: false, failed: true, ms: 5, ...outcomeFailure({ status: 'error', error: { code: 'INVALID_ARGUMENT', phase: 'preflight' } }) }, { home });
+    recordUsage({ api: 'glob', status: 'completed', ok: true, partial: false, failed: false, ms: 5 }, { home });
+    const written = readUsage(usagePath(home));
+    assert.deepEqual(written.filter(row => row.status === 'error').map(row => row.code), ['INVALID_ARGUMENT', 'INVALID_ARGUMENT']);
+    assert.equal(written[2].code, undefined, 'a success writes no code field at all');
+    const summary = summarizeUsage(written).apis[0];
+    assert.deepEqual(summary.codes, { INVALID_ARGUMENT: 2 });
+});
 test('a paged call is not a failure', () => {
     const summary = summarizeUsage(rows);
     const row = summary.apis[0];

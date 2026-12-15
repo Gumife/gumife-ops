@@ -148,6 +148,15 @@ export const MUTATIONS = [
         gate: 'a note names the frame that threw, in front of the message',
     },
     {
+        id: 'usage-code-dropped',
+        what: 'a failed call records no code again',
+        file: 'lib/kernel/tool-usage.js',
+        find: '    return { ...(code === undefined ? {} : { code }), ...(phase === undefined ? {} : { phase }) };',
+        replace: '    return {};',
+        command: ['--test', 'test/local/usage-three-states.test.mjs'],
+        gate: 'a failed call records the code and phase it died with',
+    },
+    {
         id: 'deferred-teardown-hidden',
         what: 'a deferred failure at teardown counts as an unexpected error again',
         file: 'lib/cli/doctor.js',
