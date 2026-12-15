@@ -149,6 +149,25 @@ test('a throwing deferred reconcile is logged instead of thrown into the host', 
     assert.equal(warnings.filter(message => message.includes('deferred bash reconcile failed')).length, 1);
 });
 
+test('an Agent whose injected scope is retired is skipped, not thrown from', async () => {
+    // The retired scope throws on the first service read, and the publish loop reads `entry.ctx.tools`
+    // before it can decide anything: the production row named that line, `at reconcilePass (session-shells.js:336)`.
+    const retired = () => new Proxy({ effect: (fn) => { const d = fn(); return typeof d === 'function' ? d : () => { }; }, get: () => undefined }, {
+        get: (target, key) => { if (key === 'tools') throw new Error('cannot get required service "tools" in inactive context'); const value = target[key]; return typeof value === 'function' ? value.bind(target) : value; },
+    });
+    const { ctx, handlers, warnings } = fakeRow();
+    const mounted = mountSessionBash(ctx, CONFIG, SHELLS, { allows: () => true });
+    const since = new Date().toISOString();
+    const attachRetired = (factory) => { factory({ inject: (_names, callback) => callback(retired()) }); return Promise.resolve(); };
+    const agent = fakeAgent('agent-retired', 'session-retired', attachRetired);
+    await handlers.get('agent/created')({ agent });
+    await tick();
+    assert.equal(await mounted.reloadBash(agent), false, 'a retired entry cannot answer for its bash layer');
+    await tick();
+    const fresh = readFileSync(recordFile, 'utf8').trim().split(String.fromCharCode(10)).filter(Boolean).map(line => JSON.parse(line)).filter(row => row.at >= since);
+    assert.deepEqual(fresh.filter(row => row.reason === 'deferred-failed'), [], 'one dead entry must not take the pass down');
+    assert.deepEqual(warnings.filter(message => message.includes('deferred bash reconcile failed')), []);
+});
 test('a plugin that refuses the attach leaves no entry behind to block the retry', async () => {
     let calls = 0;
     let ok = false;
