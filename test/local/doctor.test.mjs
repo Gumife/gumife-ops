@@ -154,6 +154,27 @@ test('only recent ledger errors count', () => {
     finally { box.cleanup(); }
 });
 
+test('a deferred failure at teardown is expected, one during a live session is not', () => {
+    const box = fixture();
+    try {
+        const now = Date.now();
+        const at = new Date(now - 600 * 1000).toISOString();
+        box.write('publication.jsonl', JSON.stringify({ at, kind: 'error', layer: 'shell', site: 'shell:reconcile', reason: 'deferred-failed', action: 'teardown', note: 'cannot get required service "tools" in inactive context' }) + '\n');
+        const tagged = check(box.run(), 'ledger');
+        assert.equal(tagged.state, 'ok', 'the shutdown signature is not a warning: ' + tagged.detail);
+        assert.match(tagged.detail, /expected teardown or cleanup refusals/);
+        // A row written before the producer tagged its failures still names the same fact in its note.
+        box.write('publication.jsonl', JSON.stringify({ at, kind: 'error', layer: 'shell', site: 'shell:reconcile', reason: 'deferred-failed', note: 'cannot get required service "tools" in inactive context' }) + '\n');
+        assert.equal(check(box.run(), 'ledger').state, 'ok', 'the legacy row is read the same way');
+        // A deferred failure with a different cause stays a warning.
+        box.write('publication.jsonl', JSON.stringify({ at, kind: 'error', layer: 'shell', site: 'shell:reconcile', reason: 'deferred-failed', note: 'reconcile threw: TypeError' }) + '\n');
+        const live = check(box.run(), 'ledger');
+        assert.equal(live.state, 'warn', 'a real deferred failure is still a warning');
+        assert.match(live.detail, /deferred-failed: reconcile threw: TypeError/);
+    }
+    finally { box.cleanup(); }
+});
+
 test('the last gate verdict decides, and a pass clears a warning', () => {
     const box = fixture();
     try {
@@ -227,7 +248,7 @@ test('a read-only cleanup refusal is expected, not an error', () => {
         box.write('publication.jsonl', JSON.stringify(refusal) + '\n' + JSON.stringify(refusal) + '\n');
         const ledger = check(box.run(), 'ledger');
         assert.equal(ledger.state, 'ok');
-        assert.match(ledger.detail, /2 expected read-only cleanup refusals/u);
+        assert.match(ledger.detail, /2 expected teardown or cleanup refusals/u);
     }
     finally { box.cleanup(); }
 });
@@ -243,7 +264,7 @@ test('a real error still warns and names itself beside the expected ones', () =>
         ].join('\n') + '\n');
         const ledger = check(box.run(), 'ledger');
         assert.equal(ledger.state, 'warn');
-        assert.match(ledger.detail, /^1 of \d+ recent records are errors \(1 expected read-only cleanup refusals not counted\)/u);
+        assert.match(ledger.detail, /^1 of \d+ recent records are errors \(1 expected teardown or read-only cleanup refusals not counted\)/u);
         assert.match(ledger.detail, /kernel:kernel:result cleanup-failed/u);
     }
     finally { box.cleanup(); }
