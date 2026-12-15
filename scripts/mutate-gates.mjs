@@ -157,6 +157,15 @@ export const MUTATIONS = [
         gate: 'a failed call records the code and phase it died with',
     },
     {
+        id: 'usage-no-rotation',
+        what: 'the usage ledger grows without bound again',
+        file: 'lib/kernel/tool-usage.js',
+        find: '        rotateIfNeeded(file);',
+        replace: '        void file;',
+        command: ['--test', 'test/local/usage-rotation.test.mjs'],
+        gate: 'an oversized ledger is rotated once, and the new line lands in the fresh file',
+    },
+    {
         id: 'entry-liveness-unchecked',
         what: 'a retired entry ctx is asked for its registration again and throws',
         file: 'lib/session-shells.js',
