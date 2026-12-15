@@ -124,7 +124,7 @@ export const MUTATIONS = [
         id: 'deferred-teardown-hidden',
         what: 'a deferred failure at teardown counts as an unexpected error again',
         file: 'lib/cli/doctor.js',
-        find: "    return record?.action === 'teardown' || /inactive context/u.test(String(record?.note ?? ''));",
+        find: "    return record?.reason === 'deferred-failed' && record?.action === 'teardown';",
         replace: '    return false;',
         command: ['--test', 'test/local/doctor.test.mjs'],
         gate: 'a teardown deferred failure is expected',
