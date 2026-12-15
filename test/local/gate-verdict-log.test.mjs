@@ -157,12 +157,27 @@ const harness = (dir, run, digest = () => ({ digest: 'd1', scope: 'script' })) =
 
 test('a pass is recorded with its digest, scope and duration', async () => {
     const dir = workspace();
-    const { records, agent, call } = harness(dir, async () => ({ ok: true, code: 0, seconds: 1.25, out: 'PASS' }));
+    const digest = () => ({ digest: 'd1', scope: 'script+git' });
+    const { records, agent, call } = harness(dir, async () => ({ ok: true, code: 0, seconds: 1.25, out: 'PASS' }), digest);
     await call({ agent, turn: 7 });
-    assert.deepEqual(records, [{ session: 's1', turn: 7, verdict: 'pass', scope: 'script', digest: 'd1', durationMs: 1250 }]);
-    // A second stop on an unchanged tree is its own verdict, not silence.
+    assert.deepEqual(records, [{ session: 's1', turn: 7, verdict: 'pass', scope: 'script+git', digest: 'd1', durationMs: 1250 }]);
+    // A second stop on a tree the digest actually watched is its own verdict, not silence.
     await call({ agent, turn: 7 });
     assert.equal(records[1].verdict, 'unchanged');
+    rmSync(dir, { recursive: true, force: true });
+});
+
+test('a script-only digest records a rerun, not an unchanged verdict', async () => {
+    // This workspace is not a git work tree, so its digest always looks like this and never
+    // proves the tree stayed put. Reporting `unchanged` here would excuse a tree nobody checked.
+    const dir = workspace();
+    let runs = 0;
+    const { records, agent, call } = harness(dir, async () => { runs += 1; return { ok: true, code: 0, seconds: 1, out: 'PASS' }; });
+    await call({ agent, turn: 7 });
+    // A new turn resets the gap, so the second observation reaches the run instead of the throttle.
+    await call({ agent, turn: 8 });
+    assert.equal(runs, 2, 'the acceptance ran again');
+    assert.deepEqual(records.map(r => r.verdict), ['pass', 'pass']);
     rmSync(dir, { recursive: true, force: true });
 });
 

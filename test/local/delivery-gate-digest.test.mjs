@@ -46,21 +46,34 @@ test('an unchanged digest skips the rerun', async () => {
     let runs = 0;
     const run = async () => { runs += 1; return { ok: true, broken: false, code: 0, out: '', seconds: 1, timedOut: false }; };
     const target = agent('s1');
-    await onTurnStopping(log, config, store.map, store.remember, { agent: target, signal: { aborted: false }, turn: 1 }, run, undefined, digestOf('d1'));
-    await onTurnStopping(log, config, store.map, store.remember, { agent: target, signal: { aborted: false }, turn: 2 }, run, undefined, digestOf('d1'));
+    await onTurnStopping(log, config, store.map, store.remember, { agent: target, signal: { aborted: false }, turn: 1 }, run, undefined, digestOf('d1', 'script+git'));
+    await onTurnStopping(log, config, store.map, store.remember, { agent: target, signal: { aborted: false }, turn: 2 }, run, undefined, digestOf('d1', 'script+git'));
     assert.equal(runs, 1, 'the second turn reuses the pass');
     assert.equal(store.map.get('s1').last.unchanged, true);
     assert.ok(log.messages.some(line => line.includes('UNCHANGED')), 'the skip is reported');
 });
 
+test('a digest that only covers the script never skips a rerun', async () => {
+    // This workspace is not a git work tree, so this is the shape its digest always has: the same
+    // bytes after an edit elsewhere. Skipping on it would report a pass for a tree nobody checked.
+    const store = state();
+    const log = ctx();
+    let runs = 0;
+    const run = async () => { runs += 1; return { ok: true, broken: false, code: 0, out: '', seconds: 1, timedOut: false }; };
+    const target = agent('s5');
+    for (const turn of [1, 2])
+        await onTurnStopping(log, config, store.map, store.remember, { agent: target, signal: { aborted: false }, turn }, run, undefined, digestOf('d1'));
+    assert.equal(runs, 2, 'a script-only digest is not evidence that the tree is unchanged');
+    assert.equal(store.map.get('s5').last.unchanged, undefined);
+});
 test('a changed digest runs again', async () => {
     const store = state();
     const log = ctx();
     let runs = 0;
     const run = async () => { runs += 1; return { ok: true, broken: false, code: 0, out: '', seconds: 1, timedOut: false }; };
     const target = agent('s2');
-    await onTurnStopping(log, config, store.map, store.remember, { agent: target, signal: { aborted: false }, turn: 1 }, run, undefined, digestOf('d1'));
-    await onTurnStopping(log, config, store.map, store.remember, { agent: target, signal: { aborted: false }, turn: 2 }, run, undefined, digestOf('d2'));
+    await onTurnStopping(log, config, store.map, store.remember, { agent: target, signal: { aborted: false }, turn: 1 }, run, undefined, digestOf('d1', 'script+git'));
+    await onTurnStopping(log, config, store.map, store.remember, { agent: target, signal: { aborted: false }, turn: 2 }, run, undefined, digestOf('d2', 'script+git'));
     assert.equal(runs, 2);
 });
 
