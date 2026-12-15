@@ -162,7 +162,7 @@ export const MUTATIONS = [
         file: 'lib/session-shells.js',
         find: '            if (!liveEntry(entry))',
         replace: '            if (!entry.ctx)',
-        command: ['--test', 'test/local/session-shells-deferred-failure.test.mjs'],
+        command: ['--test', 'test/local/session-shells-liveness-guard.test.mjs'],
         gate: 'an Agent whose injected scope is retired is skipped, not thrown from',
     },
     {
