@@ -22,6 +22,9 @@ import { test } from 'node:test';
 // budget is a token estimate now, and both halves are named so a test can derive the byte threshold
 // instead of hard-coding 48 KiB. 933 -> 934: the host adapter exports `projectedNames()`, the one
 // place that may read the registry's enumeration view.
+// 946 -> 947: lib/kernel/tool-usage.js exports `outcomeFailure`, the one place that decides which
+// failure fields a usage line keeps. Both writers (files.js, monitored.js) spread it, and the
+// summary counts the codes it produces.
 // 945 -> 946: lib/publication/deferred.js exports `deferredNote`, the one place that turns a
 // deferred failure into a note with the frame that threw in front of its message. Three catch
 // sites and doctor read the same text, so it is named rather than repeated inline.
@@ -35,7 +38,7 @@ import { test } from 'node:test';
 // 940 -> 941: lib/execution/provenance.js exports `buildReceipt`, the one place that decides which
 // receipt fields a build replaces and which hand-written ones survive; bin/native-runtime.mjs and
 // test/local/provenance-receipt-merge.test.mjs both call it, so it is named rather than inlined.
-const BUDGET = 946;
+const BUDGET = 947;
 const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 const DECLARATION = /^export\s+(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_$]+)/gm;
 
