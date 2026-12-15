@@ -3,8 +3,12 @@
 // selection itself, so it answers first and the projection answers last. The header is never a
 // live source (F306): it names the preset the session was created with.
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { declaredPreset, presetOf } from '../../lib/consumer/identity.js';
+import { readPresetSource } from '../../lib/presets/preset-source.js';
 
 const agent = () => ({
     ctx: {},
@@ -38,6 +42,27 @@ test('a registry that cannot compose falls through to the recorded selection, no
 
 const recorded = () => { const lines = []; return { lines, logger: { debug: (line) => lines.push(line) } }; };
 
+
+test('the answer is recorded where doctor can read it', () => {
+    // The logger is the natural place for this and this host persists none of it, so the wiring
+    // itself is the thing worth pinning: a session with an id must leave a record behind.
+    const root = mkdtempSync(join(tmpdir(), 'ops-preset-wire-'));
+    const previous = process.env.DSH_HOME;
+    process.env.DSH_HOME = root;
+    try {
+        const ctx = { get: (name) => ({ agentPresets: { composedPreset: () => 'ops-ptc' } })[name] };
+        const target = { ctx: {}, session: { id: 'session-wire', readonlyView() { return {}; } } };
+        assert.equal(presetOf(ctx, target), 'ops-ptc');
+        assert.equal(readPresetSource(process.env).sessions['session-wire'].source, 'agentPresets');
+    }
+    finally {
+        if (previous === undefined)
+            delete process.env.DSH_HOME;
+        else
+            process.env.DSH_HOME = previous;
+        rmSync(root, { recursive: true, force: true });
+    }
+});
 test('the answer names the source that gave it, once per session', () => {
     const { lines, logger } = recorded();
     const ctx = { get: (name) => ({ agentPresets: { composedPreset: () => 'ops-ptc' } })[name], logger };
