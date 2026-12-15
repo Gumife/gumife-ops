@@ -147,7 +147,6 @@ export const MUTATIONS = [
         command: ['--test', 'test/local/deferred-teardown.test.mjs'],
         gate: 'a note names the frame that threw, in front of the message',
     },
-    },
     {
         id: 'deferred-teardown-hidden',
         what: 'a deferred failure at teardown counts as an unexpected error again',
