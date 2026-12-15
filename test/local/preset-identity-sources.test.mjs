@@ -36,6 +36,39 @@ test('a registry that cannot compose falls through to the recorded selection, no
     assert.equal(presetOf(ctx, agent()), 'ops-ptc', 'the projection holds the previously accepted id');
 });
 
+const recorded = () => { const lines = []; return { lines, logger: { debug: (line) => lines.push(line) } }; };
+
+test('the answer names the source that gave it, once per session', () => {
+    const { lines, logger } = recorded();
+    const ctx = { get: (name) => ({ agentPresets: { composedPreset: () => 'ops-ptc' } })[name], logger };
+    const target = agent();
+    presetOf(ctx, target);
+    presetOf(ctx, target);
+    assert.deepEqual(lines, ['dsh-ops: preset identity answered by agentPresets'], 'a hot predicate speaks once');
+    presetOf(ctx, agent());
+    assert.equal(lines.length, 2, 'another session is another answer to report');
+});
+
+test('a fallback reports the source that actually answered', () => {
+    const { lines, logger } = recorded();
+    const ctx = {
+        get: (name) => ({
+            agentPresets: { composedPreset: () => { throw new Error('collected generation'); } },
+            sessionData: { getState: () => ({ value: 'ops-ptc', meta: { error: false } }) },
+            sessionProjections: { stateOf: () => 'ptc' },
+        })[name],
+        logger,
+    };
+    assert.equal(presetOf(ctx, agent()), 'ops-ptc');
+    assert.deepEqual(lines, ['dsh-ops: preset identity answered by sessionData']);
+});
+
+test('no live source is reported as its own answer, not as silence', () => {
+    const { lines, logger } = recorded();
+    const ctx = { get: () => undefined, logger };
+    assert.equal(presetOf(ctx, agent()), undefined);
+    assert.deepEqual(lines, ['dsh-ops: preset identity answered by none']);
+});
 test('a selection the session-data service marked failed is not adopted', () => {
     const ctx = ctxOf({
         sessionData: { getState: () => ({ value: 'ops-ptc', meta: { error: true } }) },
