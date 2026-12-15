@@ -121,6 +121,15 @@ export const MUTATIONS = [
         gate: 'the recorded selection answers before the projection',
     },
     {
+        id: 'preset-source-unreported',
+        what: 'the answer stops saying which source gave it',
+        file: 'lib/consumer/identity.js',
+        find: '    note(ctx, agent?.session, resolved.source);',
+        replace: '    void resolved;',
+        command: ['--test', 'test/local/preset-identity-sources.test.mjs'],
+        gate: 'the answer names the source that gave it',
+    },
+    {
         id: 'deferred-teardown-hidden',
         what: 'a deferred failure at teardown counts as an unexpected error again',
         file: 'lib/cli/doctor.js',

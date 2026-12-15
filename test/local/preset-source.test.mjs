@@ -68,7 +68,13 @@ test('F306 presetOf itself never reads the session header', () => {
     const source = readFileSync(path.join(ROOT, 'lib', 'consumer', 'identity.js'), 'utf8');
     const start = source.indexOf('export function presetOf');
     assert.ok(start > 0, 'presetOf must stay in this module');
-    const body = source.slice(start, source.indexOf('\n}\n', start));
+    const entry = source.slice(start, source.indexOf('\n}\n', start));
+    assert.equal(/header/u.test(entry), false, 'the header read belongs to declaredPreset only');
+    // The tiers sit in `resolvePreset`, which `presetOf` delegates to (it also reports which tier
+    // answered). The guard follows the answer to where it is decided instead of pinning a shape.
+    const resolvedAt = source.indexOf('function resolvePreset');
+    assert.ok(resolvedAt > 0, 'the resolver must stay in this module');
+    const body = source.slice(resolvedAt, source.indexOf('\n}\n', resolvedAt));
     assert.equal(/header/u.test(body), false, 'the header read belongs to declaredPreset only');
     assert.equal(/sessionProjections/u.test(body), true, 'the projection tier must still be asked');
 });
