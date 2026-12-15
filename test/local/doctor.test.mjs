@@ -49,7 +49,7 @@ test('a clean install passes every check it can read', () => {
         box.write('resident-health.json', { at: new Date().toISOString(), pid: 42, channels: { bash: { path: 'resident', frames: 4, fallbacks: 0 }, file: { path: 'resident', frames: 2, fallbacks: 0 } } });
         const report = box.run();
         assert.equal(report.schema, DOCTOR_SCHEMA);
-        assert.deepEqual(ids(report), ['payload', 'capabilities', 'resident', 'smoke', 'cache', 'ledger', 'gate', 'disk']);
+        assert.deepEqual(ids(report), ['payload', 'capabilities', 'resident', 'smoke', 'cache', 'ledger', 'gate', 'disk', 'preset']);
         assert.equal(check(report, 'payload').state, 'ok');
         assert.match(check(report, 'payload').detail, /sha256 .* matches the receipt/);
         assert.equal(check(report, 'capabilities').state, 'ok');

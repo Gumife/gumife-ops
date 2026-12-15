@@ -130,6 +130,15 @@ export const MUTATIONS = [
         gate: 'the answer names the source that gave it',
     },
     {
+        id: 'preset-source-unrecorded',
+        what: 'the answer is no longer written where it can be read back',
+        file: 'lib/consumer/identity.js',
+        find: '        recordPresetSource(process.env, session.id, source);',
+        replace: '        void session.id;',
+        command: ['--test', 'test/local/preset-identity-sources.test.mjs'],
+        gate: 'the answer is recorded where doctor can read it',
+    },
+    {
         id: 'deferred-teardown-hidden',
         what: 'a deferred failure at teardown counts as an unexpected error again',
         file: 'lib/cli/doctor.js',
