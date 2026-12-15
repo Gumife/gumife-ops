@@ -157,6 +157,15 @@ export const MUTATIONS = [
         gate: 'a failed call records the code and phase it died with',
     },
     {
+        id: 'entry-liveness-unchecked',
+        what: 'a pass reads a retired entry ctx again and dies with it',
+        file: 'lib/session-shells.js',
+        find: '            if (!liveEntry(entry))',
+        replace: '            if (!entry.ctx)',
+        command: ['--test', 'test/local/session-shells-deferred-failure.test.mjs'],
+        gate: 'an Agent whose injected scope is retired is skipped, not thrown from',
+    },
+    {
         id: 'deferred-teardown-hidden',
         what: 'a deferred failure at teardown counts as an unexpected error again',
         file: 'lib/cli/doctor.js',
