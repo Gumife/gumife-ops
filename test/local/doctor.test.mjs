@@ -163,9 +163,12 @@ test('a deferred failure at teardown is expected, one during a live session is n
         const tagged = check(box.run(), 'ledger');
         assert.equal(tagged.state, 'ok', 'the shutdown signature is not a warning: ' + tagged.detail);
         assert.match(tagged.detail, /expected teardown or cleanup refusals/);
-        // A row written before the producer tagged its failures still names the same fact in its note.
+        // The message alone is not a classification: counting it as expected would be reading the meaning
+        // out of text. An untagged row stays an error and ages out of the window on its own.
         box.write('publication.jsonl', JSON.stringify({ at, kind: 'error', layer: 'shell', site: 'shell:reconcile', reason: 'deferred-failed', note: 'cannot get required service "tools" in inactive context' }) + '\n');
-        assert.equal(check(box.run(), 'ledger').state, 'ok', 'the legacy row is read the same way');
+        const legacy = check(box.run(), 'ledger');
+        assert.equal(legacy.state, 'warn', 'an untagged row is not classified by its message');
+        assert.match(legacy.detail, /inactive context/);
         // A deferred failure with a different cause stays a warning.
         box.write('publication.jsonl', JSON.stringify({ at, kind: 'error', layer: 'shell', site: 'shell:reconcile', reason: 'deferred-failed', note: 'reconcile threw: TypeError' }) + '\n');
         const live = check(box.run(), 'ledger');
