@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { teardownDeferred } from '../../lib/publication/deferred.js';
+import { deferredNote, teardownDeferred } from '../../lib/publication/deferred.js';
 
 const root = path.resolve(import.meta.dirname, '..', '..');
 
@@ -19,6 +19,25 @@ test('a scope that cannot resolve a service is a teardown', () => {
     assert.equal(teardownDeferred(retired), 'teardown');
 });
 
+test('a note names the frame that threw, in front of the message', () => {
+    const error = new Error('cannot get required service "tools" in inactive context');
+    error.stack = 'Error: boom' + String.fromCharCode(10) + '    at publish (E:/deepseek-workspace/dsh-ops-local/lib/session-shells.js:230:41)' + String.fromCharCode(10) + '    at reconcilePass (E:/x/lib/session-shells.js:340:9)';
+    const note = deferredNote(error);
+    assert.equal(note, 'at publish (session-shells.js:230) | ' + String(error));
+    assert.equal(note.includes('E:/'), false, 'the ledger is read far from the machine that wrote it');
+});
+
+test('a value without a stack keeps just its message', () => {
+    assert.equal(deferredNote('plain string'), 'plain string');
+    assert.equal(deferredNote(undefined), 'undefined');
+    assert.equal(deferredNote({ stack: 'no frames here' }, 'kept'), 'kept', 'an explicit message is used as given');
+});
+
+test('a frame without a function name still names the file and line', () => {
+    const error = new Error('boom');
+    error.stack = 'Error: boom' + String.fromCharCode(10) + '    at E:/w/lib/publication/registrar.js:340:13';
+    assert.equal(deferredNote(error), 'at registrar.js:340 | Error: boom', 'String(error) keeps its prefix, as it did before');
+});
 test('every deferred failure records what kind of failure it was', () => {
     const sites = [
         ['lib/session-shells.js', 'shell:reconcile'],

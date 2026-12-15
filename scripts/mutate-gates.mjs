@@ -139,6 +139,16 @@ export const MUTATIONS = [
         gate: 'the answer is recorded where doctor can read it',
     },
     {
+        id: 'deferred-note-frame',
+        what: 'a deferred note stops naming the line that threw',
+        file: 'lib/publication/deferred.js',
+        find: "    return frame === undefined ? text : frame + ' | ' + text;",
+        replace: '    return text;',
+        command: ['--test', 'test/local/deferred-teardown.test.mjs'],
+        gate: 'a note names the frame that threw, in front of the message',
+    },
+    },
+    {
         id: 'deferred-teardown-hidden',
         what: 'a deferred failure at teardown counts as an unexpected error again',
         file: 'lib/cli/doctor.js',

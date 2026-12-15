@@ -22,6 +22,9 @@ import { test } from 'node:test';
 // budget is a token estimate now, and both halves are named so a test can derive the byte threshold
 // instead of hard-coding 48 KiB. 933 -> 934: the host adapter exports `projectedNames()`, the one
 // place that may read the registry's enumeration view.
+// 945 -> 946: lib/publication/deferred.js exports `deferredNote`, the one place that turns a
+// deferred failure into a note with the frame that threw in front of its message. Three catch
+// sites and doctor read the same text, so it is named rather than repeated inline.
 // 942 -> 945: lib/presets/preset-source.js exports `presetSourceFile`, `readPresetSource` and
 // `recordPresetSource`. This host persists none of `ctx.logger`, so the preset source that decides
 // which OPS mode mounts had no way to be read back; the record is a file with its own reader, and
@@ -32,7 +35,7 @@ import { test } from 'node:test';
 // 940 -> 941: lib/execution/provenance.js exports `buildReceipt`, the one place that decides which
 // receipt fields a build replaces and which hand-written ones survive; bin/native-runtime.mjs and
 // test/local/provenance-receipt-merge.test.mjs both call it, so it is named rather than inlined.
-const BUDGET = 945;
+const BUDGET = 946;
 const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 const DECLARATION = /^export\s+(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_$]+)/gm;
 
