@@ -8,7 +8,15 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import * as files from '../../lib/execution/files.js';
+
+// The real file-tool path records usage, and `recordUsage` reads the home at call time: without a
+// home of its own this test appends a fake session to the operator's ledger on every suite run
+// (measured: +1 row per run).
+process.env.DSH_HOME = mkdtempSync(path.join(tmpdir(), 'ops-overlap-usage-'));
 
 const BINARY = 'E:/deepseek-workspace/dsh-ops-local/runtime/win32-x64/dsh-ops-worker.exe';
 const SESSION = { id: 'session-overlap' };
