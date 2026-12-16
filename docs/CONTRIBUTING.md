@@ -128,6 +128,11 @@ What a skip means locally:
 - `npm run verify` — build `src/` into `lib/`, run `scripts/validate-manifest.mjs`, then
   `test/run.mjs` (every `test/*.test.mjs`
   in its own process with its own temporary `DSH_HOME`).
+- `node scripts/verify-suite.mjs` — the per-turn gate `verify.ps1` runs. An unchanged tree is a
+  0.2-second stat walk that says it skipped; a changed one runs the local suite, the release closure,
+  and `cargo check --workspace --all-targets` over `native/`. The Rust step type-checks every test
+  target without linking (no MSVC environment needed) and prints `SKIP` when cargo is absent: a test
+  file that stopped compiling sat undetected for five days because `native/` was outside the stamp.
 - `node scripts/verify-gate.mjs --skip-install` — **the release gate**, exactly what
   `.github/workflows/ci.yml` runs on Windows x64, Linux x64, macOS arm64 and macOS Intel x64: worker unit tests, build
   and stage, manifest floor, every suite, the allowed-skip set, the suite inventory on disk, and the
