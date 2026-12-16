@@ -9,6 +9,25 @@ pub struct Patterns {
     /// Every positive alternative is one non-`**` segment, so no file below a
     /// direct child can match and the walk may prune.
     shallow: bool,
+    /// The one literal first segment every positive entry starts with, when they
+    /// all start with the same one and it carries no glob syntax. `None` means
+    /// the walk may not prune: proving the skip is safe needs this to be exact.
+    first: Option<String>,
+}
+
+/// The first segment of `body`, or `None` when it could match more than itself.
+///
+/// Conservative on purpose: braces are judged before expansion, and a non-ASCII
+/// byte disables the optimisation rather than guessing at a platform's case table.
+fn literal_first_component(body: &str) -> Option<String> {
+    let head = body.split('/').next()?;
+    if head.is_empty() || !head.is_ascii() {
+        return None;
+    }
+    if head.bytes().any(|byte| matches!(byte, b'*' | b'?' | b'[' | b'{' | b'\\')) {
+        return None;
+    }
+    Some(head.to_owned())
 }
 
 impl Patterns {
@@ -18,6 +37,9 @@ impl Patterns {
     /// `pattern[2]` for `ops_glob` and `glob[2]` for `ops_grep`/`ops_replace`.
     pub(crate) fn compile(field: &str, patterns: &[String]) -> Result<Self> {
         let (mut positive, mut negative, mut alternatives) = (Vec::new(), Vec::new(), 0usize);
+        // `None` until the first positive entry, `Some(None)` once one of them proves
+        // the shared prefix does not exist.
+        let mut first: Option<Option<String>> = None;
         for (index, pattern) in patterns.iter().enumerate() {
             let (exclude, body) = pattern
                 .strip_prefix('!')
@@ -30,6 +52,12 @@ impl Patterns {
             if exclude {
                 negative.extend(compiled);
             } else {
+                let body = body.trim_start_matches("./");
+                first = match (first, literal_first_component(body)) {
+                    (None, value) => Some(value),
+                    (Some(Some(current)), Some(next)) if current.eq_ignore_ascii_case(&next) => Some(Some(current)),
+                    _ => Some(None),
+                };
                 positive.extend(compiled);
             }
         }
@@ -43,6 +71,7 @@ impl Patterns {
             positive,
             negative,
             shallow,
+            first: first.flatten(),
         })
     }
 
@@ -65,6 +94,14 @@ impl Patterns {
 
     pub fn shallow(&self) -> bool {
         self.shallow
+    }
+
+    /// The literal first segment every positive entry shares, if any.
+    ///
+    /// `Patterns::matches` compares segments with ASCII case folding, so the walk
+    /// must compare the same way: a caller who writes `A/**` still reaches `a/`.
+    pub(crate) fn first_component(&self) -> Option<&str> {
+        self.first.as_deref()
     }
 }
 

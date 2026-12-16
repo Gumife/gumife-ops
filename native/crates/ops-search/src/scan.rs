@@ -815,6 +815,17 @@ impl Scan {
                 self.known_regular = None;
                 visited?;
             } else if is_dir {
+                // Every positive entry starts with this literal segment and the matcher folds
+                // ASCII case, so no file below another top-level directory can match. Files
+                // still take the ordinary path-and-pattern accounting; only the descent is
+                // skipped, which is where the walk budget was being spent.
+                if depth == 0
+                    && let Some(first) = patterns.first_component()
+                    && !name.eq_ignore_ascii_case(first)
+                {
+                    self.skip("prefix", false, false);
+                    continue;
+                }
                 self.stamp(&child, &meta);
                 if self.include_directories && patterns.matches(root, &child) {
                     each(&child, &meta, self)?;
