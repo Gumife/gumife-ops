@@ -243,7 +243,7 @@ export const MUTATIONS = [
         file: 'lib/shells/persistent-bash.js',
         find: '                recordFallback("bash", "parent-died:" + cause);',
         replace: '                recordFallback("bash", "parent-died");',
-        command: ['--test', 'test/local/persistent-bash-died.test.mjs'],
+        command: ['--test', 'test/local/persistent-bash-died.test.mjs', 'test/local/persistent-bash-death-live.test.mjs'],
         gate: 'a parent death names its exit code or signal in the ledger',
     },
     {
