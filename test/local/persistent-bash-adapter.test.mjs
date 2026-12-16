@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import { createPersistentBash } from '../../lib/shells/persistent-bash.js';
+import { healthSnapshot, resetHealth } from '../../lib/execution/resident-health.js';
 
 let roots = 0;
 /** Each test gets its own pool key: the module caches one pool per (binary, tempRoot). */
@@ -182,4 +183,27 @@ test('a served parent frame reaches the health snapshot', async () => {
         else process.env.DSH_OPS_RESIDENT_HEALTH = previous;
         health.resetHealth();
     }
+});
+
+test('the host exit status survives the adapter and names the death', async () => {
+    // `fakeHandle` registers no `onExit`, so it can only die through stdout end - not the path
+    // this host uses. This case goes through `hostSpawn`, where the status used to be dropped.
+    const subprocess = {
+        spawn: () => ({
+            stdin: { write() {} },
+            stdout: new EventEmitter(),
+            stderr: new EventEmitter(),
+            kill() {},
+            done: new Promise((resolve) => setTimeout(() => resolve({ exitCode: 137, signal: null }), 5)),
+        }),
+    };
+    const root = tempRoot();
+    resetHealth();
+    const subject = createPersistentBash({ subprocess, binary: '/bin/bash', tempRoot: root });
+    try {
+        const answer = await subject.run({ argv: ['/bin/bash', '-c', 'echo hi'], cwd: root, env: {}, timeoutMs: 1000 });
+        assert.equal(answer.unsupported, 'parent-died', JSON.stringify(answer));
+        assert.deepEqual(healthSnapshot().channels.bash.reasons, { 'parent-died:exit-137': 1 });
+    }
+    finally { subject.close(); }
 });
