@@ -15,7 +15,8 @@
 构建后运行：
 
 ```console
-node test/run.mjs windows-security file-metadata file-operations lock-sidecar replace-concurrency
+node --test test/local/windows-file-metadata.test.mjs test/local/replacement-restrict.test.mjs test/local/bash-lock-contention.test.mjs test/local/result-cache-gc-lock.test.mjs
+# 本分支没有上游的 test/run.mjs；上游 suite（windows-security、file-operations 等）未随枝移植，上面是可用的本地对应项。
 ```
 
 runner 在所有平台发现新增套件；非 Windows 明确 exit 77，verify-gate 在允许 skip 集合与 strict runner 环境中仅加入此准确平台例外。Windows 不允许新增套件 skip，缺 worker 也不可被当作通过；不重试操作失败或并发失败。

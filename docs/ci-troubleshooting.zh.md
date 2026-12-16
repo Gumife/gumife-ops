@@ -167,7 +167,7 @@ macOS 专属测试（`ops-mac-index`、FSEvents、ACL clone 路径）与 Windows
 
 ```console
 ls test/*.test.mjs | wc -l
-DSH_HOME=$(mktemp -d) node test/run.mjs        # 打印 "N suite(s) passed, M skipped"
+DSH_HOME=$(mktemp -d) npm run test:local       # node:test 逐文件报告总数与跳过
 ```
 
 #### 3.4.3 `--- <suite> skipped while DSH_OPS_REQUIRE_RUNTIME=1`
@@ -203,7 +203,7 @@ runner 死了（OOM、测试外的 panic、子进程死掉）。看 `full suite 
 套件本身失败。每个套件会打印 `FAIL <检查名>` 与断言；读了之后本地复现：
 
 ```console
-DSH_HOME=$(mktemp -d) node test/run.mjs <filter>
+DSH_HOME=$(mktemp -d) node --test test/local/*.test.mjs
 ```
 
 `DSH_HOME` 必须是新的临时目录，否则 harness 拒绝运行。
