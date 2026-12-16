@@ -58,6 +58,15 @@ export const MUTATIONS = [
         skipOn: "process.platform !== 'win32'",
     },
     {
+        id: 'resident-null-snapshot-throws',
+        what: 'a resident snapshot that is not an object is read as one again',
+        file: 'lib/cli/resident.js',
+        find: 'const channels = snapshot?.channels;',
+        replace: 'const channels = snapshot.channels;',
+        command: ['--test', 'test/local/state-shape-invariants.test.mjs'],
+        gate: 'a damaged snapshot renders a report instead of throwing',
+    },
+    {
         id: 'resident-channels-trusted',
         what: 'the resident report iterates a channels field that is not a map again',
         file: 'lib/cli/resident.js',
@@ -69,7 +78,7 @@ export const MUTATIONS = [
     {
         id: 'resident-frames-default-zero',
         what: 'a missing counter is rendered as zero again',
-        file: 'lib/cli/resident.js',
+        file: 'lib/cli/shape.js',
         find: "return Number.isFinite(value) ? String(value) : 'unknown';",
         replace: 'return String(value ?? 0);',
         command: ['--test', 'test/local/resident-cli.test.mjs'],
