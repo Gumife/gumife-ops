@@ -1,5 +1,5 @@
 //! Stateless cursors revalidate one bounded snapshot; they never grant authority.
-use super::scan::{Scan, SourceKind};
+use super::scan::{MAX_FILE_BYTES, Scan, SourceKind};
 use super::*;
 use cap_fs_ext::MetadataExt;
 use ops_protocol::search::{SearchCoverage, SearchExecutionReport, TruncatedBy};
@@ -230,6 +230,8 @@ pub fn finish(
     } else {
         TruncatedBy::None
     });
+    // `report` takes the reason counts; the advice below still needs them.
+    let skip_reasons = scan.reasons.clone();
     let report = SearchExecutionReport {
         coverage: if complete {
             SearchCoverage::Complete {
@@ -255,9 +257,27 @@ pub fn finish(
     }
     if !complete {
         output["nextAction"] = json!(if scan.stopped == Some(TruncatedBy::RowLimit) {
-            "Stopped at the requested row limit (exactTotal=false). matchedObserved is a lower bound; no stable continuation is available. Start a fresh query with exactTotal=true for totals, resolving any reported scan gaps. If a line is only partly displayed, inspect its file with bounded text/hex ranges."
+            "Stopped at the requested row limit (exactTotal=false). matchedObserved is a lower bound; no stable continuation is available. Start a fresh query with exactTotal=true for totals, resolving any reported scan gaps. If a line is only partly displayed, inspect its file with bounded text/hex ranges.".to_string()
+        } else if scan.stopped.is_none()
+            && !skip_reasons.is_empty()
+            && skip_reasons
+                .keys()
+                .all(|reason| matches!(reason.as_str(), "oversized" | "invalid-encoding"))
+        {
+            // A file above the per-file cap is skipped wherever it sits, so "narrow the path"
+            // cannot recover it: name the cap and the reader that does stream instead.
+            let detail = skip_reasons
+                .iter()
+                .map(|(reason, count)| format!("{count} {reason}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!(
+                "{} file(s) were not searched ({detail}). Files above the {} MiB per-file search cap are not searched, and a file that is not valid UTF-8 cannot be matched as text; narrowing the path cannot include them. Read one directly with inspect_local_file (it streams) or exclude it. No stable continuation is available for an incomplete traversal.",
+                scan.skipped,
+                MAX_FILE_BYTES / (1024 * 1024),
+            )
         } else {
-            "Narrow path to a smaller readable subdirectory and start a fresh query. Check skipReasons for exclusions and scan gaps. No stable continuation is available for an incomplete traversal."
+            "Narrow path to a smaller readable subdirectory and start a fresh query. Check skipReasons for exclusions and scan gaps. No stable continuation is available for an incomplete traversal.".to_string()
         });
         if !scan.gap_examples.is_empty() {
             output["nextAction"] = json!(format!(

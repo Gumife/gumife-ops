@@ -30,6 +30,26 @@ fn fixture() -> (PathBuf, Request) {
 }
 
 #[test]
+fn an_oversized_file_is_named_because_narrowing_the_path_cannot_help() {
+    let (root, request) = fixture();
+    let mut scan = Scan::new();
+    scan.walk(&root, &test_patterns(&["**"]), &request, |_, _, _| Ok(()))
+        .unwrap();
+    // The walk never reads content; the searcher records an oversized candidate with this
+    // vocabulary when it opens one, so the state is driven the way `search.rs` drives it.
+    scan.skip("oversized", true, true);
+    let paths: Vec<PathBuf> = Vec::new();
+    let output = report(&paths, scan, &request, 0, 100);
+    assert_eq!(output["skipReasons"]["oversized"], json!(1));
+    assert_eq!(output["scanComplete"], json!(false));
+    let action = output["nextAction"].as_str().unwrap();
+    assert!(action.contains("32 MiB"), "{action}");
+    assert!(action.contains("inspect_local_file"), "{action}");
+    assert!(!action.contains("Narrow path"), "{action}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn partial_directory_scan_reports_budget_and_bounded_gap_examples() {
     let (root, request) = fixture();
     for name in ["d1", "d2", "d3"] {
@@ -623,7 +643,7 @@ fn the_cached_parent_handle_never_reads_a_sibling_directory() {
     // scanned directory to every other process.
     let mut walked = Scan::new();
     walked
-        .walk(&root, &[], &request, |_, _, _| Ok(()))
+        .walk(&root, &test_patterns(&[]), &request, |_, _, _| Ok(()))
         .unwrap();
     assert!(!walked.in_walk);
     assert!(
