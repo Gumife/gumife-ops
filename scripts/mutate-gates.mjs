@@ -202,6 +202,15 @@ export const MUTATIONS = [
         gate: 'a trace marker from a run with its own DSH_HOME is looked for in that home',
     },
     {
+        id: 'binary-stream-gets-notice',
+        what: 'a cut binary stream gets a sentence appended to its bytes',
+        file: 'lib/shells/execution.js',
+        find: "    const binary = text.includes('\\u0000');",
+        replace: '    const binary = false;',
+        command: ['--test', 'test/local/bash-output-tail.test.mjs'],
+        gate: 'a cut binary stream keeps its bytes: the flag says it was cut, the text says nothing',
+    },
+    {
         id: 'cut-without-spill-silent',
         what: 'a stream the host cut without a spill file reads as if it were complete',
         file: 'lib/shells/execution.js',
