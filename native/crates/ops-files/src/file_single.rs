@@ -495,6 +495,11 @@ fn publish_new(
     } else {
         None
     };
+    // A killed copy or create leaves its staging sibling behind, and this is the one place
+    // every publish passes through, so it is where an old leftover of this same destination
+    // can be bounded. `atomic_write` has done this for its own writes; a copy never did, so a
+    // killed 64 MB copy left a 35 MB orphan that nothing reclaimed.
+    crate::file::sweep_debris(&checked.parent, &checked.name);
     let temporary = format!(".{}.dsh-ops-{}", checked.name, uuid::Uuid::new_v4());
     let mut file = publication::create_sibling(&checked.parent, &temporary, source)?;
     let prepared = (|| -> Result<(FileFacts, Vec<String>)> {
@@ -773,6 +778,49 @@ mod tests {
             "args": args,
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn a_copy_clears_only_stale_staging_debris_of_its_destination() {
+        let root = std::fs::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(format!("dsh-ops-debris-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+        let source = root.join("source.txt");
+        std::fs::write(&source, b"payload").unwrap();
+        let stat = stat_file(&request(
+            &root,
+            "stat",
+            json!({"path": source.to_string_lossy()}),
+        ))
+        .unwrap();
+        // One staging sibling an hour old (a writer that was killed) and one this second (a
+        // writer that may be live). Only the first is debris.
+        let stale = root.join(format!(".dest.txt.dsh-ops-{}", uuid::Uuid::new_v4()));
+        std::fs::write(&stale, b"stale debris").unwrap();
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&stale)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3_600))
+            .unwrap();
+        let recent = root.join(format!(".dest.txt.dsh-ops-{}", uuid::Uuid::new_v4()));
+        std::fs::write(&recent, b"live debris").unwrap();
+        let dest = root.join("dest.txt");
+        let copied = transfer_file(&request(
+            &root,
+            "copy",
+            json!({
+                "path": source.to_string_lossy(),
+                "to": dest.to_string_lossy(),
+                "expectedRevision": stat["revision"],
+            }),
+        ))
+        .unwrap();
+        assert_eq!(copied["status"], json!("completed"));
+        assert!(!stale.exists(), "an hour-old staging sibling of this destination is debris");
+        assert!(recent.exists(), "a fresh staging sibling may belong to a live writer");
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]
