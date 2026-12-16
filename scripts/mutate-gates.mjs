@@ -202,6 +202,15 @@ export const MUTATIONS = [
         gate: 'a trace marker from a run with its own DSH_HOME is looked for in that home',
     },
     {
+        id: 'batch-partial-advises-paging',
+        what: 'a batch partial tells the caller to page a job id with ops_result',
+        file: 'lib/projections/ptc/outcome.js',
+        find: "String(data.detailsRef ?? '').startsWith('ref://')",
+        replace: 'true',
+        command: ['--test', 'test/local/outcome-guidance.test.mjs'],
+        gate: 'a batch partial names the job, not a paging call ops_result refuses',
+    },
+    {
         id: 'binary-stream-gets-notice',
         what: 'a cut binary stream gets a sentence appended to its bytes',
         file: 'lib/shells/execution.js',
