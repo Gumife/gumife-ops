@@ -130,6 +130,15 @@ export const MUTATIONS = [
         gate: 'that is recorded',
     },
     {
+        id: 'spill-window-inclusive',
+        what: 'the retention window includes a file exactly at the cutoff',
+        file: 'lib/shells/spill-retention.js',
+        find: "const expired = options.retentionMs === null ? [] : sorted.filter(item => item.mtimeMs < cutoff);",
+        replace: "const expired = options.retentionMs === null ? [] : sorted.filter(item => item.mtimeMs <= cutoff);",
+        command: ['--test', 'test/local/spill-retention-sweep.test.mjs'],
+        gate: 'exactly the window old is kept',
+    },
+    {
         id: 'partial-completion-failed',
         what: 'a stored failed flag outranks a partial status',
         file: 'lib/kernel/tool-usage.js',
