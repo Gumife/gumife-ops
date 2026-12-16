@@ -216,7 +216,7 @@ export const MUTATIONS = [
         file: 'lib/shells/persistent-bash.js',
         find: 'onExit: (callback) => { Promise.resolve(handle.done).then((info) => callback(info?.exitCode, info?.signal), (error) => callback(undefined, undefined, error?.code)); },',
         replace: 'onExit: (callback) => { Promise.resolve(handle.done).then(() => callback(), () => callback()); },',
-        command: ['--test', 'test/local/persistent-bash-died.test.mjs'],
+        command: ['--test', 'test/local/persistent-bash-adapter.test.mjs', 'test/local/persistent-bash-died.test.mjs'],
         gate: 'the host exit status reaches the death record instead of being dropped',
     },
     {
