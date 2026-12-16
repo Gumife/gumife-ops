@@ -191,10 +191,12 @@ test('a failure that is steered and one whose budget is spent are distinguishabl
     );
     for (const turn of [1, 1, 1])
         await call({ agent, turn });
-    assert.deepEqual(records.map((row) => [row.verdict, row.steered, row.rounds, row.reason]), [
-        ['fail', true, 1, undefined],
-        ['fail', true, 2, undefined],
-        ['fail', false, 3, 'budget-spent'],
+    // The duration is what tells a 0.5 s verdict apart from one that spent the deadline; a
+    // failing row without it leaves the reader with an exit code and nothing else.
+    assert.deepEqual(records.map((row) => [row.verdict, row.steered, row.rounds, row.reason, row.durationMs]), [
+        ['fail', true, 1, undefined, 500],
+        ['fail', true, 2, undefined, 500],
+        ['fail', false, 3, 'budget-spent', 500],
     ]);
     assert.equal(steers.length, 2);
     rmSync(dir, { recursive: true, force: true });
