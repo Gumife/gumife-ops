@@ -284,14 +284,18 @@ fn inspect_hex(args: InspectArgs, include_path: bool) -> Result<Value> {
     // The window ends early for one of two knowable reasons: the caller's row limit, or the
     // 1900-row cap this one answer may carry. Saying which one keeps `truncatedBy` useful - a
     // pager told `row-limit` raises its limit, one told `output-budget` narrows the range.
-    let truncated_by = if end >= total {
-        "none"
-    } else if args.limit > 1900 {
+    // Only a cut window has a cause to name. A complete one keeps the payload it always had:
+    // `native/ranges.js` reads the field's presence as "this was cut" and would refuse a complete
+    // read the compact renderer it is entitled to.
+    let truncated_by = if args.limit > 1900 {
         "output-budget"
     } else {
         "row-limit"
     };
-    let mut value = json!({"status":"completed","phase":"verify","changed":0,"matched":1,"skipped":start,"failed":0,"complete":end == total,"truncated":end < total,"truncatedBy":truncated_by,"nextOffset":end.div_ceil(16)+1,"omitted":total.saturating_sub(end),"bytesTotal":total,"revision":facts.revision,"bytes":facts.bytes,"lineCount":facts.line_count,"items":[{"path":path,"view":"hex","offset":start,"text":text}]});
+    let mut value = json!({"status":"completed","phase":"verify","changed":0,"matched":1,"skipped":start,"failed":0,"complete":end == total,"truncated":end < total,"nextOffset":end.div_ceil(16)+1,"omitted":total.saturating_sub(end),"bytesTotal":total,"revision":facts.revision,"bytes":facts.bytes,"lineCount":facts.line_count,"items":[{"path":path,"view":"hex","offset":start,"text":text}]});
+    if end < total {
+        value["truncatedBy"] = json!(truncated_by);
+    }
     if include_path {
         value["path"] = json!(path);
     }
@@ -944,7 +948,7 @@ mod tests {
         assert_eq!(value["items"][0]["text"], json!(vec!["00"; 17].join(" ")));
         assert_eq!(value["complete"], json!(true));
         assert_eq!(value["omitted"], json!(0));
-        assert_eq!(value["truncatedBy"], json!("none"));
+        assert!(value.get("truncatedBy").is_none(), "a complete window names no cause: {value}");
         std::fs::remove_dir_all(root).unwrap();
     }
 
