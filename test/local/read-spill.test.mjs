@@ -3,7 +3,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { CHARS_PER_TOKEN, PREVIEW_ITEMS, SPILL_THRESHOLD_CHARS, SPILL_THRESHOLD_TOKENS, shouldSpill, spillResult } from '../../lib/execution/spill.js';
+import { CHARS_PER_TOKEN, PREVIEW_ITEMS, SPILL_THRESHOLD_CHARS, SPILL_THRESHOLD_TOKENS, estimatedTokens, shouldSpill, spillResult } from '../../lib/execution/spill.js';
 import { sessionTempDir } from '../../lib/session-temp.js';
 import { canonicalOutput } from '../../lib/projections/ptc/canonical-schema.js';
 
@@ -23,6 +23,20 @@ test('the budget is a token estimate, and the byte threshold is derived from it'
     // Six rows is enough to preview, so only the budget decides.
     assert.equal(shouldSpill(page(6, 5000)), false, '30 KB stays inline');
     assert.equal(shouldSpill(page(6, 6000)), true, '36 KB is past the budget');
+});
+
+test('a non-ASCII receipt is measured as tokens, not as characters', () => {
+    assert.equal(estimatedTokens('abcd'), 1, 'four ASCII characters are one token');
+    assert.equal(estimatedTokens('测试数据'), 4, 'each wide character is about one token');
+    // 9,000 Chinese characters are about 9,000 tokens - past an 8,000-token budget - while
+    // their UTF-16 length is a quarter of the 32,000-character figure this budget derives.
+    const wide = (count) => ({ status: 'completed', complete: false, nextOffset: 2, total: 2,
+        items: Array.from({ length: 6 }, () => ({ path: 'E:/x/a.txt', line: 1, text: '测'.repeat(count) })) });
+    const chinese = wide(1500);
+    assert.ok(JSON.stringify(chinese).length < SPILL_THRESHOLD_CHARS, 'the character figure alone keeps it inline');
+    assert.equal(shouldSpill(chinese), true, 'the token estimate spills it');
+    // The same mass in ASCII stays inline, so the change does not tighten the ASCII path.
+    assert.equal(shouldSpill(page(6, 2500)), false, '15,000 ASCII characters are 3,750 tokens');
 });
 
 test('a result the worker already stored behind a reference is not copied to disk', () => {

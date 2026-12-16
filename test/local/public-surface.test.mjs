@@ -44,7 +44,11 @@ import { test } from 'node:test';
 // 940 -> 941: lib/execution/provenance.js exports `buildReceipt`, the one place that decides which
 // receipt fields a build replaces and which hand-written ones survive; bin/native-runtime.mjs and
 // test/local/provenance-receipt-merge.test.mjs both call it, so it is named rather than inlined.
-const BUDGET = 950;
+// 950 -> 951: lib/execution/spill.js exports `estimatedTokens`. The spill budget is a token
+// estimate, and measuring UTF-16 length let a Chinese receipt of 29,000 characters - about 21,000
+// tokens - stay inline against an 8,000-token budget. The estimator is named so the test can pin
+// the two units to each other.
+const BUDGET = 951;
 const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 const DECLARATION = /^export\s+(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_$]+)/gm;
 
