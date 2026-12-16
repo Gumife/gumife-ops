@@ -121,6 +121,15 @@ export const MUTATIONS = [
         gate: 'the spill budget is a token estimate',
     },
     {
+        id: 'parent-keyed-by-path',
+        what: 'the parent pool ignores which file is at the path',
+        file: 'lib/shells/persistent-bash.js',
+        find: 'const keyOf = () => pathKey + "|" + identityOf(binary);',
+        replace: 'const keyOf = () => pathKey;',
+        command: ['--test', 'test/local/persistent-bash-binary-identity.test.mjs'],
+        gate: 'a rebuilt binary must be served by a new parent',
+    },
+    {
         id: 'spill-age-ignored',
         what: 'every spill is reclaimable, however young',
         file: 'lib/cli/cache-reclaim.js',
