@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { outcomeFailure, readUsage, recordUsage, summarizeUsage, usagePath } from '../../lib/kernel/tool-usage.js';
+import { outcomeFailure, outcomeFlags, readUsage, recordUsage, summarizeUsage, usagePath } from '../../lib/kernel/tool-usage.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -76,6 +76,25 @@ test('the ledger round-trips the new field', () => {
 test('both write sites record the third state', () => {
     for (const source of ['lib/execution/files.js', 'lib/execution/monitored.js']) {
         const body = readFileSync(path.join(ROOT, source), 'utf8');
-        assert.match(body, /failed: status !== 'completed' && status !== 'partial'/u, source + ' must say when a call failed');
+        assert.match(body, /outcomeFlags\(status\)/u, source + ' must take the verdict from outcomeFlags, not spell it');
     }
+});
+test('the verdict for one status lives in one place', () => {
+    assert.deepEqual(outcomeFlags('completed'), { ok: true, partial: false, failed: false });
+    assert.deepEqual(outcomeFlags('partial'), { ok: false, partial: true, failed: false });
+    assert.deepEqual(outcomeFlags('planned'), { ok: true, partial: false, failed: false });
+    assert.deepEqual(outcomeFlags('error'), { ok: false, partial: false, failed: true });
+    assert.deepEqual(outcomeFlags(undefined), { ok: false, partial: false, failed: true });
+});
+
+test('a planned dry run is a completed call, not a failure', () => {
+    // PTC's outcome and the TUI both treat `planned` as success; the summary used to read it as
+    // "not completed, therefore failed" and put dry runs in the fail column.
+    const summary = summarizeUsage([
+        { api: 'batch', status: 'planned', ok: false, partial: false, ms: 500 },
+        { api: 'batch', status: 'error', ok: false, partial: false, failed: true, ms: 1 },
+    ]).apis[0];
+    assert.equal(summary.ok, 1, 'the dry run counts as a success');
+    assert.equal(summary.failed, 1, 'the real failure still counts');
+    assert.equal(summary.statuses.planned, 1, 'its own status stays visible');
 });
