@@ -96,3 +96,14 @@ test('a spilled file list resumes from the first file the receipt did not show',
     assert.equal(result.nextIndex, PREVIEW_ITEMS, 'the resume index follows what was delivered');
     assert.equal(result.pending, 3, 'the files it did not show are the pending ones');
 });
+test('the spilled receipt yields a continuation for the files it did not show', async () => {
+    const { continuationFor, decodeContinuation } = await import('../../lib/projections/ptc/continuation.js');
+    const requests = Array.from({ length: 8 }, (_, index) => ({ path: 'E:/x/a.txt', offset: 1 + index * 10, limit: 10 }));
+    const value = { status: 'partial', complete: false, total: 8, pending: 0, nextIndex: 8, nextOffset: 1, items: items(8, 5000) };
+    const spilled = spillResult(value, { tool: 'read_files', args: { files: requests }, sessionId: 'session-spill-cont', readOnly: false });
+    const token = continuationFor('read_files', { files: requests }, spilled);
+    assert.equal(typeof token, 'string', 'a spilled page must still be resumable');
+    const next = decodeContinuation(token);
+    assert.equal(next.tool, 'read_files');
+    assert.deepEqual(next.args.files.map((file) => file.offset), [51, 61, 71], 'resumes at the first file the receipt withheld, not past the end');
+});
