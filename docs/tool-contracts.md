@@ -235,7 +235,7 @@ Read bounded PDF 1.3-1.7 page text and individual runs relative to session cwd. 
 
 ### `batch`
 
-Preflight and verify copy/move/remove. action=plan requires operations and creates a no-effect audit plan; execute that exact plan with action=resume plus id (do not change it to run). action=run requires operations and executes immediately. root, when supplied, must be an absolute path: a relative root is rejected at preflight with INVALID_ARGUMENT. Omit root to use the session workspace root; an absolute root follows DSH permissions (unrestricted in full access). Operations use relative / paths, no overwrite or link traversal. Page detailsRef with ops_result, passing the same root whenever the plan root differs from the session workspace root. Parameter errors return structured error objects.
+Preflight and verify copy/move/remove. action=plan requires operations and creates a no-effect audit plan; execute that exact plan with action=resume plus id (do not change it to run). action=run requires operations and executes immediately. root, when supplied, must be an absolute path: a relative root is rejected at preflight with INVALID_ARGUMENT. Omit root to use the session workspace root; an absolute root follows DSH permissions (unrestricted in full access). Operations use relative / paths, no overwrite or link traversal. detailsRef is the job that retains the per-operation receipts: it is a `j-…` id, not a ref:// observation, so ops_result cannot page it. Parameter errors return structured error objects.
 
 | 参数 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |

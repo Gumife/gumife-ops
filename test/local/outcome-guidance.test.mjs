@@ -217,6 +217,17 @@ check('projected coverage always matches the published outcome schema', () => {
             assert.ok(allowedError.includes(key), 'error key absent from ERROR_SCHEMA: ' + key);
     }
 });
+
+check('a batch partial names the job, not a paging call ops_result refuses', () => {
+    // Live: a plan's detailsRef is `j-…` and ops_result answers INVALID_ARGUMENT for it.
+    const job = toOutcome('batch', { action: 'run' }, { status: 'partial', detailsRef: 'j-f0328189-b420-42d7', done: 1, total: 2 });
+    assert.equal(job.error.code, 'RESULT_PARTIAL');
+    assert.equal(/with ops_result/.test(job.error.nextAction), false, 'the job id is not a paging target: ' + job.error.nextAction);
+    assert.match(job.error.nextAction, /j-f0328189/);
+    assert.match(job.error.nextAction, /cannot page/);
+    const ref = toOutcome('batch', { action: 'run' }, { status: 'partial', detailsRef: 'ref://s/x/y', done: 1, total: 2 });
+    assert.match(ref.error.nextAction, /ops_result/, 'a genuine reference is still advertised as pageable');
+});
 if (failed > 0) {
     console.log(failed + ' failed, ' + passed + ' passed');
     process.exit(1);
