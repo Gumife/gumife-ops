@@ -147,6 +147,13 @@ const REMOVED_COMMANDS = Object.freeze({
  */
 async function main() {
   if (process.argv[2] === 'review') return (await import('../lib/review/cli.js')).commandReview(process.argv.slice(3))
+  // `--help` is the first thing a person types, and the strict parser answered it with
+  // "Unknown option '--help'. To specify a positional argument starting with a '-'…" —
+  // advice about a positional nobody wrote. Answer the question that was asked.
+  if (process.argv.slice(2).some((argument) => argument === '--help' || argument === '-h')) {
+    usage()
+    return 0
+  }
   const { values, positionals } = parseArgs({
     args: process.argv.slice(2),
     allowPositionals: true,

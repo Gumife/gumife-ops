@@ -58,6 +58,15 @@ export const MUTATIONS = [
         skipOn: "process.platform !== 'win32'",
     },
     {
+        id: 'help-flag-rejected',
+        what: 'the usage block is unreachable through --help again',
+        file: 'bin/dsh-ops.mjs',
+        find: "argument === '--help' || argument === '-h'",
+        replace: "argument === '--help-disabled' || argument === '-h-disabled'",
+        command: ['--test', 'test/local/cli-help.test.mjs'],
+        gate: 'asking the CLI what it does is not an error',
+    },
+    {
         id: 'spill-measures-characters',
         what: 'the spill budget counts UTF-16 characters again, so a CJK receipt stays inline',
         file: 'lib/execution/spill.js',
