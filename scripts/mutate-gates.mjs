@@ -130,6 +130,15 @@ export const MUTATIONS = [
         gate: 'that is recorded',
     },
     {
+        id: 'uninstall-json-ignored',
+        what: 'uninstall accepts --json and prints prose',
+        file: 'bin/dsh-ops.mjs',
+        find: "      if (values.json === true) {",
+        replace: '      if (false) {',
+        command: ['--test', 'test/local/cli-json-flag.test.mjs'],
+        gate: 'uninstall refuses --json',
+    },
+    {
         id: 'temp-artefacts-unmeasured',
         what: 'the uninstall report counts spill directories but never their files',
         file: 'lib/cli/uninstall.js',
