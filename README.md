@@ -259,7 +259,7 @@ node --check lib/ptc/lesson-latch.js     # 改动过的文件逐个过一遍
 
 有两份文件是**生成的**：改它们等于改契约，评审时看 diff 就够了。
 
-- `docs/tool-contracts.md`：由能力目录（20 个工具）与错误表（34 个码）生成。`npm run contracts:build` 重写，`npm run contracts:check` 只比对不写，且已随 `verify:release` 一起跑。
+- `docs/tool-contracts.md`：由能力目录与 `lib/kernel/errors.js` 的错误表生成（两处的条数不在这里重述，免得写死就过期）。`npm run contracts:build` 重写，`npm run contracts:check` 只比对不写，且已随 `verify:release` 一起跑。
 - `test/fixtures/golden/*.json`：12 条原生 worker 帧的归一化结果。`DSH_OPS_UPDATE_GOLDEN=1 node --test test/local/golden-surfaces.test.mjs` 重生成；归一化只抹掉 fixture 根路径、revision、requestId 与时钟，其余逐字节比较。
 
 验全套：`node scripts/test-local.mjs`（823 条），或 `node bin/check-release.mjs`（含原生载荷、类型对账与契约文档校验）。

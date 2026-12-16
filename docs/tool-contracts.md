@@ -335,5 +335,9 @@ Select allowed built-in or external capabilities for the next model step in this
 | `SYNC_FAILED` | error | never |
 | `CLEANUP_FAILED` | error | never |
 | `RESULT_PARTIAL` | error | never |
+| `TIMEOUT` | error | never |
+| `ABORTED` | error | never |
+| `INVALID_BASH_ARGUMENT` | error | never |
+| `SDK_NOT_LOADED` | error | never |
 | `EXECUTION_RESTRICTED` | unknown | never |
 | `RESULT_UNKNOWN` | unknown | never |

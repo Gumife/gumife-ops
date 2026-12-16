@@ -202,6 +202,15 @@ export const MUTATIONS = [
         gate: 'a trace marker from a run with its own DSH_HOME is looked for in that home',
     },
     {
+        id: 'contract-code-unlisted',
+        what: 'a code the tools emit is dropped from the published contract again',
+        file: 'lib/kernel/errors.js',
+        find: '    TIMEOUT: settled,',
+        replace: '    // TIMEOUT removed',
+        command: ['--test', 'test/local/error-codes-listed.test.mjs'],
+        gate: 'every code the code emits is in the published contract',
+    },
+    {
         id: 'fail-verdict-drops-duration',
         what: 'a steered failure is recorded without how long the acceptance ran',
         file: 'lib/components/delivery-gate/index.js',
