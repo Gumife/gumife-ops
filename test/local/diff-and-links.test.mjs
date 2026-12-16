@@ -13,7 +13,7 @@ const SANDBOX = path.resolve(ROOT, '..', '.scratch', 'diff-and-links');
 const IO = path.resolve(ROOT, '..', '.scratch', 'diff-and-links-io');
 
 let sequence = 0;
-function call(tool, args) {
+function call(tool, args, options = {}) {
     mkdirSync(IO, { recursive: true });
     sequence += 1;
     const request = path.join(IO, `request-${sequence}.json`);
@@ -23,7 +23,7 @@ function call(tool, args) {
         requestId: `probe-${sequence}`,
         component: 'file',
         budget: { timeoutMs: 30000, maxBytes: 131072 },
-        request: { root: SANDBOX, scope: 'diff-and-links', tool, args, read_only: true, deny_roots: [], deny_credential_names: true },
+        request: { root: SANDBOX, scope: 'diff-and-links', tool, args, read_only: options.write !== true, deny_roots: [], deny_credential_names: true },
     };
     writeFileSync(request, JSON.stringify(envelope));
     rmSync(answer, { force: true });
@@ -110,4 +110,22 @@ test('a junction is refused, and never walked into', { skip: !behavioural && 'ne
     assert.equal(entries.filter((entry) => entry.endsWith("inner.txt")).length, 1, "the junction made a second copy visible");
     assert.ok(!entries.some((entry) => entry.startsWith("link-dir")), entries.join(","));
     rmSync(file, { force: true });
+});
+
+test('removal refuses a directory and a junction, and deletes neither', { skip: !behavioural && 'needs the win32 payload' }, () => {
+    fixture();
+    const target = path.join(SANDBOX, "real-dir");
+    mkdirSync(target);
+    writeFileSync(path.join(target, "inner.txt"), "inside\n", "utf8");
+    const link = path.join(SANDBOX, "link-dir");
+    const made = spawnSync('cmd', ['/C', 'mklink', '/J', link, target], { stdio: 'ignore' });
+    if (made.status !== 0) {
+        console.log("skip: this process cannot create a junction here");
+        return;
+    }
+    const asDirectory = call("remove", { path: target, expectedRevision: "0".repeat(64) }, { write: true });
+    assert.equal(asDirectory.error?.code, 'IS_DIRECTORY', JSON.stringify(asDirectory.error ?? {}).slice(0, 200));
+    const asLink = call("remove", { path: link, expectedRevision: "0".repeat(64) }, { write: true });
+    assert.equal(asLink.error?.code, 'PATH_RESTRICTED', JSON.stringify(asLink.error ?? {}).slice(0, 200));
+    assert.equal(existsSync(path.join(target, "inner.txt")), true, "a refused removal still deleted content");
 });
