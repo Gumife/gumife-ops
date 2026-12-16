@@ -42,3 +42,18 @@ test('the report adds the rebuild counters under the width', () => {
     assert.equal(file.includes('spawns'), false, 'a channel with no counters gains no extra line');
 });
 
+test('a parent shell is not reported as unused', () => {
+    // The snapshot said `path: 'parent', frames: 6` while this line said `unused`: the two
+    // surfaces disagreed about the same file, and doctor was the one telling the truth.
+    const lines = renderHealth({ at: 'x', pid: 7, channels: { bash: { path: 'parent', frames: 6, fallbacks: 0, reasons: {} } } }, 'f').split('\n');
+    const bash = lines.find((line) => line.trimStart().startsWith('bash'));
+    assert.match(bash, /parent shell/);
+    assert.equal(bash.includes('unused'), false, bash);
+});
+
+test('a channel nothing has asked for still says unused', () => {
+    const lines = renderHealth({ at: 'x', pid: 7, channels: { bash: { path: 'unused', frames: 0, fallbacks: 0, reasons: {} } } }, 'f').split('\n');
+    const bash = lines.find((line) => line.trimStart().startsWith('bash'));
+    assert.match(bash, /unused/);
+});
+
