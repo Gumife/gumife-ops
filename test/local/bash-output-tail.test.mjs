@@ -96,3 +96,10 @@ test('a cut stream with no spill file says so instead of looking continuous', ()
     const whole = collectStream({ readFrom: () => ({ text: 'ok\n', nextOffset: 3, lossy: false }) }, true);
     assert.equal(whole.stream.text, 'ok\n', 'a complete stream is unchanged');
 });
+test('a cut binary stream keeps its bytes: the flag says it was cut, the text says nothing', () => {
+    // `sanitizeStreamText` promises NUL-carrying text passes through byte for byte; a notice
+    // appended to it would break exactly that promise.
+    const cut = collectStream({ readFrom: () => ({ text: '\u0000abc', nextOffset: 99, lossy: true }) }, true);
+    assert.equal(cut.stream.text, '\u0000abc', 'bytes are untouched');
+    assert.equal(cut.stream.truncated, true, 'the flag still carries the fact');
+});
