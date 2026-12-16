@@ -669,3 +669,112 @@ fn a_preloaded_read_answers_from_memory_once() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
+/// A scratch tree holding exactly these relative paths.
+fn tree(label: &str, files: &[&str]) -> PathBuf {
+    let root = fs::canonicalize(std::env::temp_dir())
+        .unwrap()
+        .join(format!("dsh-search-{label}-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&root).unwrap();
+    for rel in files {
+        let path = root.join(rel);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(&path, "hit\n").unwrap();
+    }
+    root
+}
+
+fn request_for(root: &Path) -> Request {
+    serde_json::from_value(json!({"root":root,"scope":"prefix-test","tool":"grep","args":{}})).unwrap()
+}
+
+/// Every regular file below `root`, by relative path, without the walk's own filters.
+fn every_file(dir: &Path, root: &Path, out: &mut Vec<PathBuf>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let entry = entry.unwrap();
+        let path = entry.path();
+        if entry.file_type().unwrap().is_dir() {
+            every_file(&path, root, out);
+        } else {
+            out.push(path.strip_prefix(root).unwrap().to_path_buf());
+        }
+    }
+}
+
+fn walked(root: &Path, patterns: &[&str]) -> Scan {
+    let request = request_for(root);
+    let mut scan = Scan::new();
+    scan.walk(root, &test_patterns(patterns), &request, |_, _, _| Ok(()))
+        .unwrap();
+    scan
+}
+
+fn walked_matches(root: &Path, patterns: &[&str]) -> Vec<String> {
+    let request = request_for(root);
+    let compiled = test_patterns(patterns);
+    let mut scan = Scan::new();
+    let mut found = Vec::new();
+    scan.walk(root, &compiled, &request, |path, _, _| {
+        if compiled.matches(root, path) {
+            found.push(path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/"));
+        }
+        Ok(())
+    })
+    .unwrap();
+    found.sort();
+    found
+}
+
+/// The set the walk must visit, derived without the walk: every file, filtered by the matcher.
+fn expected(root: &Path, patterns: &[&str]) -> Vec<String> {
+    let compiled = test_patterns(patterns);
+    let mut files = Vec::new();
+    every_file(root, root, &mut files);
+    let mut kept: Vec<String> = files
+        .into_iter()
+        .filter(|path| compiled.matches(root, &root.join(path)))
+        .map(|path| path.to_string_lossy().replace('\\', "/"))
+        .collect();
+    kept.sort();
+    kept
+}
+
+#[test]
+fn a_literal_first_segment_prunes_the_other_top_level_trees() {
+    let root = tree("prefix-literal", &["a/x.js", "a/y.txt", "b/z.js"]);
+    // The matcher is the reference: pruning may only stop at paths it cannot match.
+    assert_eq!(walked_matches(&root, &["a/**/*.js"]), expected(&root, &["a/**/*.js"]));
+    assert_eq!(walked_matches(&root, &["a/**/*.js"]), vec!["a/x.js".to_string()]);
+    let scan = walked(&root, &["a/**/*.js"]);
+    assert!(scan.reasons.get("prefix").copied().unwrap_or(0) >= 1, "the walk never said it pruned");
+    assert!(!scan.gap, "pruning is an exclusion, not a gap: {:?}", scan.reasons);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn only_a_shared_literal_segment_prunes() {
+    let root = tree("prefix-shapes", &["a/x.js", "b/z.js"]);
+    for patterns in [
+        vec!["**/*.js"],
+        vec!["*.js"],
+        vec!["a/**/*.js", "b/**/*.js"],
+        vec!["{a,b}/**/*.js"],
+        vec!["*/x.js"],
+    ] {
+        assert_eq!(walked_matches(&root, &patterns), expected(&root, &patterns), "{patterns:?}");
+        let scan = walked(&root, &patterns);
+        assert_eq!(scan.reasons.get("prefix").copied().unwrap_or(0), 0, "{patterns:?} pruned without a shared literal segment");
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn the_pruned_segment_is_compared_with_ascii_case_folding() {
+    let root = tree("prefix-case", &["a/x.js", "b/z.js"]);
+    // The matcher folds ASCII case, so `A/**` must still reach `a/`.
+    assert_eq!(walked_matches(&root, &["A/**/*.js"]), expected(&root, &["A/**/*.js"]));
+    assert_eq!(walked_matches(&root, &["A/**/*.js"]), vec!["a/x.js".to_string()]);
+    fs::remove_dir_all(root).unwrap();
+}
+
