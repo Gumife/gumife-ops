@@ -130,6 +130,15 @@ export const MUTATIONS = [
         gate: 'that is recorded',
     },
     {
+        id: 'mask-only-assignments',
+        what: 'the frame trace masks NAME=value and nothing else',
+        file: 'lib/shells/persistent-bash.js',
+        find: "        .replace(URL_USERINFO, '$1<masked>@')\n        .replace(AUTH_HEADER, '$1<masked>')\n        .replace(SECRET_FLAG, '$1<masked>')\n",
+        replace: '',
+        command: ['--test', 'test/local/bash-frame-masking.test.mjs'],
+        gate: 'every credential shape in a command is masked',
+    },
+    {
         id: 'frame-trace-dropped',
         what: 'a settled frame leaves no record when tracing is on',
         file: 'lib/shells/persistent-bash.js',
