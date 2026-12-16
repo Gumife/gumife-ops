@@ -10,13 +10,16 @@ import { deferredNote, teardownDeferred } from '../../lib/publication/deferred.j
 const root = path.resolve(import.meta.dirname, '..', '..');
 
 test('a live scope is not a teardown', () => {
-    assert.equal(teardownDeferred({ get: () => ({ register() {} }) }), undefined);
-    assert.equal(teardownDeferred({ get: () => undefined }), undefined, 'a missing service is still a live scope');
+    assert.equal(teardownDeferred({ tools: { register() {} } }), undefined);
+    // `get()` is a safe lookup: it answers undefined for a service the scope has not injected,
+    // which is why the first version of this probe could never report a teardown (a retired scope
+    // threw only on the property read, and two hosts carrying that version kept writing rows).
+    assert.equal(teardownDeferred({ get: () => undefined }), undefined, 'a safe lookup is not a liveness proof');
 });
 
 test('a scope that cannot resolve a service is a teardown', () => {
-    const retired = { get() { throw new Error('cannot get required service "tools" in inactive context'); } };
-    assert.equal(teardownDeferred(retired), 'teardown');
+    const retired = { get tools() { throw new Error('cannot get required service "tools" in inactive context'); } };
+    assert.equal(teardownDeferred(retired), 'teardown', 'the property read is what a retired Cordis scope throws on');
 });
 
 test('a note names the frame that threw, in front of the message', () => {
