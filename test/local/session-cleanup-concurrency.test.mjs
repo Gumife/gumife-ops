@@ -29,10 +29,14 @@ const session = () => ({ id: 'session-' + Math.random().toString(36).slice(2) })
 
 test('a session closes its roots in bounded batches', async () => {
     const ctx = ctxWithLog(), agent = session();
-    const shared = { inFlight: 0, peak: 0 };
+    const shared = { inFlight: 0, peak: 0, batches: 0 };
     const done = [];
     for (let index = 0; index < 7; index += 1) {
         registerResultCleanup(ctx, agent, 'root-' + index, async () => {
+            // A batch starts when the previous one has settled; the edge is how batching is
+            // observed without a clock.
+            if (shared.inFlight === 0)
+                shared.batches += 1;
             shared.inFlight += 1;
             shared.peak = Math.max(shared.peak, shared.inFlight);
             await new Promise((resolve) => { setTimeout(resolve, 20); });
@@ -40,13 +44,13 @@ test('a session closes its roots in bounded batches', async () => {
             done.push(index);
         });
     }
-    const started = Date.now();
     await expireResultSession(ctx, agent);
-    const elapsed = Date.now() - started;
     assert.deepEqual([...done].sort((left, right) => left - right), [0, 1, 2, 3, 4, 5, 6]);
     assert.equal(shared.peak, CLEANUP_CONCURRENCY, 'the batch size is the bound: ' + shared.peak);
-    // Seven 20 ms purges serially would be 140 ms; two batches are about 40 ms.
-    assert.ok(elapsed < 140, 'serial closing would take 140 ms, took ' + elapsed);
+    // Batches, not milliseconds: a loaded machine stretches every timer, and the wall-clock bound
+    // this replaced failed on a busy suite while the pool was provably closing four at a time.
+    assert.equal(shared.batches, Math.ceil(7 / CLEANUP_CONCURRENCY),
+        'seven roots close in ' + Math.ceil(7 / CLEANUP_CONCURRENCY) + ' batches, not one at a time: ' + shared.batches);
 });
 
 test('a single root still closes on its own', async () => {
