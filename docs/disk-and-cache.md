@@ -38,7 +38,7 @@ is counted twice.
 | --- | --- | --- |
 | `renewable` | OPS-created state that can be rebuilt or discarded | `report-only`: only a cleanup entry with ownership evidence may reclaim it |
 | `diagnostic` | Panel capture, batch audit, ACL backup receipts | `never-touch`: the only record of what happened |
-| `user-artifact` | Session temporary directories holding user/model work | `never-touch`: the plugin never deletes them |
+| `user-artifact` | Session scratch directories: the file-tool write fence and the plugin's own result spill files | `never-touch`: the plugin never deletes them |
 | `host-owned` | Host subprocess spill directories | `report-only`: OPS never cleans another provider |
 
 `report-only` means the row names why it is retained in `reclaimBlocked`; `explicit-command` means
@@ -52,7 +52,7 @@ only the named operator command may reclaim it; `never-touch` means no OPS entry
 | R2 | Result cache roots | `<OS temp>/dsh-ops-results-*` (POSIX) or `<sandbox temp>/s-*` (Windows) | renewable | report-only |
 | R3 | Result snapshots (nested in R2) | `<root>/s-*` | renewable | report-only |
 | R4 | Batch audit stores (nested in R2) | `<root>/.dsh-ops` | diagnostic | never-touch |
-| R5 | Session temporary directories | `<OS temp>/dsh-ops-session-*` | user-artifact | never-touch |
+| R5 | Session scratch directories (file-tool write fence, result spills) | `<OS temp>/dsh-ops-session-*` | user-artifact | never-touch |
 | R6 | Panel capture | `<workspace>/.dsh-ops/panel` | diagnostic | never-touch |
 | R7 | Host subprocess spill | `<OS temp>/dsh-subprocess-*` | host-owned | report-only |
 | R8 | Confined-Bash generations | `<DSH_HOME>/dsh-ops/bash-ipc` | renewable | explicit-command |
