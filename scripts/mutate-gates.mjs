@@ -202,6 +202,15 @@ export const MUTATIONS = [
         gate: 'a trace marker from a run with its own DSH_HOME is looked for in that home',
     },
     {
+        id: 'disk-truncation-hidden',
+        what: 'the disk summary reports a lower bound as if it were a total',
+        file: 'lib/cli/doctor.js',
+        find: "    const suffix = truncated === 0 ? '' : ' (lower bound: ' + String(truncated) + (truncated === 1 ? ' walk' : ' walks') + ' hit the entry cap)';",
+        replace: "    const suffix = '';",
+        command: ['--test', 'test/local/doctor-disk-lower-bound.test.mjs'],
+        gate: 'a disk walk that hit its cap says the numbers are a lower bound',
+    },
+    {
         id: 'parent-death-cause-dropped',
         what: 'a dead parent is recorded without the exit status that explains it',
         file: 'lib/shells/persistent-bash.js',
