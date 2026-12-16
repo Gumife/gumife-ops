@@ -100,6 +100,51 @@ test("a missing record is not a failure, and a switched-off one is", () => {
         rmSync(dir, { recursive: true, force: true });
     }
 });
+// The record is JSON on disk, so the schema string is no proof that the fields have the right
+// shapes. A string in `steps` made the renderer throw
+// "(record.steps ?? []).find is not a function" — a message about this code, not about the host.
+test("a record whose steps is not a list is reported instead of crashing", () => {
+    const dir = mkdtempSync(join(tmpdir(), "dsh-ops-smoke-shaped-"));
+    try {
+        const file = join(dir, "host-smoke.json");
+        writeFileSync(file, JSON.stringify({ ...RECORD, ok: false, steps: "many" }));
+        const result = capture({ DSH_OPS_SMOKE_FILE: file });
+        assert.equal(result.code, 1);
+        assert.match(result.out, /no step list \(string\)/, result.out);
+        assert.doesNotMatch(result.out + result.err, /is not a function/);
+    }
+    finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test("a passing record with a non-list steps does not invent a step count", () => {
+    const dir = mkdtempSync(join(tmpdir(), "dsh-ops-smoke-shaped-"));
+    try {
+        const file = join(dir, "host-smoke.json");
+        writeFileSync(file, JSON.stringify({ ...RECORD, ok: true, steps: "many" }));
+        const result = capture({ DSH_OPS_SMOKE_FILE: file });
+        assert.equal(result.code, 0);
+        assert.match(result.out, /result +ok: \(no step list\) steps in 12 ms/, result.out);
+    }
+    finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test("a failing entry without a step name still names what it can", () => {
+    const dir = mkdtempSync(join(tmpdir(), "dsh-ops-smoke-shaped-"));
+    try {
+        const file = join(dir, "host-smoke.json");
+        writeFileSync(file, JSON.stringify({ ...RECORD, ok: false, steps: [{ ok: false }] }));
+        const result = capture({ DSH_OPS_SMOKE_FILE: file });
+        assert.equal(result.code, 1);
+        assert.match(result.out, /result +FAILED: a step failed: no reason recorded/, result.out);
+    }
+    finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
 
 test("--json prints the file and the record", () => {
     const dir = mkdtempSync(join(tmpdir(), "dsh-ops-smoke-cli-"));
