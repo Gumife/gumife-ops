@@ -130,6 +130,15 @@ export const MUTATIONS = [
         gate: 'that is recorded',
     },
     {
+        id: 'cargo-falls-back-silently',
+        what: 'an explicit DSH_OPS_CARGO that is missing falls through to another toolchain',
+        file: 'lib/rust.js',
+        find: "            tried.push(`${candidate.source}: ${candidate.file} (missing)`);\n            // An explicitly chosen toolchain that is not there is the operator's error, not an\n            // invitation to build with whatever cargo happens to exist next on the list: this\n            // module exists to report the exact toolchain that produced the binary.\n            if (candidate.source === CARGO_ENV)",
+        replace: "            tried.push(`${candidate.source}: ${candidate.file} (missing)`);\n            if (false)",
+        command: ['--test', 'test/local/rust-discovery.test.mjs'],
+        gate: 'fails instead of falling back',
+    },
+    {
         id: 'digest-weakmap-key',
         what: 'the digest keys its prepared answers in a WeakMap',
         file: 'lib/shells/json-digest.js',
