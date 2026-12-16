@@ -202,6 +202,15 @@ export const MUTATIONS = [
         gate: 'a trace marker from a run with its own DSH_HOME is looked for in that home',
     },
     {
+        id: 'spill-nextindex-unchanged',
+        what: 'a spilled file list keeps the worker nextIndex and points past the files it dropped',
+        file: 'lib/execution/spill.js',
+        find: "            ? { nextIndex: PREVIEW_ITEMS, pending: Math.max(0, value.total - PREVIEW_ITEMS) }",
+        replace: '            ? {}',
+        command: ['--test', 'test/local/read-spill.test.mjs'],
+        gate: 'a spilled file list resumes from the first file the receipt did not show',
+    },
+    {
         id: 'usage-planned-counted-failed',
         what: 'a planned dry run is counted as a failed call again',
         file: 'lib/kernel/tool-usage.js',

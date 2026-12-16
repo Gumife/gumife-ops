@@ -85,3 +85,14 @@ test('a spilled receipt resumes where its preview ends, not past the dropped row
     const later = spillResult(page(40, 2000), { tool: 'inspect_local_file', args: { path: 'E:/x/a.txt', offset: 20 }, sessionId: 'session-spill-resume', readOnly: false });
     assert.equal(later.nextOffset, 20 + PREVIEW_ITEMS, 'the base is the requested offset, not one: ' + later.nextOffset);
 });
+test('a spilled file list resumes from the first file the receipt did not show', () => {
+    // Observed live: 8 ranges in, 5 items out, omittedItems 3 - and nextIndex 8, so the advice
+    // "resume remaining files from nextIndex" pointed past the end of the request.
+    const value = { status: 'partial', complete: false, total: 8, pending: 0, nextIndex: 8, nextOffset: 1, items: items(8, 5000) };
+    assert.equal(shouldSpill(value), true);
+    const result = spillResult(value, { tool: 'read_files', args: { files: Array.from({ length: 8 }, () => ({ path: 'E:/x/a.txt' })) }, sessionId: 'session-spill-index', readOnly: false });
+    assert.equal(result.items.length, PREVIEW_ITEMS);
+    assert.equal(result.omittedItems, 3);
+    assert.equal(result.nextIndex, PREVIEW_ITEMS, 'the resume index follows what was delivered');
+    assert.equal(result.pending, 3, 'the files it did not show are the pending ones');
+});
