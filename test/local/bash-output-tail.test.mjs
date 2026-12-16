@@ -35,9 +35,13 @@ test('an untruncated stream is untouched', () => {
     assert.equal(stream.truncated, false);
 });
 
-test('a missing spill file leaves the result exactly as it was', () => {
+test('a missing spill file invents no tail, and says the stream was cut', () => {
     const { stream } = collectStream(reader({ text: head, lossy: true, spillPath: path.join(dir, 'gone.log'), nextOffset: 99 }), false);
-    assert.equal(stream.text, head, 'no tail and no marker when the file cannot be read');
+    // The old shape kept the head alone, which read like the command's own output; the file being
+    // gone is a reason to say the middle is missing, not a reason to stay quiet.
+    assert.equal(stream.text.startsWith(head), true, 'no tail is invented where the file cannot be read');
+    assert.match(stream.text, /output cut by the host: \d+ of 99 bytes shown/);
+    assert.match(stream.text, /no spill file was written/);
     assert.equal(stream.truncated, true);
 });
 
@@ -80,4 +84,15 @@ test('a stream read through the collector is sanitized as well', () => {
     const reader = { readFrom: () => ({ text: '\u001b[31mred\u001b[0m\r\n', lossy: false, nextOffset: 14 }) };
     const { stream } = collectStream(reader, false);
     assert.equal(stream.text, 'red\n');
+});
+test('a cut stream with no spill file says so instead of looking continuous', () => {
+    // Measured live: `seq 1 400000` came back with 131,102 of 2,688,895 bytes, three chunks joined
+    // with no seam, and no spillPath - the text read like the command's own output.
+    const cut = collectStream({ readFrom: () => ({ text: '1\n2\n9\n', nextOffset: 999, lossy: true }) }, true);
+    assert.match(cut.stream.text, /output cut by the host/);
+    assert.match(cut.stream.text, /6 of 999 bytes shown/);
+    assert.equal(cut.stream.truncated, true);
+    assert.equal(cut.stream.spillPath, undefined);
+    const whole = collectStream({ readFrom: () => ({ text: 'ok\n', nextOffset: 3, lossy: false }) }, true);
+    assert.equal(whole.stream.text, 'ok\n', 'a complete stream is unchanged');
 });
