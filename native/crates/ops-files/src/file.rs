@@ -733,6 +733,9 @@ pub fn lock_and_read_for_update(file: &Path) -> Result<(UpdateLock, Vec<u8>)> {
     let bytes = read_bytes(file)?;
     Ok((lock, bytes))
 }
+/// How long a staging sibling must exist before it counts as debris. Well past any real
+/// write, so a sweep cannot unlink a live writer's staging file.
+const DEBRIS_MIN_AGE: std::time::Duration = std::time::Duration::from_secs(600);
 /// Remove `.<name>.dsh-ops-<uuid>` leftovers from earlier writers that were killed
 /// before they could publish.
 ///
@@ -749,8 +752,9 @@ pub fn lock_and_read_for_update(file: &Path) -> Result<(UpdateLock, Vec<u8>)> {
 /// temporary file of a *different* target (`foo.dsh-ops-bar`), whose writer holds a
 /// lock on that other file and not on this one. Reported by @Haoming9527 in review
 /// of #81.
-fn sweep_debris(parent: &cap_std::fs::Dir, name: &str) {
+pub(crate) fn sweep_debris(parent: &cap_std::fs::Dir, name: &str) {
     let prefix = format!(".{name}.dsh-ops-");
+    let now = cap_std::time::SystemTime::from_std(std::time::SystemTime::now());
     if let Ok(entries) = parent.entries() {
         for entry in entries.flatten() {
             if let Ok(leftover) = entry.file_name().into_string() {
@@ -758,7 +762,20 @@ fn sweep_debris(parent: &cap_std::fs::Dir, name: &str) {
                     .strip_prefix(&prefix)
                     .and_then(|tail| uuid::Uuid::parse_str(tail).ok())
                     .is_some_and(|parsed| parsed.get_version_num() == 4);
-                if own {
+                if !own {
+                    continue;
+                }
+                // A live writer holds its staging file for seconds. Removing only debris
+                // older than this keeps the sweep from unlinking a concurrent writer's
+                // staging file on a platform that allows it; a killed writer is hours or
+                // days old and is what this exists for.
+                let stale = parent
+                    .metadata(&leftover)
+                    .ok()
+                    .and_then(|metadata| metadata.modified().ok())
+                    .and_then(|at| now.duration_since(at).ok())
+                    .is_some_and(|age| age >= DEBRIS_MIN_AGE);
+                if stale {
                     let _ = parent.remove_file(&leftover);
                 }
             }
