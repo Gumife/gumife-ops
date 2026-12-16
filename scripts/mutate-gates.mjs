@@ -22,6 +22,15 @@ const TMP = path.join(ROOT, 'native', 'target', 'mutate-tmp');
 /** Each entry: one deliberate break, and the gate that has to notice it. */
 export const MUTATIONS = [
     {
+        id: 'error-notice-dangling-fact',
+        what: 'an error notice appends an empty fact list and ends with a dangling separator',
+        file: 'lib/projections/native/render.js',
+        find: "retry=${advice.retry}${observed ? `; ${observed}` : ''}.",
+        replace: 'retry=${advice.retry}; ${observed}.',
+        command: ['--test', 'test/local/error-notice-shape.test.mjs'],
+        gate: 'error notices name what they know',
+    },
+    {
         id: 'import-resolution',
         what: 'a module imports a path that does not exist',
         file: 'lib/execution/files.js',
