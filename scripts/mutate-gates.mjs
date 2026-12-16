@@ -130,6 +130,15 @@ export const MUTATIONS = [
         gate: 'that is recorded',
     },
     {
+        id: 'prepare-throws-sync',
+        what: 'a missing workspace root escapes as a synchronous throw',
+        file: 'lib/workspace-preparation.js',
+        find: '        return Promise.reject(new Error(`the workspace root ${policy.workspaceRoot} cannot be resolved (${code}); no ACL preparation was attempted`));',
+        replace: '        throw new Error(`the workspace root ${policy.workspaceRoot} cannot be resolved (${code}); no ACL preparation was attempted`);',
+        command: ['--test', 'test/local/workspace-preparation.test.mjs'],
+        gate: 'rejects instead of throwing',
+    },
+    {
         id: 'ledger-trusts-relative-path',
         what: 'the ledger records a path that is not absolute',
         file: 'lib/shells/spill-ledger.js',
