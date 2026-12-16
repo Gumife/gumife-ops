@@ -32,13 +32,16 @@ import { test } from 'node:test';
 // `recordPresetSource`. This host persists none of `ctx.logger`, so the preset source that decides
 // which OPS mode mounts had no way to be read back; the record is a file with its own reader, and
 // doctor reads the same functions rather than parsing the file itself.
+// 947 -> 948: lib/shells/persistent-shell.js exports `deathCode`, the one place that turns the
+// exit status of a dead parent into a bounded word for the ledger; the adapter, the refusal
+// window and the tests all read that decision instead of each spelling it themselves.
 // 941 -> 942: lib/publication/deferred.js exports `teardownDeferred`, the one place that decides
 // whether a deferred failure happened because its scope was already retired; the three catch sites
 // and doctor both read that decision instead of matching messages (or of guessing from timing).
 // 940 -> 941: lib/execution/provenance.js exports `buildReceipt`, the one place that decides which
 // receipt fields a build replaces and which hand-written ones survive; bin/native-runtime.mjs and
 // test/local/provenance-receipt-merge.test.mjs both call it, so it is named rather than inlined.
-const BUDGET = 947;
+const BUDGET = 948;
 const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 const DECLARATION = /^export\s+(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_$]+)/gm;
 
