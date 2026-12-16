@@ -121,6 +121,15 @@ export const MUTATIONS = [
         gate: 'the spill budget is a token estimate',
     },
     {
+        id: 'terminate-without-escalation',
+        what: 'a process that ignores terminate is recorded but never killed',
+        file: 'lib/execution/host-smoke.js',
+        find: '            if (typeof handle.kill === \"function\") {',
+        replace: '            if (false) {',
+        command: ['--test', 'test/local/host-smoke.test.mjs'],
+        gate: 'that is recorded',
+    },
+    {
         id: 'frame-trace-dropped',
         what: 'a settled frame leaves no record when tracing is on',
         file: 'lib/shells/persistent-bash.js',
