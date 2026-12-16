@@ -56,4 +56,25 @@ test('a channel nothing has asked for still says unused', () => {
     const bash = lines.find((line) => line.trimStart().startsWith('bash'));
     assert.match(bash, /unused/);
 });
+// The snapshot is JSON on disk. These are the shapes a damaged file can hold, and each one used
+// to produce a channel report the file never contained.
+test('a channels field that is not a map names no channels', () => {
+    const asString = renderHealth({ channels: 'bash' }, 'f').split('\n');
+    assert.match(asString.join('\n'), /no channel map \(string\)/);
+    assert.equal(asString.some((line) => /^  0 /.test(line)), false, 'a string has no channels 0..3');
+    assert.match(renderHealth({ channels: [] }, 'f'), /no channel map \(array\)/);
+});
+
+test('a channel that is not a record is reported as unreadable', () => {
+    const lines = renderHealth({ channels: { bash: 'string', file: null } }, 'f').split('\n');
+    const bash = lines.find((line) => line.trimStart().startsWith('bash'));
+    assert.match(bash, /unreadable +the entry is not a channel record \(string\)/);
+    assert.equal(lines.some((line) => line.includes('frames 0')), false, 'nothing is counted from nothing');
+});
+
+test('a counter that is not a number is unknown, not zero', () => {
+    const lines = renderHealth({ channels: { bash: { path: 'resident', frames: 'many', fallbacks: 2 } } }, 'f').split('\n');
+    const bash = lines.find((line) => line.trimStart().startsWith('bash'));
+    assert.match(bash, /frames unknown, fallbacks 2/);
+});
 
