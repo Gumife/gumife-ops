@@ -15,6 +15,8 @@ class FakeHandle extends EventEmitter {
         this.stderr = new EventEmitter();
         this.terminated = false;
         this.ignoresTerminate = options.ignoresTerminate === true;
+        this.survivesKill = options.survivesKill === true;
+        this.killed = 0;
         this.reply = options.reply;
         this.silent = options.silent === true;
         this.stdin = {
@@ -33,6 +35,11 @@ class FakeHandle extends EventEmitter {
     terminate() {
         this.terminated = true;
         if (!this.ignoresTerminate)
+            this.finish();
+    }
+    kill() {
+        this.killed += 1;
+        if (!this.survivesKill)
             this.finish();
     }
     finish() {
@@ -66,7 +73,7 @@ test("a working serve endpoint passes all four steps and is terminated", async (
     assert.equal(record.schema, SMOKE_SCHEMA);
     // The deadline is recorded so a slow proof can be told from a failed one: the first real mount
     // spent 6.4 s inside one frame that takes 5 ms warm, against an 8 s budget that almost fired.
-    assert.equal(record.deadlineMs, 20000);
+    assert.equal(record.deadlineMs, 30000);
 });
 
 // The bug this guards: a service method called detached loses this and throws, which the client
@@ -123,11 +130,24 @@ test("silence is a failed frame, and the process is still terminated", async () 
     assert.equal(stateOf(record, "terminate").ok, true);
 });
 
-test("a process that ignores terminate fails the terminate step", async () => {
+test("a process that ignores terminate is killed, and that is recorded", async () => {
     const handle = new FakeHandle({ reply: COMPLETED, ignoresTerminate: true });
     const record = await runHostSmoke(baseOptions(() => handle));
+    assert.equal(record.ok, true, JSON.stringify(record.steps));
+    const terminate = stateOf(record, "terminate");
+    assert.equal(terminate.ok, true);
+    assert.equal(terminate.escalated, true, "the kill is the evidence the polite request was not enough");
+    assert.equal(handle.killed, 1);
+});
+
+test("a process that survives the kill states how long it waited and what the budget was", async () => {
+    const handle = new FakeHandle({ reply: COMPLETED, ignoresTerminate: true, survivesKill: true });
+    const record = await runHostSmoke(baseOptions(() => handle));
     assert.equal(record.ok, false);
-    assert.match(stateOf(record, "terminate").error, /did not settle within 2000 ms/);
+    const terminate = stateOf(record, "terminate");
+    assert.equal(terminate.ok, false);
+    assert.match(terminate.error, /did not settle within \d+ ms \(budget 5000 ms\), even after a kill/);
+    assert.equal(terminate.escalated, true);
 });
 
 test("a reply that is not JSON fails the frame step with a slice of the line", async () => {
