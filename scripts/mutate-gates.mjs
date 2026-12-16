@@ -130,6 +130,15 @@ export const MUTATIONS = [
         gate: 'that is recorded',
     },
     {
+        id: 'temp-artefacts-unmeasured',
+        what: 'the uninstall report counts spill directories but never their files',
+        file: 'lib/cli/uninstall.js',
+        find: '        for (const file of files.entries) {',
+        replace: '        for (const file of []) {',
+        command: ['--test', 'test/local/uninstall-temp-artefacts.test.mjs'],
+        gate: 'are counted, and decoys are not',
+    },
+    {
         id: 'cut-splits-surrogate',
         what: 'the trace cuts the command inside a character',
         file: 'lib/shells/persistent-bash.js',
