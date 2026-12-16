@@ -281,7 +281,17 @@ fn inspect_hex(args: InspectArgs, include_path: bool) -> Result<Value> {
         .map(|b| format!("{b:02x}"))
         .collect::<Vec<_>>()
         .join(" ");
-    let mut value = json!({"status":"completed","phase":"verify","changed":0,"matched":1,"skipped":start,"failed":0,"complete":end == total,"truncated":end < total,"nextOffset":end.div_ceil(16)+1,"omitted":total.saturating_sub(end),"bytesTotal":total,"revision":facts.revision,"bytes":facts.bytes,"lineCount":facts.line_count,"items":[{"path":path,"view":"hex","offset":start,"text":text}]});
+    // The window ends early for one of two knowable reasons: the caller's row limit, or the
+    // 1900-row cap this one answer may carry. Saying which one keeps `truncatedBy` useful - a
+    // pager told `row-limit` raises its limit, one told `output-budget` narrows the range.
+    let truncated_by = if end >= total {
+        "none"
+    } else if args.limit > 1900 {
+        "output-budget"
+    } else {
+        "row-limit"
+    };
+    let mut value = json!({"status":"completed","phase":"verify","changed":0,"matched":1,"skipped":start,"failed":0,"complete":end == total,"truncated":end < total,"truncatedBy":truncated_by,"nextOffset":end.div_ceil(16)+1,"omitted":total.saturating_sub(end),"bytesTotal":total,"revision":facts.revision,"bytes":facts.bytes,"lineCount":facts.line_count,"items":[{"path":path,"view":"hex","offset":start,"text":text}]});
     if include_path {
         value["path"] = json!(path);
     }
@@ -911,6 +921,44 @@ mod tests {
         assert_eq!(value["items"][0]["text"], json!(vec!["00"; 17].join(" ")));
         assert_eq!(value["complete"], json!(true));
         assert_eq!(value["omitted"], json!(0));
+        assert_eq!(value["truncatedBy"], json!("none"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn hex_names_the_row_limit_that_cut_it_and_the_cap_that_cut_it() {
+        let root = std::fs::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(format!("dsh-ops-hex-cause-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+        let path = root.join("window.bin");
+        std::fs::File::create(&path)
+            .unwrap()
+            .set_len(40_000)
+            .unwrap();
+        let read = |limit: usize| {
+            inspect_args(
+                InspectArgs {
+                    path: path.to_string_lossy().into_owned(),
+                    offset: 1,
+                    limit,
+                    encoding: utf8(),
+                    view: "hex".into(),
+                },
+                MAX_OUTPUT_BYTES,
+                false,
+                None,
+            )
+            .unwrap()
+        };
+        // The caller asked for fewer rows than the file has: the limit is the cause.
+        let limited = read(5);
+        assert_eq!(limited["truncated"], json!(true));
+        assert_eq!(limited["truncatedBy"], json!("row-limit"));
+        // Half the file fits in the 1900-row cap way; a larger limit meets the cap, not its own value.
+        let capped = read(5_000);
+        assert_eq!(capped["truncated"], json!(true));
+        assert_eq!(capped["truncatedBy"], json!("output-budget"));
         std::fs::remove_dir_all(root).unwrap();
     }
 }
