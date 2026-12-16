@@ -266,6 +266,13 @@ async function main() {
         json: values.json === true,
       })
     case 'uninstall':
+      // The shared option table accepts `--json` for every command, and this one printed prose and
+      // exited 0 when it was passed: a pipeline asking for a machine-readable report read that as
+      // success. Refusing is the honest answer while the usage line does not list the flag.
+      if (values.json === true) {
+        console.error('dsh-ops: uninstall prints a human report; --json is not supported here (see `dsh-ops usage`)');
+        return 1
+      }
       return commandUninstall({
         yes: values.yes === true,
         purgeFastctx: values['purge-fastctx'] === true,
