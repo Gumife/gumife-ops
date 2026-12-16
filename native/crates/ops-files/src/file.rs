@@ -343,6 +343,24 @@ fn decode_text(bytes: &[u8]) -> Result<(String, bool)> {
 /// A file too large to hold in memory, read as a window: the whole file is streamed once for the
 /// revision and line count, then once more for the requested lines. Memory stays flat, so a log of
 /// any size is readable as long as the budget allows the scan.
+/// Name what cut a text window: the caller's row limit, or the output budget.
+///
+/// Both are countable here - a window that returned exactly the rows it was asked for was cut by
+/// that request, anything shorter was cut by the budget. A complete answer keeps the exact
+/// payload it always had, because there is nothing to name.
+fn annotate_cut(value: &mut Value, returned: usize, wanted: usize) {
+    // Text pages report the fact as `complete: false` (a page ends where the caller asked it to),
+    // while a budget stop also leaves the page short. Both are "there is more", so the cause is
+    // whichever of the two bound the page.
+    if value["complete"] == json!(false) {
+        value["truncatedBy"] = json!(if returned == wanted {
+            "row-limit"
+        } else {
+            "output-budget"
+        });
+    }
+}
+
 fn inspect_large(
     path: PathBuf,
     args: InspectArgs,
@@ -376,7 +394,8 @@ fn inspect_large(
     if include_path {
         facts_value["path"] = json!(path);
     }
-    Ok(output::bounded(
+    let returned = lines.len();
+    let mut value = output::bounded(
         lines,
         total,
         args.offset.saturating_sub(1),
@@ -386,7 +405,9 @@ fn inspect_large(
         facts_value,
         budget,
         capture,
-    ))
+    );
+    annotate_cut(&mut value, returned, args.limit);
+    Ok(value)
 }
 fn inspect_prepared(
     args: InspectArgs,
@@ -420,7 +441,8 @@ fn inspect_prepared(
         .take(args.limit)
         .map(|(i, line)| json!({"path":path,"line":i+1,"text":line}))
         .collect();
-    let value = output::bounded(
+    let returned = lines.len();
+    let mut value = output::bounded(
         lines,
         text.lines().count(),
         args.offset.saturating_sub(1),
@@ -437,6 +459,7 @@ fn inspect_prepared(
             "File metadata exceeds the remaining output budget",
         ));
     }
+    annotate_cut(&mut value, returned, args.limit);
     Ok(value)
 }
 /// A POSIX ACL is exposed as this attribute, so preserving ACLs needs no libacl.
@@ -959,6 +982,41 @@ mod tests {
         let capped = read(5_000);
         assert_eq!(capped["truncated"], json!(true));
         assert_eq!(capped["truncatedBy"], json!("output-budget"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn text_names_the_row_limit_that_cut_it_and_stays_quiet_when_complete() {
+        let root = std::fs::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(format!("dsh-ops-text-cause-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+        let path = root.join("lines.txt");
+        let body: String = (1..=10).map(|i| format!("line {i}\n")).collect();
+        std::fs::write(&path, body).unwrap();
+        let read = |limit: usize| {
+            inspect_args(
+                InspectArgs {
+                    path: path.to_string_lossy().into_owned(),
+                    offset: 1,
+                    limit,
+                    encoding: utf8(),
+                    view: "text".into(),
+                },
+                MAX_OUTPUT_BYTES,
+                false,
+                None,
+            )
+            .unwrap()
+        };
+        let cut = read(3);
+        assert_eq!(cut["items"].as_array().unwrap().len(), 3);
+        assert_eq!(cut["complete"], json!(false));
+        assert_eq!(cut["truncatedBy"], json!("row-limit"));
+        // A complete read has nothing to name, and its payload stays exactly as it was.
+        let whole = read(100);
+        assert_eq!(whole["complete"], json!(true));
+        assert!(whole.get("truncatedBy").is_none(), "no cause on a complete read: {whole}");
         std::fs::remove_dir_all(root).unwrap();
     }
 }
