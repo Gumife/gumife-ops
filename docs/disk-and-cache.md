@@ -52,7 +52,7 @@ only the named operator command may reclaim it; `never-touch` means no OPS entry
 | R2 | Result cache roots | `<OS temp>/dsh-ops-results-*` (POSIX) or `<sandbox temp>/s-*` (Windows) | renewable | report-only |
 | R3 | Result snapshots (nested in R2) | `<root>/s-*` | renewable | report-only |
 | R4 | Batch audit stores (nested in R2) | `<root>/.dsh-ops` | diagnostic | never-touch |
-| R5 | Session scratch directories (file-tool write fence, result spills) | `<OS temp>/dsh-ops-session-*` | user-artifact | never-touch |
+| R5 | Session scratch directory (file-tool write fence) | `<OS temp>/dsh-ops-session-*` | user-artifact | never-touch |
 | R6 | Panel capture | `<workspace>/.dsh-ops/panel` | diagnostic | never-touch |
 | R7 | Host subprocess spill | `<OS temp>/dsh-subprocess-*` | host-owned | report-only |
 | R8 | Confined-Bash generations | `<DSH_HOME>/dsh-ops/bash-ipc` | renewable | explicit-command |
@@ -62,22 +62,27 @@ only the named operator command may reclaim it; `never-touch` means no OPS entry
 | R10 | Provision download scratch | `<OS temp>/dsh-ops-{bash,pwsh,niubash}-*` | renewable | report-only |
 | R12 | Review probe scratch | `<OS temp>/dsh-ops-review-*` | renewable | report-only |
 | R13 | Repository gate scratch | `<OS temp>/dsh-ops-{gate,pack,legacy-bash-fixture}-*`, `ops-ipc-build-*` | renewable | report-only |
+| R14 | Result spill files | `<OS temp>/dsh-ops-spill-*` | renewable | explicit-command |
 
 R13 belongs to repository gate scripts, not to the shipped plugin, and is included only when
 `disk.status.includeRepository` is on.
 
 ## Reclaim evidence
 
-`reclaimableBytes` is non-zero only for a resource with real ownership evidence. Today that is R8
-alone: the Bash IPC cache keeps a managed marker and leases, so `bash-runtime clean-cache
---yes --all-hosts-stopped` can name what it may reclaim. Every other renewable family reports 0 and
-states the blocker (`reclaimBlocked.reason`), because a name prefix, an old modification time or a
-dead PID does not prove no shell descendant is still using the files.
+`reclaimableBytes` is non-zero only for a resource with real ownership evidence. Two families have
+it today. R8 keeps a managed marker and leases, so `bash-runtime clean-cache --yes
+--all-hosts-stopped` can name what it may reclaim. R14 is narrower: the `spill-<hash>.json` name is
+one this plugin writes and nothing else does, and a file past the retention age is one whose receipt
+is older than any session still being resumed. Every other renewable family reports 0 and states the
+blocker (`reclaimBlocked.reason`), because a name prefix, an old modification time or a dead PID does
+not prove no shell descendant is still using the files.
 
 Operator entries:
 
 - `dsh-ops bash-runtime remove --yes` removes receipt-owned shell payloads.
 - `dsh-ops bash-runtime clean-cache --yes --all-hosts-stopped` reclaims idle Bash IPC generations.
+- `dsh-ops cache reclaim --kind spill-result --yes --all-hosts-stopped` removes result spills older
+  than seven days. The age is the whole evidence: nothing in the file says which session wrote it.
 - `dsh-ops uninstall --yes` removes the whole `<DSH_HOME>/dsh-ops` tree. It is deliberately broad
   and is **not** evidence that a cache lifecycle is solved; see
   [Upgrade and uninstall](upgrading.md).

@@ -50,7 +50,7 @@ uses a 30000ms default and caps supplied timeouts at 30000ms, with host cancella
 124 and bridges report unknown effects. `budget.maxBytes` is 1024..131072, defaults to 131072, and
 counts serialized JSON plus its newline. A read result above 8,000 estimated tokens (four characters
 per token, so about 32 KiB) keeps a five-row preview in the receipt and writes the whole value to the
-session's private temporary directory (`spillPath`). Budget is expressed in tokens because an inline
+session's spill directory below the system temp root (`spillPath`). Budget is expressed in tokens because an inline
 result competes with the work it describes, not with a byte limit. A result the worker already stored
 behind a reference is never copied again: the reference is the retrieval path, and a second copy would
 go stale when the session temp is reclaimed. The worker only stores references when the request carries

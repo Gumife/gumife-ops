@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { CHARS_PER_TOKEN, PREVIEW_ITEMS, SPILL_THRESHOLD_CHARS, SPILL_THRESHOLD_TOKENS, estimatedTokens, shouldSpill, spillResult } from '../../lib/execution/spill.js';
-import { sessionTempDir } from '../../lib/session-temp.js';
+import { sessionTempDir, spillDir } from '../../lib/session-temp.js';
 import { canonicalOutput } from '../../lib/projections/ptc/canonical-schema.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -64,7 +64,10 @@ test('the full value is written once and the receipt keeps a preview', () => {
     assert.ok(result.spillBytes > SPILL_THRESHOLD_CHARS);
     assert.match(result.nextAction, /ops_inspect_local_file/u);
     const file = result.spillPath;
-    assert.ok(file.startsWith(sessionTempDir('session-spill-test')));
+    assert.ok(file.startsWith(spillDir('session-spill-test')));
+    // The write fence belongs to the session: a spill written there could never be reclaimed
+    // without deleting a directory the file tools still expect.
+    assert.equal(file.startsWith(sessionTempDir('session-spill-test')), false, 'the spill left the write fence');
     const stored = JSON.parse(readFileSync(file, 'utf8'));
     assert.equal(stored.items.length, 40);
     if (process.platform !== 'win32')
