@@ -175,6 +175,15 @@ export const MUTATIONS = [
         gate: 'a resident snapshot with no readable frame count never prints NaN',
     },
     {
+        id: 'resident-health-ignores-home',
+        what: 'the snapshot path ignores DSH_HOME and lands in the operator home again',
+        file: 'lib/execution/resident-health.js',
+        find: "    return join(dshHome(env), 'dsh-ops', 'resident-health.json');",
+        replace: "    return join(dshHome({}), 'dsh-ops', 'resident-health.json');",
+        command: ['--test', 'test/local/resident-health.test.mjs'],
+        gate: 'a run with its own DSH_HOME never reads or writes the operator state directory',
+    },
+    {
         id: 'liveness-probe-uses-get',
         what: 'the liveness probe asks with a safe lookup that never throws',
         file: 'lib/publication/deferred.js',

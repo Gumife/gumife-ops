@@ -146,6 +146,8 @@ test('a test run never writes the operator state directory', () => {
     assert.equal(healthFile({ DSH_OPS_RESIDENT_HEALTH: 'off' }, 'x'), undefined);
     assert.equal(healthFile({ DSH_OPS_RESIDENT_HEALTH: 'C:/tmp/h.json' }, 'x'), 'C:/tmp/h.json');
     assert.match(healthFile({}, 'app.mjs'), /resident-health\.json$/);
+    // A run with its own home (a probe, a sandbox) must not read or write the operator's.
+    assert.match(healthFile({ DSH_HOME: 'D:/iso-home' }, 'app.mjs'), /iso-home[\\/]dsh-ops[\\/]resident-health\.json$/);
 });
 
 test('deaths and rebuilds are counted, not just pool width', () => {
