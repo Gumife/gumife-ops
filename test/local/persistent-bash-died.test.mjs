@@ -8,6 +8,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPersistentBash } from "../../lib/shells/persistent-bash.js";
+import { deathCode } from "../../lib/shells/persistent-shell.js";
+import { healthSnapshot, resetHealth } from "../../lib/execution/resident-health.js";
 
 const BINARY = "C:/Program Files/Git/bin/bash.exe";
 
@@ -61,4 +63,58 @@ test("a timeout still answers with a value, not a decline", async () => {
         bash.close();
         rmSync(root, { recursive: true, force: true });
     }
+});
+
+/** A handle whose process is gone and whose status the host knows, with no stdout end to race it. */
+function exitedHandle(info) {
+    const stdin = { write() { } };
+    // Dying before the frame is written would be a different failure (the shell waits out its
+    // deadline); the host loses the parent after it has taken the work.
+    const done = new Promise((resolve) => setTimeout(() => resolve(info), 5));
+    // Shaped like `hostSpawn`'s adapter, which is the only place the exit status survives.
+    const onExit = (cb) => { done.then((status) => cb(status.exitCode, status.signal), () => cb()); };
+    return { pid: 2, stdin, stdout: new EventEmitter(), stderr: new EventEmitter(), done, onExit, terminate() { } };
+}
+
+test("a dead parent names its exit code, and the refusal repeats that cause", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ops-persistent-cause-"));
+    resetHealth();
+    const bash = createPersistentBash({ binary: BINARY, spawn: () => exitedHandle({ exitCode: 137, signal: null }), tempRoot: root });
+    try {
+        const died = await bash.run({ argv: [BINARY, "-c", "echo hi"], cwd: root, env: {}, timeoutMs: 1000 });
+        assert.equal(died.unsupported, "parent-died", JSON.stringify(died));
+        assert.deepEqual(healthSnapshot().channels.bash.reasons, { "parent-died:exit-137": 1 });
+        const refused = await bash.run({ argv: [BINARY, "-c", "echo hi"], cwd: root, env: {}, timeoutMs: 1000 });
+        assert.equal(refused.unsupported, "parent-broken", JSON.stringify(refused));
+        // The refusal repeats for the whole window; it carries the death's cause instead of
+        // saying only that the channel is broken.
+        assert.equal(healthSnapshot().channels.bash.lastReason, "parent-broken:exit-137");
+    }
+    finally {
+        bash.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test("a parent killed by a signal is named by the signal, not by an exit code it never had", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ops-persistent-signal-"));
+    resetHealth();
+    const bash = createPersistentBash({ binary: BINARY, spawn: () => exitedHandle({ exitCode: null, signal: "SIGKILL" }), tempRoot: root });
+    try {
+        const died = await bash.run({ argv: [BINARY, "-c", "echo hi"], cwd: root, env: {}, timeoutMs: 1000 });
+        assert.equal(died.unsupported, "parent-died", JSON.stringify(died));
+        assert.deepEqual(healthSnapshot().channels.bash.reasons, { "parent-died:signal-SIGKILL": 1 });
+    }
+    finally {
+        bash.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test("a death the host cannot explain says so instead of inventing a code", () => {
+    assert.equal(deathCode(undefined), "no-status");
+    assert.equal(deathCode({ via: "stdout-end" }), "stdout-end");
+    assert.equal(deathCode({ via: "stdin-write", code: "EPIPE" }), "write-EPIPE");
+    assert.equal(deathCode({ via: "exit" }), "exit-no-status");
+    assert.equal(deathCode({ via: "exit", failure: "EHOSTDOWN" }), "exit-failure-EHOSTDOWN");
 });
