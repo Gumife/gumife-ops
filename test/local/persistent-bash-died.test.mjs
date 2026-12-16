@@ -118,3 +118,30 @@ test("a death the host cannot explain says so instead of inventing a code", () =
     assert.equal(deathCode({ via: "exit" }), "exit-no-status");
     assert.equal(deathCode({ via: "exit", failure: "EHOSTDOWN" }), "exit-failure-EHOSTDOWN");
 });
+
+test("no death shape can write undefined or NaN into the ledger's reason", async () => {
+    // The reason is the only field an operator reads back, and it is built by concatenation in
+    // two places. A missing cause would render as the literal word.
+    const shapes = [
+        { exitCode: 1, signal: null },
+        { exitCode: null, signal: "SIGKILL" },
+        { exitCode: null, signal: null },
+        { exitCode: undefined, signal: undefined },
+    ];
+    for (const [index, shape] of shapes.entries()) {
+        const root = mkdtempSync(join(tmpdir(), "ops-persistent-shape-" + index + "-"));
+        resetHealth();
+        const bash = createPersistentBash({ binary: BINARY, spawn: () => exitedHandle(shape), tempRoot: root });
+        try {
+            await bash.run({ argv: [BINARY, "-c", "echo hi"], cwd: root, env: {}, timeoutMs: 1000 });
+            const reasons = Object.keys(healthSnapshot().channels.bash.reasons);
+            assert.equal(reasons.length, 1, JSON.stringify(reasons));
+            assert.match(reasons[0], /^parent-died:[A-Za-z0-9-]+$/, "a reason must name a cause: " + reasons[0]);
+            assert.equal(/undefined|NaN/.test(reasons[0]), false, reasons[0]);
+        }
+        finally {
+            bash.close();
+            rmSync(root, { recursive: true, force: true });
+        }
+    }
+});
