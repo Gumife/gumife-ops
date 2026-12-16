@@ -270,11 +270,14 @@ preflight and current DSH policy checks run again.
 const stored = await tools.ops_result({ action: "put", items: operationRows });
 if (stored.status !== "completed") return stored;
 const batch = await tools.ops_batch({ action: "run", operationsRef: stored.data.id });
-if (batch.data?.detailsRef) {
-  const page = await tools.ops_result({ action: "page", id: batch.data.detailsRef,
-    offset: 0, limit: 64, maxBytes: 16384, fields: ["operation", "state", "error"] });
-  console.log(page); // partial pages include an explicit continuation
-}
+// `detailsRef` is a job id, not an observation: `ops_result` pages `ref://` ids only
+// and answers `INVALID_ARGUMENT: Result accepts owned ref:// page/release; legacy
+// references require a live PTC parent` for this one. The per-operation receipts are
+// retained under that job id.
+console.log({ batch, receipts: batch.data?.detailsRef });
+// Some hosts also mint `batch.data.reference.refId` (a `ref://` observation); page
+// that with `ops_result` and pass the same `root` the plan used. A host without result
+// storage mints none, and its receipts stay behind the job id.
 const released = await tools.ops_result({ action: "release", id: stored.data.id });
 console.log({ batch, released });
 ```
