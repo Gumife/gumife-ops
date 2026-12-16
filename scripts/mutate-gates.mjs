@@ -157,6 +157,15 @@ export const MUTATIONS = [
         gate: 'a failed call records the code and phase it died with',
     },
     {
+        id: 'liveness-probe-uses-get',
+        what: 'the liveness probe asks with a safe lookup that never throws',
+        file: 'lib/publication/deferred.js',
+        find: '        ctx.tools;',
+        replace: "        ctx.get('tools');",
+        command: ['--test', 'test/local/deferred-teardown.test.mjs'],
+        gate: 'a scope that cannot resolve a service is a teardown',
+    },
+    {
         id: 'usage-no-rotation',
         what: 'the usage ledger grows without bound again',
         file: 'lib/kernel/tool-usage.js',
