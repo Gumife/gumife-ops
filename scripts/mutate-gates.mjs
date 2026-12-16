@@ -130,6 +130,15 @@ export const MUTATIONS = [
         gate: 'that is recorded',
     },
     {
+        id: 'digest-weakmap-key',
+        what: 'the digest keys its prepared answers in a WeakMap',
+        file: 'lib/shells/json-digest.js',
+        find: '    const prepared = new Map();',
+        replace: '    const prepared = new WeakMap();',
+        command: ['--test', 'test/local/json-digest.test.mjs'],
+        gate: 'whatever the token is',
+    },
+    {
         id: 'spill-report-ignores-json',
         what: 'the spill report prints prose when --json was asked for',
         file: 'lib/cli/bash-runtime.js',
