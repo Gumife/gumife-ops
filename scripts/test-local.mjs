@@ -10,8 +10,9 @@
  * scrolls away, and one full-suite failure has already happened with no record of which
  * test it was. The path is printed so the next reader can open it instead of re-running.
  */
-import { mkdirSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { listSuites, stillPresent } from "./suite-files.mjs";
@@ -31,10 +32,25 @@ console.log("running " + files.length + " suites from test/local");
 const started = Date.now();
 const concurrency = process.env.DSH_OPS_TEST_CONCURRENCY;
 const limit = concurrency !== undefined && /^[1-9][0-9]*$/.test(concurrency) ? ["--test-concurrency=" + concurrency] : [];
+/**
+ * A run must not write the operator state it is only supposed to measure.
+ *
+ * The usage ledger, the resident health snapshot, the capability cache and the spawn trace all
+ * resolve under `DSH_HOME`, and the trace is also armed by a marker file in that home. A suite that
+ * inherited the real home left its own records there: measured 2026-12-16, the spawn trace gained
+ * entries with `argv: "fake-c"` from `resident-client.test.mjs` because the host marker was armed.
+ * Every run gets a private home and a marker path that does not exist.
+ */
+const testHome = mkdtempSync(join(tmpdir(), "dsh-ops-test-home-"));
+const childEnv = {
+    ...process.env,
+    DSH_HOME: testHome,
+    DSH_OPS_SPAWN_TRACE_MARKER: join(testHome, "no-trace.on"),
+};
 const runSuites = (list) => spawnSync(process.execPath, ["--test", ...limit, ...list], {
     encoding: "utf8",
     maxBuffer: 256 * 1024 * 1024,
-    env: process.env,
+    env: childEnv,
 });
 let result = runSuites(files);
 /* A suite that vanished between the listing and the spawn is not a failing test: node reports the
