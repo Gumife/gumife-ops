@@ -130,6 +130,15 @@ export const MUTATIONS = [
         gate: 'that is recorded',
     },
     {
+        id: 'ledger-trusts-relative-path',
+        what: 'the ledger records a path that is not absolute',
+        file: 'lib/shells/spill-ledger.js',
+        find: "if (typeof input.path !== 'string' || input.path === '' || !path.isAbsolute(input.path))",
+        replace: "if (typeof input.path !== 'string' || input.path === '')",
+        command: ['--test', 'test/local/spill-ledger.test.mjs'],
+        gate: 'not an absolute path is ignored',
+    },
+    {
         id: 'spill-window-inclusive',
         what: 'the retention window includes a file exactly at the cutoff',
         file: 'lib/shells/spill-retention.js',
