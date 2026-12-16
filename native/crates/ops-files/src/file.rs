@@ -292,7 +292,16 @@ fn inspect_hex(args: InspectArgs, include_path: bool) -> Result<Value> {
     } else {
         "row-limit"
     };
-    let mut value = json!({"status":"completed","phase":"verify","changed":0,"matched":1,"skipped":start,"failed":0,"complete":end == total,"truncated":end < total,"nextOffset":end.div_ceil(16)+1,"omitted":total.saturating_sub(end),"bytesTotal":total,"revision":facts.revision,"bytes":facts.bytes,"lineCount":facts.line_count,"items":[{"path":path,"view":"hex","offset":start,"text":text}]});
+    // A window that read no bytes is an empty answer, not a row at an offset holding
+    // nothing. The text view already reports no items past its last line; emitting one
+    // here makes the renderer print a blank row for a byte that does not exist.
+    let matched = if window.is_empty() { 0 } else { 1 };
+    let items = if window.is_empty() {
+        json!([])
+    } else {
+        json!([{"path":path,"view":"hex","offset":start,"text":text}])
+    };
+    let mut value = json!({"status":"completed","phase":"verify","changed":0,"matched":matched,"skipped":start,"failed":0,"complete":end == total,"truncated":end < total,"nextOffset":end.div_ceil(16)+1,"omitted":total.saturating_sub(end),"bytesTotal":total,"revision":facts.revision,"bytes":facts.bytes,"lineCount":facts.line_count,"items":items});
     if end < total {
         value["truncatedBy"] = json!(truncated_by);
     }
@@ -966,6 +975,60 @@ mod tests {
         assert_eq!(value["complete"], json!(true));
         assert_eq!(value["omitted"], json!(0));
         assert!(value.get("truncatedBy").is_none(), "a complete window names no cause: {value}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn hex_past_the_last_row_returns_no_item() {
+        let root = std::fs::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(format!("dsh-ops-hex-past-eof-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+        let path = root.join("sixteen.bin");
+        std::fs::File::create(&path).unwrap().set_len(16).unwrap();
+        let read = |offset: usize| {
+            inspect_args(
+                InspectArgs {
+                    path: path.to_string_lossy().into_owned(),
+                    offset,
+                    limit: 1,
+                    encoding: utf8(),
+                    view: "hex".into(),
+                },
+                MAX_OUTPUT_BYTES,
+                false,
+                None,
+            )
+            .unwrap()
+        };
+        let last_row = read(1);
+        assert_eq!(last_row["items"].as_array().unwrap().len(), 1);
+        assert_eq!(last_row["items"][0]["offset"], json!(0));
+        // Row 2 starts past the only row this file has: the answer carries no row at all,
+        // and asking further out must not invent one either.
+        for offset in [2, 3, 40] {
+            let past = read(offset);
+            assert_eq!(past["items"].as_array().unwrap().len(), 0, "offset {offset}");
+            assert_eq!(past["matched"], json!(0), "offset {offset}");
+            assert_eq!(past["complete"], json!(true), "offset {offset}");
+        }
+        let empty = root.join("empty.bin");
+        std::fs::File::create(&empty).unwrap();
+        let blank = inspect_args(
+            InspectArgs {
+                path: empty.to_string_lossy().into_owned(),
+                offset: 1,
+                limit: 1,
+                encoding: utf8(),
+                view: "hex".into(),
+            },
+            MAX_OUTPUT_BYTES,
+            false,
+            None,
+        )
+        .unwrap();
+        assert_eq!(blank["items"].as_array().unwrap().len(), 0);
+        assert_eq!(blank["matched"], json!(0));
         std::fs::remove_dir_all(root).unwrap();
     }
 
