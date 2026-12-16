@@ -129,3 +129,9 @@ test('a failing worker is still recorded with its exit code', async () => {
         assert.equal(line.exitCode, 3);
     });
 });
+
+test('a run with its own DSH_HOME keeps its trace paths to itself', () => {
+    const env = { DSH_HOME: 'D:/iso-home' };
+    assert.match(traceMarker(env), /iso-home[\\/]dsh-ops[\\/]spawn-trace\.on$/);
+    assert.match(traceTarget({ ...env, DSH_OPS_SPAWN_TRACE: '1' }), /iso-home[\\/]dsh-ops[\\/]spawn-trace\.jsonl$/);
+});

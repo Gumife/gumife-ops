@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { callWorker, closeResidents } from '../../lib/execution/resident-client.js';
-import { binaryFingerprint, capabilityVerdict, readCapability, writeCapability } from '../../lib/execution/capability-cache.js';
+import { binaryFingerprint, cacheFile, capabilityVerdict, readCapability, writeCapability } from '../../lib/execution/capability-cache.js';
 
 /** The three shapes this client can ask the host for, with a probe counter. */
 function fakeSubprocess(options = {}) {
@@ -249,4 +249,12 @@ test('simultaneous first calls pay for one probe, not one each', async () => {
         assert.equal(service.seen.probe, 1);
         closeResidents();
     });
+});
+
+test('a run with its own DSH_HOME keeps its capability verdict to itself', () => {
+    // The cache holds the verdict that can disable the resident path, so a probe with a
+    // temporary home must not leave that verdict in the operator's state directory.
+    assert.match(cacheFile({ DSH_HOME: 'D:/iso-home' }, 'app.mjs'), /iso-home[\\/]dsh-ops[\\/]capabilities\.json$/);
+    assert.equal(cacheFile({ DSH_HOME: 'D:/iso-home', DSH_OPS_CAPABILITY_CACHE: 'off' }, 'app.mjs'), undefined);
+    assert.equal(cacheFile({ DSH_HOME: 'D:/iso-home' }, 'probe.test.mjs'), undefined);
 });
