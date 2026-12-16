@@ -202,6 +202,15 @@ export const MUTATIONS = [
         gate: 'a trace marker from a run with its own DSH_HOME is looked for in that home',
     },
     {
+        id: 'resident-parent-shown-unused',
+        what: 'the resident report calls a serving parent shell an unused channel',
+        file: 'lib/cli/resident.js',
+        find: "            : state?.path === 'parent' ? 'parent shell'",
+        replace: "            : state?.path === 'parent' ? 'unused'",
+        command: ['--test', 'test/local/resident-cli.test.mjs'],
+        gate: 'a parent shell is not reported as unused',
+    },
+    {
         id: 'contract-code-unlisted',
         what: 'a code the tools emit is dropped from the published contract again',
         file: 'lib/kernel/errors.js',
