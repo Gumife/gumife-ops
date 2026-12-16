@@ -130,6 +130,15 @@ export const MUTATIONS = [
         gate: 'that is recorded',
     },
     {
+        id: 'resident-stale-hidden',
+        what: 'a snapshot from a dead host is rendered as current',
+        file: 'lib/cli/resident.js',
+        find: '    if (options.stale === true)',
+        replace: '    if (false)',
+        command: ['--test', 'test/local/resident-stale-snapshot.test.mjs'],
+        gate: 'marked stale',
+    },
+    {
         id: 'cargo-falls-back-silently',
         what: 'an explicit DSH_OPS_CARGO that is missing falls through to another toolchain',
         file: 'lib/rust.js',
