@@ -219,7 +219,7 @@ enough:
 
 ```console
 ls test/*.test.mjs | wc -l
-DSH_HOME=$(mktemp -d) node test/run.mjs        # prints "N suite(s) passed, M skipped"
+DSH_HOME=$(mktemp -d) npm run test:local       # node:test prints the totals; skips are reported per file
 ```
 
 #### 3.4.3 `--- <suite> skipped while DSH_OPS_REQUIRE_RUNTIME=1`
@@ -268,7 +268,7 @@ resource contention; do not raise the timeout to hide it.
 #### 3.4.7 `--- <suite> exited 1`
 
 The suite itself failed. Every suite prints `FAIL <check name>` and an assertion; read that, then
-reproduce with `DSH_HOME=$(mktemp -d) node test/run.mjs <filter>`. `DSH_HOME` must be a fresh temp
+reproduce with `DSH_HOME=$(mktemp -d) node --test test/local/*.test.mjs`. `DSH_HOME` must be a fresh temp
 directory or the harness refuses to run.
 
 #### 3.4.8 `file runtime/linux-x64/dsh-ops-worker | grep -Eq 'statically linked|static-pie linked'`

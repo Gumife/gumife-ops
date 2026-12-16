@@ -35,4 +35,4 @@ Research inspected these primary sources in the installed, lockfile-pinned 0.2.0
 
 Tests use real Cordis tools, LLM runtime with a recording adapter, SessionStore, Native worker and host sandbox/subprocess services. They exercise the actual session replacement mechanism used by compaction and actual message-projection registration, not an external compactor's summarization quality. Coverage includes reduction and canonical-value preservation, current authority, changed/forged identities, auxiliary/latest/concurrent requests, metadata/range changes, nested transport, policy content, compaction/projection, disposal and bounded retention.
 
-Run npm run build:ptc, npm run build, then node test/run.mjs context-read. A missing worker is a skip, never a pass.
+Run `npm run test:local` for the whole suite, or `node --test test/local/native-read-evidence.test.mjs` for this feature (`bash test/local/run-all.sh` runs everything). This fork ships no `src/` build chain and no `test/run.mjs`; see the note at the top of CONTRIBUTING.md. A machine without the worker reports the behavioural cases as skipped, never as passed.
