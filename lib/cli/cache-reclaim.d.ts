@@ -1,7 +1,16 @@
 /** The resource classes this command knows, and the only ones it may print or touch. */
-export type CacheKind = 'pending-scratch' | 'niubash-sibling' | 'ipc-quarantine' | 'ipc-generation' | 'audit-tmp' | 'exec-tree';
+export type CacheKind = 'pending-scratch' | 'niubash-sibling' | 'ipc-quarantine' | 'ipc-generation' | 'audit-tmp' | 'exec-tree' | 'spill-result';
 /** Every kind, in report order. */
 export declare const CACHE_KINDS: readonly CacheKind[];
+/**
+ * How old a result spill has to be before this command will remove it.
+ *
+ * A receipt can still name a `spillPath` for as long as its conversation lives, and nothing in
+ * the file says which conversation wrote it. Seven days is longer than any session that is
+ * still being resumed in practice, and it is the operator's explicit command that decides the
+ * moment, never an automatic pass.
+ */
+export declare const SPILL_RETENTION_MS: number;
 /** One inventory row: what is there, who owns it, and what a reclaim may do. */
 export interface CacheItem {
     kind: CacheKind;
