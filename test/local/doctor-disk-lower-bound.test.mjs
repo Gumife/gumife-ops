@@ -29,3 +29,17 @@ test('a truncated row that measured nothing is not a lower bound', () => {
     const text = diskSummary(report([{ id: 'R10', truncated: true, count: 0 }]));
     assert.equal(text.includes('lower bound'), false, text);
 });
+test('a row that skipped entries without hitting the cap is also a lower bound', () => {
+    // The depth budget and an unreadable directory leave entries out without setting
+    // `truncated`; a summary that only asks about the cap calls those rows totals.
+    const text = diskSummary(report([{ id: 'R9', truncated: false, count: 1, skippedCount: 4 }]));
+    assert.match(text, /lower bound: 1 walk skipped some entries/);
+});
+
+test('both causes are named when both happened', () => {
+    const text = diskSummary(report([
+        { id: 'R8', truncated: true, count: 1, skippedCount: 1 },
+        { id: 'R9', truncated: false, count: 1, skippedCount: 4 },
+    ]));
+    assert.match(text, /lower bound: 1 walk hit the entry cap; 1 walk skipped some entries/);
+});

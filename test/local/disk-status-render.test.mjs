@@ -77,3 +77,18 @@ test('a real walk over a small cap reports truncated and says so in the notes', 
     const text = renderDiskStatus(value);
     assert.ok(text.includes('truncated: '), text);
 });
+test('entries the walk passed over are named with the reasons it recorded', () => {
+    const text = renderDiskStatus(report([row({
+        skippedCount: 5,
+        skipped: [{ path: 'a', reason: 'entry-budget', code: null }, { path: 'b', reason: 'depth-budget', code: null }, { path: 'c', reason: 'depth-budget', code: null }],
+    })]));
+    assert.ok(text.includes('skipped: 5 entries across 1 resource'), text);
+    assert.ok(text.includes('entry-budget=1 depth-budget=2'), 'the reasons are what the count cannot tell you');
+    assert.ok(text.includes('their bytes are a lower bound'), text);
+    assert.ok(text.includes('the sample list is capped'), 'an undercounted reason says so instead of looking complete');
+});
+
+test('a report that passed nothing over says nothing about skipping', () => {
+    const text = renderDiskStatus(report([row()]));
+    assert.equal(text.includes('skipped:'), false, text);
+});
