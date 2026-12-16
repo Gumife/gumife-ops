@@ -58,7 +58,11 @@ test('the leftover section is removed from the saved row through the config edit
         logger: { info: () => { }, warn: () => { } },
     };
     mountRetiredSectionCleanup(ctx, saved);
-    await new Promise(resolve => setTimeout(resolve, 25));
+    // Wait for the deferred write instead of sleeping a fixed 25 ms: under the suite's parallel
+// load that sleep lost the race and the case failed only in `npm test`.
+    const until = Date.now() + 2000;
+    while (writes.length === 0 && Date.now() < until)
+        await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(writes.length, 1, 'exactly one write');
     assert.equal('ops-ptc' in writes[0], false);
     assert.deepEqual(writes[0].standard, { enabled: false });
