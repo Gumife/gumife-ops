@@ -121,6 +121,15 @@ export const MUTATIONS = [
         gate: 'the spill budget is a token estimate',
     },
     {
+        id: 'frame-trace-dropped',
+        what: 'a settled frame leaves no record when tracing is on',
+        file: 'lib/shells/persistent-bash.js',
+        find: '            traceFrame(seed, answer, Date.now() - startedAt);',
+        replace: '            void seed;',
+        command: ['--test', 'test/local/bash-frame-trace.test.mjs'],
+        gate: 'one settled frame, one line',
+    },
+    {
         id: 'parent-keyed-by-path',
         what: 'the parent pool ignores which file is at the path',
         file: 'lib/shells/persistent-bash.js',

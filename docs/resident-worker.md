@@ -238,6 +238,13 @@ channel fell back (`probe-error`, `no-serve`, `capability-off`, `resident-frame-
 `resident-unsupported`). It is the file to read when a channel is slower than it should be
 and `dsh-ops resident` already says `resident`.
 
+The parent shell records its frames in the same file (`kind: "bash-frame"`): `argv0`, `chars`, a
+masked `head` of the command (at most 120 characters, `NAME=value` assignments whose name looks like
+a credential become `NAME=<masked>`), `ms`, `exit`, `outBytes`, `errBytes`, and `died` / `timedOut` /
+`cancelled` when they apply. That record is the one to read when every command answers exit 1 with no
+output: a frame like that looks exactly like a command that failed on its own, so `dsh-ops resident`
+will still say the channel is fine.
+
 Arm it either way:
 
 - `DSH_OPS_SPAWN_TRACE=1` for a one-off process;
