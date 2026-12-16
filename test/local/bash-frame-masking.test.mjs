@@ -59,3 +59,32 @@ test('every credential shape in a command is masked before it reaches the trace'
         rmSync(root, { recursive: true, force: true });
     }
 });
+test('a long command is cut between characters, never inside one', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'ops-trace-cut-'));
+    const home = join(root, 'home');
+    const state = join(home, 'dsh-ops');
+    mkdirSync(state, { recursive: true });
+    const binary = join(root, 'niu.exe');
+    writeFileSync(binary, 'payload');
+    writeFileSync(join(state, 'spawn-trace.on'), '');
+    const previous = process.env.DSH_HOME;
+    process.env.DSH_HOME = home;
+    delete process.env.DSH_OPS_SPAWN_TRACE_MARKER;
+    delete process.env.DSH_OPS_SPAWN_TRACE_FILE;
+    const trace = join(state, 'spawn-trace.jsonl');
+    const bash = createPersistentBash({ binary, spawn: () => answeringHandle(), tempRoot: root });
+    try {
+        // 119 ASCII units put the cut between the halves of the first emoji.
+        await bash.run({ argv: [binary, '-c', 'echo ' + 'a'.repeat(114) + '😀😀'], cwd: root, env: {}, timeoutMs: 2000 });
+        const line = readFileSync(trace, 'utf8').trim();
+        assert.doesNotMatch(line, /\\ud[89ab]/iu, 'a lone surrogate reached the file: ' + line.slice(-40));
+        const head = JSON.parse(line).head;
+        assert.equal(head.endsWith('…'), true, 'the head is still marked as cut');
+        assert.equal(head.includes('\uFFFD'), false, "the cut produced a replacement character");
+    }
+    finally {
+        bash.close();
+        process.env.DSH_HOME = previous ?? '';
+        rmSync(root, { recursive: true, force: true });
+    }
+});
