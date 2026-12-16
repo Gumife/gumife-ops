@@ -202,6 +202,15 @@ export const MUTATIONS = [
         gate: 'a trace marker from a run with its own DSH_HOME is looked for in that home',
     },
     {
+        id: 'description-names-native-alias',
+        what: 'a shared description names a tool by the alias only native mode has',
+        file: 'lib/capabilities/file.js',
+        find: 'glob filters files as in the grep tool.',
+        replace: 'glob filters files as in ops_grep.',
+        command: ['--test', 'test/local/capability-descriptions.test.mjs'],
+        gate: 'no description names another tool by a mode-specific alias',
+    },
+    {
         id: 'batch-partial-advises-paging',
         what: 'a batch partial tells the caller to page a job id with ops_result',
         file: 'lib/projections/ptc/outcome.js',
