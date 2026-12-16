@@ -130,6 +130,15 @@ export const MUTATIONS = [
         gate: 'that is recorded',
     },
     {
+        id: 'spill-report-ignores-json',
+        what: 'the spill report prints prose when --json was asked for',
+        file: 'lib/cli/bash-runtime.js',
+        find: '    if (options.json === true) {',
+        replace: '    if (false) {',
+        command: ['--test', 'test/local/spill-report-cli.test.mjs'],
+        gate: 'degraded, not as an empty ledger',
+    },
+    {
         id: 'prepare-throws-sync',
         what: 'a missing workspace root escapes as a synchronous throw',
         file: 'lib/workspace-preparation.js',
