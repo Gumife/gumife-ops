@@ -88,3 +88,36 @@ test('a read-only file is not overwritten by replace', { skip: !behavioural && '
     assert.equal(revisionOf(file), before, "a read-only file was changed");
     chmodSync(file, 0o644);
 });
+
+test('an empty oldText is refused instead of matching everywhere', { skip: !behavioural && 'needs the win32 payload' }, () => {
+    fresh();
+    const file = path.join(SANDBOX, "e.txt");
+    writeFileSync(file, "alpha\n", "utf8");
+    const before = revisionOf(file);
+    const answer = call("edit_file", { path: file, expectedRevision: before, edits: [{ oldText: "", newText: "x" }] });
+    assert.equal(answer.error?.code, 'INVALID_ARGUMENT');
+    assert.match(answer.error?.message ?? '', /oldText must not be empty/);
+    assert.equal(answer.error?.effectState, 'none');
+    assert.equal(revisionOf(file), before, "the file changed after an empty-oldText refusal");
+});
+
+test('maxReplacements equal to the match count succeeds', { skip: !behavioural && 'needs the win32 payload' }, () => {
+    fresh();
+    const file = path.join(SANDBOX, "dup.txt");
+    writeFileSync(file, "X X X\n", "utf8");
+    const answer = call("replace", { path: file, pattern: "X", replacement: "Y", maxReplacements: 3 });
+    assert.equal(answer.status, 'completed', JSON.stringify(answer.error ?? {}).slice(0, 200));
+    assert.equal(answer.matched, 3);
+    // docs/file-contracts.md:21 - `changed` counts applied literal replacements, not files.
+    assert.equal(answer.changed, 3);
+    assert.equal(readFileSync(file, "utf8"), "Y Y Y\n");
+});
+
+test('a diff over the request budget is refused before it is compared', { skip: !behavioural && 'needs the win32 payload' }, () => {
+    fresh();
+    const file = path.join(SANDBOX, "big.txt");
+    writeFileSync(file, "line\n", "utf8");
+    const answer = call("diff", { path: file, content: "line\n".repeat(400000) });
+    assert.equal(answer.error?.code, 'OUTPUT_LIMIT');
+    assert.match(answer.error?.message ?? '', /exceeds 2 MiB/);
+});
