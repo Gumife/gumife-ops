@@ -202,6 +202,15 @@ export const MUTATIONS = [
         gate: 'a trace marker from a run with its own DSH_HOME is looked for in that home',
     },
     {
+        id: 'fail-verdict-drops-duration',
+        what: 'a steered failure is recorded without how long the acceptance ran',
+        file: 'lib/components/delivery-gate/index.js',
+        find: "verdict({ verdict: 'fail', code: result.code, digest: seen.digest, scope: seen.scope, rounds, steered: true, durationMs: millis(result.seconds) });",
+        replace: "verdict({ verdict: 'fail', code: result.code, digest: seen.digest, scope: seen.scope, rounds, steered: true });",
+        command: ['--test', 'test/local/gate-verdict-log.test.mjs'],
+        gate: 'a failure that is steered and one whose budget is spent are distinguishable',
+    },
+    {
         id: 'disk-skips-hidden',
         what: 'the disk report keeps the skip counts in JSON and drops them from the text',
         file: 'lib/disk/status.js',
