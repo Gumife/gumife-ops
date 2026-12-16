@@ -58,6 +58,15 @@ export const MUTATIONS = [
         skipOn: "process.platform !== 'win32'",
     },
     {
+        id: 'smoke-steps-not-a-list',
+        what: 'the smoke renderer trusts a non-list steps field again',
+        file: 'lib/cli/smoke.js',
+        find: 'if (!Array.isArray(record.steps))',
+        replace: 'if (false)',
+        command: ['--test', 'test/local/smoke-cli.test.mjs'],
+        gate: 'a shaped-but-wrong smoke record is reported, not crashed on',
+    },
+    {
         id: 'help-flag-rejected',
         what: 'the usage block is unreachable through --help again',
         file: 'bin/dsh-ops.mjs',
