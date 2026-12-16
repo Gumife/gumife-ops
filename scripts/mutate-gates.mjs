@@ -202,6 +202,15 @@ export const MUTATIONS = [
         gate: 'a trace marker from a run with its own DSH_HOME is looked for in that home',
     },
     {
+        id: 'truncation-cause-invented',
+        what: 'an unnamed truncation is labelled output-budget again',
+        file: 'lib/projections/ptc/outcome.js',
+        find: "        ? cause : undefined;",
+        replace: "        ? cause : data.truncated === true ? 'output-budget' : undefined;",
+        command: ['--test', 'test/local/truncation-cause-honest.test.mjs'],
+        gate: 'an unnamed truncation is reported without a cause',
+    },
+    {
         id: 'resident-parent-shown-unused',
         what: 'the resident report calls a serving parent shell an unused channel',
         file: 'lib/cli/resident.js',
