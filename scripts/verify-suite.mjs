@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** Everything a gate result depends on: shipped code, scripts, and tests. */
-const TREES = ["bin", "lib", "scripts", "test"];
+const TREES = ["bin", "lib", "scripts", "test", "native"];
 /** Build output and dependencies are not inputs; native/target holds the stamp itself. */
 const SKIP = new Set(["node_modules", "target", ".git"]);
 const STAMP = join(ROOT, "native", "target", "verify-suite.stamp.json");
@@ -78,6 +78,34 @@ export function treeKey(root = ROOT) {
 const DEFAULT_GATES = [
     { name: "suite", argv: (root) => [join(root, "scripts", "test-local.mjs")] },
     { name: "release", argv: (root) => [join(root, "bin", "check-release.mjs")] },
+    {
+        name: "rust-tests",
+        // `cargo test` alone would need a linker and the MSVC environment; `check --all-targets`
+        // type-checks every test target without linking, which is exactly the failure mode that sat
+        // undetected for five days (a test file stopped compiling and no gate covered native/).
+        run: (root) => {
+            const cargo = process.platform === "win32" ? "cargo.exe" : "cargo";
+            const probe = spawnSync(cargo, ["--version"], { stdio: "ignore" });
+            if (probe.error || probe.status !== 0) {
+                console.log("SKIP: cargo is not on PATH, the Rust test targets were not type-checked");
+                return 0;
+            }
+            const result = spawnSync(cargo, ["check", "--workspace", "--all-targets", "--offline"], {
+                cwd: join(root, "native"),
+                stdio: ["ignore", "pipe", "pipe"],
+                encoding: "utf8",
+                maxBuffer: 64 * 1024 * 1024,
+            });
+            if (result.status !== 0) {
+                const text = String(result.stdout ?? "") + String(result.stderr ?? "");
+                console.error("verify-suite: the rust-tests gate failed (exit " + String(result.status) + ")");
+                console.error(text.split("\n").slice(-20).join("\n"));
+            }
+            if (result.status === 0)
+                console.log("rust-tests: every test target type-checks (cargo check --all-targets)");
+            return result.status ?? 1;
+        },
+    },
 ];
 
 /**
@@ -173,7 +201,7 @@ export function main(argv = process.argv.slice(2), options = {}) {
         console.log("suite: unchanged since the last green run (" + computed.key.slice(0, 8) + ", " + String(computed.files) + " files)");
         return 0;
     }
-    console.log("suite: " + (previous === undefined ? "no stamp yet" : "the tree changed") + ", running both gates");
+    console.log("suite: " + (previous === undefined ? "no stamp yet" : "the tree changed") + ", running " + String((options.gates ?? DEFAULT_GATES).length) + " gates");
     const root = options.root ?? ROOT;
     const gates = options.gates ?? DEFAULT_GATES;
     let failed = runGates(quiet, root, gates);
@@ -198,7 +226,7 @@ export function main(argv = process.argv.slice(2), options = {}) {
         console.error("verify-suite: the stamp could not be written: " + String(error?.message ?? error));
         return 0;
     }
-    console.log("suite: both gates passed; the stamp records " + computed.key.slice(0, 8));
+    console.log("suite: all " + String(gates.length) + " gates passed; the stamp records " + computed.key.slice(0, 8));
     return 0;
 }
 
