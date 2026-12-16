@@ -102,10 +102,15 @@ pub fn read_bytes(path: &Path) -> Result<Vec<u8>> {
         .take(MAX_FILE_BYTES + 1)
         .read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_FILE_BYTES {
-        return Err(Failure::new(
+        let mut failure = Failure::new(
             "OUTPUT_LIMIT",
             "File exceeds the 32 MiB in-memory content budget for this operation",
-        ));
+        );
+        // Every caller here holds the whole file: the multi-file reader, and the read before
+        // a write. A smaller range does not help (the budget applies before the range), so
+        // name the reader that does stream and do not imply the write can proceed.
+        failure.next_action = "inspect_local_file reads a bounded window of this file without loading it; a write needs the file brought under the 32 MiB budget first.".into();
+        return Err(failure);
     }
     Ok(bytes)
 }
@@ -954,6 +959,7 @@ mod tests {
         let error = read_bytes(&path).unwrap_err();
         assert_eq!(error.code, "OUTPUT_LIMIT");
         assert!(error.message.contains("32 MiB in-memory content budget"));
+        assert!(error.next_action.contains("inspect_local_file"), "{}", error.next_action);
 
         let offset = (MAX_FILE_BYTES / 16 + 1) as usize;
         let value = inspect_args(
