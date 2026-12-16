@@ -208,6 +208,19 @@ cannot hide. `--list` shows the entries, `--only <id>` runs one.
 It is not part of `test:local`: it mutates the tree, so it belongs to a deliberate check rather than to
 every commit. Run it when you change a gate or the code that gate inspects.
 
+## 改动前的六问提案
+
+任何要改 `lib/` 或原生 worker 的提案，先写六问，再过闸：
+
+```bash
+node ../dsh-ops-local-review/tools/propose-gate.mjs <提案.md>
+```
+
+清单在 `../dsh-ops-local-review/tools/改前六问.md`：**复现 / 归层 / 归属 / 收益对象 / 代价与退化 / 判据与退路**。
+答得太短、或只对提案人自己有收益却要求直接落地，会被闸拒掉。
+
+这条规则属于本仓库的流程，不写进全局常驻记忆——它对别的项目没有意义。
+
 ## Writing tests
 
 - **New behaviour comes with an assertion** that fails when the implementation is reverted (red/green
