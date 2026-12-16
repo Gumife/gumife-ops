@@ -130,6 +130,15 @@ export const MUTATIONS = [
         gate: 'that is recorded',
     },
     {
+        id: 'cut-splits-surrogate',
+        what: 'the trace cuts the command inside a character',
+        file: 'lib/shells/persistent-bash.js',
+        find: '    const whole = last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;',
+        replace: '    const whole = cut;',
+        command: ['--test', 'test/local/bash-frame-masking.test.mjs'],
+        gate: 'never inside one',
+    },
+    {
         id: 'mask-only-assignments',
         what: 'the frame trace masks NAME=value and nothing else',
         file: 'lib/shells/persistent-bash.js',
