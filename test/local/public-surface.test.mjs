@@ -32,6 +32,9 @@ import { test } from 'node:test';
 // `recordPresetSource`. This host persists none of `ctx.logger`, so the preset source that decides
 // which OPS mode mounts had no way to be read back; the record is a file with its own reader, and
 // doctor reads the same functions rather than parsing the file itself.
+// 948 -> 949: lib/cli/doctor.js exports `diskSummary`, the one place that decides what the disk
+// line says about a walk that hit its entry cap; the check and its test both read that text
+// instead of each formatting the same numbers.
 // 947 -> 948: lib/shells/persistent-shell.js exports `deathCode`, the one place that turns the
 // exit status of a dead parent into a bounded word for the ledger; the adapter, the refusal
 // window and the tests all read that decision instead of each spelling it themselves.
@@ -41,7 +44,7 @@ import { test } from 'node:test';
 // 940 -> 941: lib/execution/provenance.js exports `buildReceipt`, the one place that decides which
 // receipt fields a build replaces and which hand-written ones survive; bin/native-runtime.mjs and
 // test/local/provenance-receipt-merge.test.mjs both call it, so it is named rather than inlined.
-const BUDGET = 948;
+const BUDGET = 949;
 const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 const DECLARATION = /^export\s+(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_$]+)/gm;
 
