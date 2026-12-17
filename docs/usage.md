@@ -374,6 +374,14 @@ elsewhere or turns it off (`off`); the command exits 1 when the last proof faile
 
 ---
 
+## `rm` and empty operands
+
+The bundled shell resolves `rm` itself and treats an empty operand as the working directory: `rm -rf ""` deletes the current directory and still exits 0, and the same holds for `rm -rf -- ""` and `rm -rf "$UNSET"`. Plain `rm ""` only errors. Measured 2026-12-17 on the bundled Niubash 1.5.0 (`T-Auto/dsh-ops#1144`; root cause `unixwin/niubash#1243`, which upstream 1.5.5 still reproduces, so pinning a newer payload cannot fix it yet).
+
+`ops_bash` refuses a command whose `rm` carries a literal empty operand, before approval and before anything spawns; that call answers `INVALID_BASH_ARGUMENT` with effect state `none`. The guard cannot see a variable that is set but empty at run time, so a cleanup path should still refuse an empty value itself (`rm -rf "${stage:?}"`).
+
+---
+
 ## Script files: `command` versus `script_path`
 
 Use `ops_bash`'s `command` for short commands and pipelines. For scripts longer than about 1 KB, or containing heredocs, quotes, backslashes or non-ASCII text, write the script with the host file tools first, then execute it with `script_path`; do not put the entire heredoc in `command`. This substantially reduces multi-layer escaping in tool-call JSON and lowers the chance that a turn is discarded as `MALFORMED_RESPONSE`.
