@@ -10,7 +10,8 @@
  * (dirty tree, missing anchor, failed restore).
  */
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +19,10 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BACKUP_DIR = path.join(ROOT, 'native', 'target', 'mutate-backup-' + process.pid + '-' + Date.now());
 const TMP = path.join(ROOT, 'native', 'target', 'mutate-tmp');
+// The runner spawns `node --test` itself, so it needs the private home the suite harness gives its
+// own children: measured 2026-12-17, a mutation pass wrote 16 fake-worker records into the
+// operator's spawn trace.
+const TEST_HOME = mkdtempSync(path.join(tmpdir(), 'dsh-ops-mutate-home-'));
 
 /** Each entry: one deliberate break, and the gate that has to notice it. */
 export const MUTATIONS = [
@@ -959,7 +964,11 @@ function runCommand(args) {
     const result = spawnSync(process.execPath, argv, {
         cwd: ROOT,
         encoding: 'utf8',
-        env: { ...process.env, TEMP: TMP, TMP },
+        env: {
+            ...process.env, TEMP: TMP, TMP,
+            DSH_HOME: TEST_HOME,
+            DSH_OPS_SPAWN_TRACE_MARKER: path.join(TEST_HOME, 'no-trace.on'),
+        },
         timeout: 600000,
     });
     return { status: result.status, output: (result.stdout ?? '') + (result.stderr ?? '') };
