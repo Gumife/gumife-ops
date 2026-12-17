@@ -38,6 +38,34 @@ fn near_audit_names_are_not_reserved_components() {
 }
 
 #[test]
+fn a_missing_parent_directory_names_the_ancestor() {
+    let root = std::env::temp_dir().join(format!("dsh-ops-parent-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir(&root).unwrap();
+    // Temp reachable through /var -> /private/var on macOS; checked_leaf refuses a symlinked
+    // component, so pin the canonical spelling before walking.
+    let root = std::fs::canonicalize(&root).unwrap();
+    let leaf = root.join("gone").join("leaf.txt");
+    // allow_missing covers the leaf only; "gone" is an intermediate component and must be named.
+    // Target has no Debug; match instead of unwrap_err.
+    let error = match checked_leaf(leaf.to_str().unwrap(), true) {
+        Ok(_) => panic!("a path below a missing directory was accepted"),
+        Err(error) => error,
+    };
+    assert_eq!(error.code, "NOT_FOUND");
+    assert!(
+        error.message.starts_with("parent directory does not exist: "),
+        "message was {:?}",
+        error.message
+    );
+    assert!(
+        error.message.contains("gone"),
+        "message was {:?}",
+        error.message
+    );
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn asar_file_components_are_archive_members_not_traversal_bypasses() {
     let root = std::env::temp_dir().join(format!("dsh-ops-asar-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir(&root).unwrap();

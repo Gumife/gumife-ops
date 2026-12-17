@@ -82,8 +82,21 @@ pub fn checked_leaf(raw: &str, allow_missing: bool) -> Result<Target> {
     }
     let mut parent = Dir::open_ambient_dir(&anchor, ambient_authority())?;
     let name = names.pop().unwrap_or_else(|| ".".into());
+    let mut walked = anchor.clone();
     for component in names {
-        let metadata = parent.symlink_metadata(&component)?;
+        walked.push(&component);
+        // A missing intermediate component is not the leaf's problem: say which directory is gone,
+        // so "not found" cannot be mistaken for a race on the file itself.
+        let metadata = parent.symlink_metadata(&component).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                Failure::new(
+                    "NOT_FOUND",
+                    format!("parent directory does not exist: {}", walked.display()),
+                )
+            } else {
+                error.into()
+            }
+        })?;
         if regular(&metadata, true).is_err() && metadata.is_file() && asar_archive(&component) {
             // #836: Electron presents .asar archives as directories only through
             // its own patched in-process filesystem. The standalone worker sees

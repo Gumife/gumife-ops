@@ -65,7 +65,16 @@ pub struct Decoded {
 
 pub fn decode(bytes: &[u8]) -> Result<Decoded> {
     if bytes.len() > MAX_REQUEST_BYTES {
-        return Err(Failure::new("OUTPUT_LIMIT", "Request exceeds 2 MiB"));
+        // The budget covers the envelope: content plus protocol framing. Naming both numbers stops a
+        // caller from reading "2 MiB" as "my content may be 2 MiB" (measured 2026-12-17: content of
+        // exactly 2 MiB is refused, and the old message gave no way to see why).
+        return Err(Failure::new(
+            "OUTPUT_LIMIT",
+            format!(
+                "Request exceeds the 2 MiB byte budget: {} bytes including the protocol framing",
+                bytes.len()
+            ),
+        ));
     }
     let value: Value = serde_json::from_slice(bytes)?;
     // A malformed or unsupported envelope must not be retried as an unversioned request.
