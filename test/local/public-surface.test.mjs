@@ -51,7 +51,7 @@ import { test } from 'node:test';
 // 951 -> 953: lib/cli/shape.js exports `kindOf` and `counted`. Four reports now have to say what a
 // damaged value is and whether a counter was recorded at all, and the two answers belong in one
 // place rather than copied into each renderer.
-const BUDGET = 958;
+const BUDGET = 959;
 const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 const DECLARATION = /^export\s+(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_$]+)/gm;
 

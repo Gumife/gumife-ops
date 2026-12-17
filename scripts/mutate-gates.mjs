@@ -135,6 +135,15 @@ export const MUTATIONS = [
         gate: 'that is recorded',
     },
     {
+        id: 'rm-empty-operand-allowed',
+        what: 'an rm call with an empty operand reaches the shell',
+        file: 'lib/shells/tool.js',
+        find: "    if (typeof command !== 'string' || command === '')",
+        replace: '    if (true)',
+        command: ['--test', 'test/local/rm-empty-operand.test.mjs'],
+        gate: 'empty operand is refused',
+    },
+    {
         id: 'resident-stale-hidden',
         what: 'a snapshot from a dead host is rendered as current',
         file: 'lib/cli/resident.js',
