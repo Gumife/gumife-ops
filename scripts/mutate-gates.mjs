@@ -135,6 +135,15 @@ export const MUTATIONS = [
         gate: 'that is recorded',
     },
     {
+        id: 'move-cross-volume-allowed',
+        what: 'a cross-volume move reaches the native layer and answers with a bare errno',
+        file: 'lib/execution/files.js',
+        find: '    if (from.toLowerCase() === to.toLowerCase())',
+        replace: '    if (true)',
+        command: ['--test', 'test/local/move-cross-volume.test.mjs'],
+        gate: 'two volumes name both roots',
+    },
+    {
         id: 'rm-empty-operand-allowed',
         what: 'an rm call with an empty operand reaches the shell',
         file: 'lib/shells/tool.js',
