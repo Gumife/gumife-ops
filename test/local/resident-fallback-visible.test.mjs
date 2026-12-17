@@ -1,4 +1,5 @@
 /** Every way the resident path can be bypassed must leave a reason the model can see. */
+import './_isolate-state.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startBashExecution } from '../../lib/shells/execution.js';

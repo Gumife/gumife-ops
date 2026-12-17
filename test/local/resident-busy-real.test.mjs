@@ -5,6 +5,7 @@
  * of four commands on a three-instance channel actually hits the ceiling, records the reason and
  * still answers the fourth command through the host path. This test runs the packaged worker.
  */
+import './_isolate-state.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn as spawnProcess } from 'node:child_process';
