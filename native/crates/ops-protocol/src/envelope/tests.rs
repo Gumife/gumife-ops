@@ -147,12 +147,16 @@ fn budgets_reject_tiny_huge_and_unusable_values_before_execution() {
         input["budget"][key] = value;
         assert!(decoded(&input).is_err(), "invalid {key}");
     }
-    assert_eq!(
-        decode(&vec![b' '; MAX_REQUEST_BYTES + 1])
-            .err()
-            .unwrap()
-            .code,
-        "OUTPUT_LIMIT"
+    let oversized = decode(&vec![b' '; MAX_REQUEST_BYTES + 1]).err().unwrap();
+    assert_eq!(oversized.code, "OUTPUT_LIMIT");
+    // The number is the point: "2 MiB" alone reads as a content limit, and content of exactly
+    // 2 MiB is refused because the protocol framing is inside the same budget.
+    assert!(
+        oversized
+            .message
+            .contains(&format!("{} bytes including the protocol framing", MAX_REQUEST_BYTES + 1)),
+        "message was {:?}",
+        oversized.message
     );
 }
 #[test]

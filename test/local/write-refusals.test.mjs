@@ -60,7 +60,8 @@ test('a request over the 2 MiB budget changes nothing', { skip: !behavioural && 
     const answer = call("write_file", { path: file, content: "x".repeat(2 * 1024 * 1024 + 1024), expectedRevision: "absent" });
     assert.equal(answer.status, 'error');
     assert.equal(answer.error?.code, 'OUTPUT_LIMIT');
-    assert.match(answer.error?.message ?? '', /Request exceeds 2 MiB/);
+    // The message names the measured size and says the protocol framing is inside the budget.
+    assert.match(answer.error?.message ?? '', /exceeds the 2 MiB byte budget: \d+ bytes including the protocol framing/);
     assert.equal(existsSync(file), false, "an oversized request left a file behind");
 });
 
@@ -119,5 +120,5 @@ test('a diff over the request budget is refused before it is compared', { skip: 
     writeFileSync(file, "line\n", "utf8");
     const answer = call("diff", { path: file, content: "line\n".repeat(400000) });
     assert.equal(answer.error?.code, 'OUTPUT_LIMIT');
-    assert.match(answer.error?.message ?? '', /exceeds 2 MiB/);
+    assert.match(answer.error?.message ?? '', /exceeds the 2 MiB byte budget: \d+ bytes including the protocol framing/);
 });
