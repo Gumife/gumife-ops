@@ -6,6 +6,7 @@
  * and checks the one number a queue cannot produce: how long the second command waited
  * while the first one was still sleeping.
  */
+import './_isolate-state.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn as spawnProcess } from 'node:child_process';
