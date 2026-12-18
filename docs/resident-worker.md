@@ -41,8 +41,8 @@ The worker is the small half. Each resident instance also keeps alive the Electr
 spawns for every subprocess (`DeepSeek Harness.exe ... runner.js`, about 59-62 MB private and
 about 160 MB working set), and that runner is what dominates the bill. The plugin does not allocate
 it, but a resident instance is what holds it once the call that needed it is over. Overflow
-instances leave after a quiet minute, so a burst does not pin the peak for the session; the first
-instance of a channel lives until the idle window closes, and the health snapshot reports
+instances leave after a quiet five minutes, so a burst does not pin the peak for the session; the
+first instance of a channel lives until the idle window closes, and the health snapshot reports
 `instances`/`peak` so the peak stays visible after the fact.
 ## Client (`lib/execution/resident.js`)
 
@@ -50,7 +50,7 @@ instance of a channel lives until the idle window closes, and the health snapsho
 answers strictly in order; when every live process is mid-frame and `maxInstances` allows another,
 a new one is started for that frame instead of queueing behind the first. The client uses two
 instances for the file channel and three for shell commands, and an extra instance leaves after a
-quiet minute (`overflowIdleMs`) so the burst does not pin memory for the session.
+quiet five minutes (`overflowIdleMs`) so the burst does not pin memory for the session.
 
 The single queue this replaced was not a theoretical problem: a background `sleep 12` made an
 unrelated `echo` wait the full twelve seconds, because both frames shared one process.
