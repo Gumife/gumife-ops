@@ -200,13 +200,14 @@ check('a non-string program is ignored', () => {
   assert.equal(latch.stats(agent).total, 0);
 });
 
-// 15. the first-request excerpt is a strict subset: a new session must not pay for examples
-check('the first-request excerpt is smaller than the full guidance', () => {
+// 15. the first-request excerpt is the whole shipped file: the reference sections moved to docs.
+check('the shipped guidance is only the delivered excerpt', () => {
   const full = loadBatchingGuidance(), excerpt = loadFirstRequestGuidance();
   assert.ok(full.length > 0, 'the shipped guidance file must be readable');
   assert.ok(excerpt.length > 0, 'the excerpt must not be empty');
-  assert.ok(excerpt.length < full.length, 'excerpt ' + excerpt.length + ' must be shorter than full ' + full.length);
-  assert.ok(full.length - excerpt.length > 4000, 'at least 4000 characters of reference must stay off the first request');
+  assert.equal(excerpt, full.trim().slice(0, full.indexOf('<!-- first-request-excerpt-end -->')).trim(), 'the excerpt is everything before the marker');
+  assert.ok(!full.includes('## Trajectory 1'), 'worked examples live in docs/batching-guidance-reference.md');
+  assert.ok(!full.includes('## Anti-pattern'), 'the anti-pattern lives in the reference document');
 });
 
 // 16. what a first program needs is inside the excerpt, what it does not is outside
