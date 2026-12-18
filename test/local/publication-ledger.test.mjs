@@ -391,7 +391,7 @@ test('both hot passes time themselves and only speak when slow', () => {
 });
 
 test('the teaching examples never return an undefined value', () => {
-    const guidance = readFileSync(path.join(root, 'prompts/batching-guidance.md'), 'utf8');
+    const guidance = readFileSync(path.join(root, 'docs/batching-guidance-reference.md'), 'utf8');
     const returns = guidance.split(NL).filter(line => /^\s*return \{|^\s*manifestLines:|^\s*dirs:|^\s*src:|^\s*loaded:|^\s*context:/.test(line));
     assert.ok(returns.length >= 6, 'the examples are still there');
     for (const line of returns) {
