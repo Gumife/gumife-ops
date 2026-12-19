@@ -30,12 +30,6 @@
  * @module dsh-ops/shells/spill-retention
  */
 import { type SpillLedger } from './spill-ledger.js';
-/** Default retention window; aligned with the upstream spill-local `cleanupPeriodDays`. */
-export declare const DEFAULT_SPILL_RETENTION_DAYS = 30;
-/** Default total byte budget for retained spill files, in MiB. */
-export declare const DEFAULT_SPILL_TOTAL_BUDGET_MIB = 256;
-/** Automatic bounded passes are on by default. */
-export declare const DEFAULT_SPILL_SWEEP_ENABLED = true;
 /** How often an active component runs one bounded pass. */
 export declare const SPILL_SWEEP_INTERVAL_MS: number;
 /** Settlements between two bounded passes; each pass is capped independently. */
