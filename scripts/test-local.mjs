@@ -15,6 +15,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { describeProbe, probeBash } from "./shell-probe.mjs";
 import { listSuites, stillPresent } from "./suite-files.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -25,6 +26,12 @@ const KEEP_FAILURES = 5;
 let files = listSuites(dir);
 if (files.length === 0) {
     console.error("no test/local/*.test.mjs found");
+    process.exit(2);
+}
+
+const shell = probeBash();
+if (!shell.ok) {
+    console.error(describeProbe(shell));
     process.exit(2);
 }
 
