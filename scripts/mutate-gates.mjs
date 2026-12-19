@@ -11,6 +11,7 @@
  */
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { countAnchor, replaceAnchor } from './anchor-match.mjs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -1047,7 +1048,7 @@ async function main() {
                 next = original + (item.append ?? '');
             }
             else {
-                const hits = original.split(item.find).length - 1;
+                const hits = countAnchor(original, item.find);
                 // A missing anchor is not a caught mutation: the file it names drifted, so this
                 // entry stopped testing anything. Continuing here used to skip the push below, which
                 // dropped the entry from the results entirely and let the run exit 0 with a mutation
@@ -1057,7 +1058,7 @@ async function main() {
                     detail = 'anchor occurs ' + hits + ' times in ' + item.file;
                 }
                 else
-                    next = original.split(item.find).join(item.replace);
+                    next = replaceAnchor(original, item.find, item.replace).text;
             }
             if (next !== null) {
                 writeFileSync(file, next);

@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { countAnchor } from '../../scripts/anchor-match.mjs';
 import { MUTATIONS } from '../../scripts/mutate-gates.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -22,7 +23,7 @@ test('every anchor still occurs exactly once', () => {
         if (item.find === undefined)
             continue;
         const body = readFileSync(path.join(ROOT, item.file), 'utf8');
-        assert.equal(body.split(item.find).length - 1, 1, item.id + ': the anchor moved or became ambiguous in ' + item.file);
+        assert.equal(countAnchor(body, item.find), 1, item.id + ': the anchor moved or became ambiguous in ' + item.file);
     }
 });
 

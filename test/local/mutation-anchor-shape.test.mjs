@@ -1,7 +1,7 @@
-// A mutation anchor is a literal slice of the file it mutates, so a reformat or a rename can move
-// it. `mutation-anchors.test.mjs` already fails when an anchor disappears; this test keeps the
-// *shape* that makes anchors fragile from spreading: a new anchor must be one short line, not a
-// 399-character block that survives only until the next formatting pass.
+// A mutation anchor is a slice of the file it mutates. Since 2026-12-19 (`scripts/anchor-match.mjs`)
+// indentation and line endings no longer move one, so what remains is content: a long anchor still
+// dies the moment anyone edits a character inside it. This test keeps that kind of anchor from
+// spreading: a new one must be one short line, not a 399-character block.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MUTATIONS } from '../../scripts/mutate-gates.mjs';
