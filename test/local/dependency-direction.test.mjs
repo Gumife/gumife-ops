@@ -11,12 +11,12 @@ import { fileURLToPath } from 'node:url';
 
 const LIB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'lib');
 const KERNEL = [
-    'paths.js', 'policy.js', 'config.js', 'execution/protocol.js',
+    'paths.js', 'policy.js', 'config.js', 'disk-config.js', 'execution/protocol.js',
     'shells/types.js', 'capabilities/registry.js', 'publication/publication-ledger.js',
 ];
 const KERNEL_SET = new Set(KERNEL);
-/** Known debt: one kernel module still reaches into a feature module. It may shrink, never grow. */
-const ALLOWED_KERNEL_EDGES = new Set(['config.js -> disk/ownership.js']);
+/** The kernel reached into `disk/ownership.js` until the disk schema moved to `disk-config.js`; nothing may be added back. */
+const ALLOWED_KERNEL_EDGES = new Set();
 
 function modules() {
     const out = [];
