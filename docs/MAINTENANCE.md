@@ -1,0 +1,82 @@
+# Maintaining dsh-ops-local
+
+> 面向维护者的一份操作手册：改一处东西时按什么顺序做、跑哪些门、什么算过、怎么回退。
+> 背景与边界规则在 [CONTRIBUTING.md](CONTRIBUTING.md)；这里是「每天真的怎么干」。
+
+## 一条铁律
+
+**先复述要解决的问题，再动手；只读探测自由做，产品代码与不可逆操作（删/移/提交/重启）先给方案。**
+
+## 固定流程（每次改动都走这条线）
+
+1. **定位影响面**：`grep`/`glob` 找出谁 import 你要改的模块；依赖方向由
+   `test/local/dependency-direction.test.mjs` 兜底（内核 8 个模块不得 import 功能区，越界白名单为空，图必须无环）。
+2. **先测量，再改**：耗时/体积/频率用真实数据说话。插件调用耗时看 `~/.dsh/dsh-ops/usage.jsonl`（`ms`、`outChars`），
+   冷调用用 `ms ≥ 300` 判定；bash 输出分布读 `~/.dsh/sessions/<工作区>/<会话>/session.v4.jsonl.zstd` 里的 `tool/ptc-dispatch`。
+3. **最小改动**：一个提交只解决一件事；数值改动集中到 `lib/result-budget.js`。
+4. **跑门**（见下表），红了先看日志再改，不猜。
+5. **写 CHANGELOG**（中英各一条）：说清测到了什么、改了什么、怎么验证、有什么代价。
+6. **提交**：`type(scope): summary`，正文写测量数字与取舍。
+7. **活体验证**：改了运行期行为要重启宿主（只有用户说出「重启dsh」才允许），重启后复验一次真实调用。
+
+## 门清单
+
+| 命令 | 管什么 | 参考耗时 |
+|---|---|---|
+| `npm run test:local` | 1223 条本地测试；缺 `bash` 时会立刻退出 2 并说明装 Git for Windows | 24–28 s |
+| `npm run mutate:gates` | 105 条变异，必须全部被抓；要求工作树干净 | ~100 s |
+| `node bin/check-types.mjs` | `.d.ts` 只承诺模块真的导出的名字 | < 1 s |
+| `node bin/check-release.mjs` | 运行时载荷、声明数、工具目录与错误码、契约文档一致 | 1–2 s |
+| `node bin/check-silent-catches.mjs` | 不允许空的 `catch {}` 吞错 | < 1 s |
+| `npm run preset:check` | profile 预设与插件清单不漂移 | < 1 s |
+| `npm run check:client` | 客户端 bundle 与源码一致（改了客户端源码要 `build:client`） | 1–2 s |
+| `powershell -File ..\verify.ps1` | 交付门：仓库门 + 活体插件链路检查 | 25–30 s |
+
+判据：**全绿 + 变异 0 survived**。任何一条红都不算完成；超时也算失败。
+
+## 三类常见改动，各自的最短路径
+
+### A. 加一个工具或改工具参数
+
+1. 能力表：`lib/capabilities/registry.js`（内核）→ 2. 分发：`lib/execution/files.js` 的 `invoke()` →
+3. 渲染：`lib/projections/native/render.js`（模型看到的文本）→ 4. 文档：`docs/tool-contracts.md` 由 `bin/gen-tool-contracts.mjs` 生成，别手改。
+预算：导出总数由 `test/local/public-surface.test.mjs` 卡住（当前 968），加名字要同步改并说明是「迁移」还是「新接口」。
+
+### B. 改行为（最常发生）
+
+1. 先写一条会失败的测试；2. 改最小实现；3. 跑相邻套件；4. 跑全量；5. 跑变异门（若改动落在既有变异覆盖的接缝上，确认对应变异仍被抓）。
+
+### C. 改预算/阈值
+
+`lib/result-budget.js` 是唯一出处：`INLINE_BUDGET_CHARS`（32,000）、`TAIL_CHARS`（8,000）、`SHELL_STREAM_CHARS`（64,000）。
+改之前先量：同一份结果按 JSON 与按渲染文本差多少（见 `docs/result-budgets.md`）。
+
+## 变异锚点
+
+- 锚点按**词**匹配（`scripts/anchor-match.mjs`）：缩进、行尾空格、CRLF 不会挪动它；内容一改就失效，这是正确信号。
+- 新锚点必须单行且 ≤ 120 字符（`test/local/mutation-anchor-shape.test.mjs`），现有 9 条长锚点进白名单，只许变少。
+- 锚点失效时：`mutation-anchors.test.mjs` 会报出 id 与文件；改锚点后跑 `npm run mutate:gates` 确认该条仍被抓。
+
+## 观察指标（不做改动时看什么）
+
+| 指标 | 命令 | 期望 |
+|---|---|---|
+| 文件调用冷占比 | `node <任务目录>/remeasure.mjs --since <UTC>` | 改动前 32.4% → 现在约 10.9% |
+| 大 bash 回执占比 | 同脚本 + 会话扫描脚本 | > 32k 的调用约 0.57% |
+| 常驻实例 | `dsh-ops resident` 与 `~/.dsh/dsh-ops/resident-health.json` | 空闲 30 分钟后归零；溢出实例 5 分钟回收 |
+| spill 文件 | `dsh-ops bash-runtime spill-report` | 无异常堆积，未被误删 |
+
+## 回退
+
+- 代码：`git revert <hash>`（一个提交一件事，回退干净）。
+- 常量：改回 `lib/result-budget.js` 里的数值并跑门。
+- 活的宿主：重启由外部重启服务负责，见 `dsh-phone-restart/`；**模型不自己发起**。
+
+## 已知债务（不是待办，是有意留下的）
+
+- `B6`：JSON 摘要只在 native 会话 + 溢写时可现场观察；投影级已验证（72,246 → 667 字符）。
+- `B7`：bash 通道静默故障未复现，触发条件未知。
+- `B8`：随包 Niubash 1.5.0 的 `rm -rf ""`；已拦字面空操作数，等上游修复再升 pin。
+- 9 条长变异锚点：内容一改即失效，守卫阻止新增。
+
+完整账在 `../dsh-ops-local-review/REMAINING-20261210.md`。
