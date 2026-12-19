@@ -120,7 +120,7 @@ export const MUTATIONS = [
         id: 'spill-measures-characters',
         what: 'the spill budget counts UTF-16 characters again, so a CJK receipt stays inline',
         file: 'lib/execution/spill.js',
-        find: 'return estimatedTokens(JSON.stringify(value)) > SPILL_THRESHOLD_TOKENS;',
+        find: 'return tokens > SPILL_THRESHOLD_TOKENS;',
         replace: 'return JSON.stringify(value).length > SPILL_THRESHOLD_CHARS;',
         command: ['--test', 'test/local/read-spill.test.mjs'],
         gate: 'the spill budget is a token estimate',
