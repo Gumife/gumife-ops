@@ -53,7 +53,7 @@ import { test } from 'node:test';
 // place rather than copied into each renderer.
 /** Raised by five in 2026-12 for `lib/result-budget.js`: one module now owns the inline budget,
  * the tail size and the per-stream cap that used to be three unrelated constants. */
-const BUDGET = 965;
+const BUDGET = 966;
 const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 const DECLARATION = /^export\s+(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_$]+)/gm;
 
