@@ -460,11 +460,14 @@ fn inspect_prepared(
         .map(|(i, line)| json!({"path":path,"line":i+1,"text":line}))
         .collect();
     let returned = lines.len();
+    // `offset` is a 1-based line number, but 0 is legacy for "first line": offset=0 and offset=1
+    // both start at line 1 and must both resume at line 2. The base is the skipped line count plus
+    // one, matching the hex path's `end.div_ceil(16) + 1` (#1045).
     let mut value = output::bounded(
         lines,
         text.lines().count(),
         args.offset.saturating_sub(1),
-        args.offset,
+        args.offset.max(1),
         text.lines().count(),
         false,
         facts,
@@ -1108,5 +1111,44 @@ mod tests {
         assert_eq!(whole["complete"], json!(true));
         assert!(whole.get("truncatedBy").is_none(), "no cause on a complete read: {whole}");
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn legacy_zero_offset_pages_like_the_first_line() {
+        // #1045: 0 is legacy for "first line", so offset=0 and offset=1 must both resume at
+        // line 2 when limit=1. The base is the skipped line count plus one.
+        let root = std::fs::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(format!(
+            "dsh-ops-zero-offset-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("lines.txt");
+        std::fs::write(&path, "alpha\nbeta\ngamma\n").unwrap();
+        let display = path.to_str().unwrap().to_string();
+        for offset in [0usize, 1] {
+            let value = inspect_args(
+                InspectArgs {
+                    path: display.clone(),
+                    offset,
+                    limit: 1,
+                    encoding: "utf-8".into(),
+                    view: "text".into(),
+                },
+                MAX_OUTPUT_BYTES,
+                false,
+                None,
+            )
+            .unwrap();
+            assert_eq!(value["items"].as_array().unwrap().len(), 1, "offset={offset}");
+            assert_eq!(value["items"][0]["line"], 1, "offset={offset}");
+            assert_eq!(value["nextOffset"], 2, "offset={offset}");
+        }
+        std::fs::remove_dir_all(&root).ok();
     }
 }
