@@ -66,6 +66,27 @@
 | 常驻实例 | `dsh-ops resident` 与 `~/.dsh/dsh-ops/resident-health.json` | 空闲 30 分钟后归零；溢出实例 5 分钟回收 |
 | spill 文件 | `dsh-ops bash-runtime spill-report` | 无异常堆积，未被误删 |
 
+
+## Rebuilding the native worker on this host
+
+The worker is Rust (`native/`), so a behaviour change there only takes effect after the payload is
+rebuilt. This host has no SDK at the default location, and the build needs the MSVC environment:
+
+1. `E:\VS\BuildTools` holds MSVC 14.44 (link.exe) - enter it with
+   `call "E:\VS\BuildTools\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64`.
+2. The Windows SDK libs were relocated to `E:\VS\sdk-libs\Windows Kits\10`: `um` is 10.0.26100.0
+   and `ucrt` is 10.0.22621.0, so `LIB` must name both,
+   `set "LIB=%SDK%\Lib\10.0.22621.0\um\x64;%SDK%\Lib\10.0.22621.0\ucrt\x64;%SDK%\Lib\10.0.26100.0\um\x64;%LIB%"`,
+   with `INCLUDE` under `%SDK%\Include\10.0.22621.0\{um,shared,ucrt}`.
+3. `bash` is not on PATH inside `cmd`; call `"C:\Program Files\Git\bin\bash.exe" scripts/build-native-worker.sh install`.
+4. The install refuses a payload whose sha256 disagrees with `runtime/win32-x64/provenance.json`,
+   so update that receipt (sha256, `staged_at`, toolchain, note) first, or the script leaves the old
+   payload in place.
+
+Crate tests do not run on this host: every test that creates a temp directory fails with
+`PermissionDenied` here, so worker behaviour is verified through the worker-driven cases in
+`test/local/` (which spawn the packaged payload) instead.
+
 ## 回退
 
 - 代码：`git revert <hash>`（一个提交一件事，回退干净）。
