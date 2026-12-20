@@ -67,3 +67,14 @@ test('inspect and read_table count their offset from 1', { skip: !behavioural &&
     assert.deepEqual(rowOne.items[0].cells, ['1', 'one'], 'offset 1 is the first data row');
     assert.deepEqual(rowTwo.items[0].cells, ['2', 'two'], 'offset 2 is the second data row');
 });
+
+test('a legacy offset of 0 resumes one line past the page, like offset 1', { skip: !behavioural && 'needs the win32 payload' }, () => {
+    const root = fixture();
+    const file = path.join(root, 'lines.txt');
+    writeFileSync(file, 'one\ntwo\nthree\nfour\n');
+    const zero = call('inspect_local_file', { path: file, limit: 2, offset: 0 });
+    const one = call('inspect_local_file', { path: file, limit: 2, offset: 1 });
+    assert.deepEqual(zero.items.map((item) => item.line), [1, 2], 'legacy offset 0 starts at line 1');
+    assert.equal(zero.nextOffset, 3, 'and resumes at line 3 - upstream #1045');
+    assert.equal(one.nextOffset, 3, 'offset 1 resumes at the same line');
+});
