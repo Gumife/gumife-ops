@@ -541,8 +541,8 @@ export const MUTATIONS = [
         gate: 'read_files hoists a file page path and rebuilds every line',
     },
     {
-        id: 'read-files-hoist-no-file-path',
-        what: 'read_files hoists a page whose file entry has no path',
+        id: 'read-files-hoist-returns-entry',
+        what: 'read_files leaves the row path in place instead of dropping it',
         file: 'lib/projections/ptc/outcome.js',
         find: "return { ...entry, items: entry.items.map(",
         replace: "return entry;",
