@@ -8,6 +8,8 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Local fork (dsh-ops-local)
+- Receipt-projection edge tests: a page without items passes through; a mixed-path inspect page stays flat (only grep groups rows); grouping keeps extra match fields; two more mutation anchors cover those guards (113 total).
+- 回执投影的边界测试：无 items 的页原样通过；混合路径的 inspect 页保持扁平（只有 grep 分组）；分组保留命中项上的额外字段；另加两条守卫的变异锚点（共 113 条）。
 - Test gates for the receipt optimizations: test/local/item-path-hoist.test.mjs is now the gate for six new mutation anchors on `hoistItemPath` / `groupGrepMatches` (overwrite an existing envelope path, hoist a one-row page, hoist a mixed-path page, reverse group order, keep the path per match, group count rows), and batching-guidance.test.mjs asserts the first-request excerpt still carries the rule-7 cost note (`ONE ops_load_sdk`, `uncached input tokens`).
 - 回执优化的测试门补齐：`test/local/item-path-hoist.test.mjs` 现为 6 条新变异锚点的 gate（覆盖 hoist 覆盖已有信封 path、单行页、混合路径页、组内顺序反转、每命中保留 path、count 行被分组），`batching-guidance.test.mjs` 断言首次注入片段仍带第 7 条的成本提示。
 - The first-request guidance now names the cost of changing the loaded tool set: every change re-sends the whole SDK block (measured in the session log: ~28K uncached input tokens per change), so it says to load every ops_* tool a task needs in ONE `ops_load_sdk` call and keep it loaded for the session. Guidance revision 9 -> 10; the declaration, the drift test and the sandbox-lesson regex were synced.
