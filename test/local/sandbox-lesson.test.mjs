@@ -30,5 +30,5 @@ test('both delivery paths append the live mode and share one revision', () => {
     const source = read('lib/publication/ptc.js');
     assert.equal((source.match(/sandboxNote\(agent\)/gu) ?? []).length, 2, 'first teach and re-teach');
     assert.match(source, /const sandboxNote = \(agent\) =>/u);
-    assert.match(read('lib/ptc/batching-guidance.js'), /BATCHING_GUIDANCE_REVISION = '9'/u);
+    assert.match(read('lib/ptc/batching-guidance.js'), /BATCHING_GUIDANCE_REVISION = '10'/u);
 });

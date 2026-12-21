@@ -21,6 +21,9 @@ first one ran.
    ~200 lines or ~8 KB: search first, then read the matched ranges — a full read of
    8,000 lines spends a page you cannot review.
 7. **Load before you call**: an unloaded ops_* name is loaded, never replaced.
+   Every change to the loaded tool set re-sends the whole SDK block (measured on this host:
+   ~28K uncached input tokens), so load every ops_* tool a task needs in ONE `ops_load_sdk`
+   call and keep it loaded for the session — do not unload a tool you may use again.
 8. **Turns are the cost, steps are not**: a turn re-reads the whole conversation; a step
    inside it is nearly free. Batch hard within one program and stop when the question is
    answered instead of topping the program up. If a probe comes back with nothing new,
