@@ -216,6 +216,8 @@ check('the excerpt keeps the rules and drops the reference sections', () => {
   assert.ok(excerpt.includes('## Core rules'), 'the core rules belong to the first request');
   assert.ok(excerpt.includes('// plan:'), 'the plan directive belongs to the first request');
   assert.ok(excerpt.includes('## Step 0'), 'the plan-line section belongs to the first request');
+  assert.ok(excerpt.includes('ONE `ops_load_sdk`'), 'rule 7 tells the reader to batch the load into one call');
+  assert.ok(excerpt.includes('uncached input tokens'), 'rule 7 names the cost of changing the loaded tool set');
   assert.ok(!excerpt.includes('## Trajectory'), 'worked examples stay off the first request');
   assert.ok(!excerpt.includes('## Anti-pattern'), 'the anti-pattern belongs to the reference');
   assert.ok(!excerpt.includes('## Common mistakes'), 'common mistakes belong to the reference');
