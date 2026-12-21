@@ -41,8 +41,27 @@ test('a one-line page and an envelope that already has a path are left alone', (
     assert.equal(pinned.data.items[0].path, file, 'an existing envelope path is not rewritten');
 });
 
-test('other tools keep their rows untouched', () => {
-    const grep = { status: 'completed', complete: true, items: [{ path: file, line: 1, text: 'x' }, { path: file, line: 2, text: 'y' }] };
-    const outcome = toOutcome('grep', { path: file, pattern: 'x' }, grep);
-    assert.ok(outcome.data.items.every((item) => item.path === file), 'grep rows still name their file');
+test('a one-file grep page carries the path once, and a page spread over files keeps every row', () => {
+    const oneFile = { status: 'completed', complete: true,
+        items: Array.from({ length: 74 }, (_, index) => ({ path: file, line: index + 1, text: 'const x = 1;' })) };
+    const before = JSON.stringify(oneFile).length;
+    const outcome = toOutcome('grep', { path: file, pattern: 'const' }, oneFile);
+    assert.equal(outcome.data.path, file, 'the envelope names the only file');
+    assert.ok(outcome.data.items.every((item) => item.path === undefined), 'rows leave the path out');
+    assert.ok(outcome.data.items.every((item) => (item.path ?? outcome.data.path) === file), 'every row rebuilds');
+    const saved = 1 - JSON.stringify(outcome).length / before;
+    assert.ok(saved > 0.3, `a one-file grep page loses at least 30% of its characters, lost ${(saved * 100).toFixed(1)}%`);
+
+    const spread = { status: 'completed', complete: true, items: [
+        { path: file, line: 1, text: 'a' },
+        { path: 'E:/deepseek-workspace/dsh-ops-local/lib/config.js', line: 2, text: 'b' }] };
+    const kept = toOutcome('grep', { path: 'E:/deepseek-workspace/dsh-ops-local/lib', pattern: 'x' }, spread);
+    assert.equal(kept.data.path, undefined, 'a page spread over files has no single path');
+    assert.ok(kept.data.items.every((item) => typeof item.path === 'string'), 'each row keeps its own file');
+});
+
+test('tools outside the rule keep their rows untouched', () => {
+    const glob = { status: 'completed', complete: true, items: ['a.js', 'b.js'] };
+    const outcome = toOutcome('glob', { path: '.', pattern: ['*.js'] }, glob);
+    assert.deepEqual(outcome.data.items, ['a.js', 'b.js'], 'glob rows are bare strings and stay that way');
 });
