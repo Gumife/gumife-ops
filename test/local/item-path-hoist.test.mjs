@@ -94,3 +94,27 @@ test('a count-mode grep page (path + count rows) is left flat', () => {
     assert.equal(outcome.data.items.length, 2);
 });
 
+test('a page without items streams through unchanged', () => {
+    const none = toOutcome('inspect_local_file', { path: file, offset: 1, limit: 200 }, { status: 'completed', complete: true });
+    assert.equal(none.data.items, undefined, 'no items means nothing to hoist');
+});
+
+test('only grep groups rows: a mixed-path inspect page stays flat', () => {
+    const mixed = toOutcome('inspect_local_file', { path: file, offset: 1, limit: 200 }, { status: 'completed', complete: true,
+        items: [{ path: file, line: 1, text: 'x' }, { path: 'E:/deepseek-workspace/dsh-ops-local/lib/config.js', line: 2, text: 'y' }] });
+    assert.equal(mixed.data.groups, undefined, 'only grep turns rows into groups');
+    assert.equal(mixed.data.items.length, 2, 'the mixed rows stay as items');
+    assert.equal(mixed.data.path, undefined);
+});
+
+test('grouping keeps extra fields on a match', () => {
+    const a = 'E:/deepseek-workspace/dsh-ops-local/lib/a.js';
+    const b = 'E:/deepseek-workspace/dsh-ops-local/lib/b.js';
+    const value = { status: 'completed', complete: true, items: [
+        { path: a, line: 1, text: 'const x', kind: 'def' },
+        { path: b, line: 2, text: 'const y', kind: 'use' }] };
+    const outcome = toOutcome('grep', { path: 'E:/deepseek-workspace/dsh-ops-local/lib', pattern: 'const' }, value);
+    assert.deepEqual(outcome.data.groups[0].matches, [{ line: 1, text: 'const x', kind: 'def' }], 'a match keeps its extra fields');
+    assert.deepEqual(outcome.data.groups[1].matches, [{ line: 2, text: 'const y', kind: 'use' }]);
+});
+
