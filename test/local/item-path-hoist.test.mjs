@@ -57,7 +57,8 @@ test('a one-file grep page carries the path once, and a page spread over files k
         { path: 'E:/deepseek-workspace/dsh-ops-local/lib/config.js', line: 2, text: 'b' }] };
     const kept = toOutcome('grep', { path: 'E:/deepseek-workspace/dsh-ops-local/lib', pattern: 'x' }, spread);
     assert.equal(kept.data.path, undefined, 'a page spread over files has no single path');
-    assert.ok(kept.data.items.every((item) => typeof item.path === 'string'), 'each row keeps its own file');
+    assert.equal(kept.data.groups.length, 2, 'each file gets its own group');
+    assert.ok(kept.data.groups.every((group) => typeof group.path === 'string'), 'each group names its file');
 });
 
 test('tools outside the rule keep their rows untouched', () => {
@@ -65,3 +66,31 @@ test('tools outside the rule keep their rows untouched', () => {
     const outcome = toOutcome('glob', { path: '.', pattern: ['*.js'] }, glob);
     assert.deepEqual(outcome.data.items, ['a.js', 'b.js'], 'glob rows are bare strings and stay that way');
 });
+
+test('a grep page spread over files groups its matches under one path per file', () => {
+    const a = 'E:/deepseek-workspace/dsh-ops-local/lib/a.js';
+    const b = 'E:/deepseek-workspace/dsh-ops-local/lib/b.js';
+    const value = { status: 'completed', complete: true, items: [
+        { path: a, line: 1, text: 'const x' }, { path: a, line: 9, text: 'function y' },
+        { path: b, line: 3, text: 'const z' }, { path: b, line: 7, text: 'const w' }] };
+    const outcome = toOutcome('grep', { path: 'E:/deepseek-workspace/dsh-ops-local/lib', pattern: 'const|function' }, value);
+    assert.equal(outcome.data.groups.length, 2);
+    assert.equal(outcome.data.groups[0].path, a);
+    assert.deepEqual(outcome.data.groups[0].matches, [{ line: 1, text: 'const x' }, { line: 9, text: 'function y' }]);
+    assert.equal(outcome.data.groups[1].path, b);
+    assert.equal(outcome.data.items, undefined, 'the flat rows are replaced by the groups');
+    const rebuilt = outcome.data.groups.flatMap((g) => g.matches.map((m) => ({ ...m, path: g.path })));
+    const canon = (x) => JSON.stringify(Object.keys(x).sort().reduce((acc, k) => ({ ...acc, [k]: x[k] }), {}));
+    assert.deepEqual(rebuilt.map(canon), value.items.map(canon), 'every match rebuilds in the original order');
+    assert.ok(1 - JSON.stringify(outcome).length / JSON.stringify(value).length > 0.1, 'grouping shrinks a spread page');
+});
+
+test('a count-mode grep page (path + count rows) is left flat', () => {
+    const a = 'E:/deepseek-workspace/dsh-ops-local/lib/a.js';
+    const b = 'E:/deepseek-workspace/dsh-ops-local/lib/b.js';
+    const value = { status: 'completed', complete: true, items: [{ path: a, count: 2 }, { path: b, count: 3 }] };
+    const outcome = toOutcome('grep', { path: 'E:/deepseek-workspace/dsh-ops-local/lib', pattern: 'x', outputMode: 'count' }, value);
+    assert.equal(outcome.data.groups, undefined, 'count rows are not line matches');
+    assert.equal(outcome.data.items.length, 2);
+});
+
