@@ -8,6 +8,8 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Local fork (dsh-ops-local)
+- `program-pause-guard.mjs`: the masker is now a lexical scan instead of blanking whole literals. A template literal keeps its `${...}` expressions (scanned as code, recursively) so a wait written there is still a wait, and regex literals are masked so a timer inside a `/.../` is no longer reported as one (and a backtick inside a regex no longer swallows the code after it). Division stays code. Tests: test/local/program-pause.test.mjs (7 new assertions); mutation anchors pause-mask-template-interpolation / pause-mask-regex-literal.
+- `program-pause-guard.mjs` 的遮罩改为词法扫描：模板字符串保留 `${...}` 表达式（按代码递归扫描），其中的等待仍会被拦；正则字面量被遮住，`/.../` 里的 `setTimeout` 不再误报，正则里的反引号也不会吞掉后面的代码；除号仍按代码处理。测试：program-pause.test.mjs 新增 7 条断言；新增两条变异锚点。
 - Receipt-projection edge tests: a page without items passes through; a mixed-path inspect page stays flat (only grep groups rows); grouping keeps extra match fields; two more mutation anchors cover those guards (113 total).
 - 回执投影的边界测试：无 items 的页原样通过；混合路径的 inspect 页保持扁平（只有 grep 分组）；分组保留命中项上的额外字段；另加两条守卫的变异锚点（共 113 条）。
 - Test gates for the receipt optimizations: test/local/item-path-hoist.test.mjs is now the gate for six new mutation anchors on `hoistItemPath` / `groupGrepMatches` (overwrite an existing envelope path, hoist a one-row page, hoist a mixed-path page, reverse group order, keep the path per match, group count rows), and batching-guidance.test.mjs asserts the first-request excerpt still carries the rule-7 cost note (`ONE ops_load_sdk`, `uncached input tokens`).
