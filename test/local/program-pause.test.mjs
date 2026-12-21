@@ -70,6 +70,17 @@ await check('text and comments are not waits', () => {
     assert.equal(programPauseIssue('/* await setTimeout(999999) */ void 0;'), undefined);
 });
 
+await check('a template interpolation is code, and a regex literal is not', () => {
+    assert.equal(programPauseIssue("const s = `x ${setTimeout(r, 60000)} y`;").ms, 60000, 'a wait inside ... is a wait');
+    assert.equal(programPauseIssue("const s = `${`${setTimeout(r, 60000)}`}`;").ms, 60000, 'nested templates keep their expressions');
+    assert.equal(programPauseIssue("const s = `setTimeout(r, 60000)`;"), undefined, 'template text is text');
+    assert.equal(programPauseIssue("const s = `\\${setTimeout(r, 60000)}`;"), undefined, 'an escaped dollar-brace is text');
+    assert.equal(programPauseIssue("const re = /setTimeout(r, 60000)/;"), undefined, 'a regex literal is not a call');
+    assert.equal(programPauseIssue("const re = /`/; setTimeout(r, 9000);").ms, 9000, 'a backtick inside a regex does not open a template');
+    assert.equal(programPauseIssue("const a = x / 2; setTimeout(r, 9000);").ms, 9000, 'division stays code');
+    assert.equal(maskProgramSource("const s = `x ${setTimeout(r, 60000)} y`;").length, "const s = `x ${setTimeout(r, 60000)} y`;".length, 'offsets survive template masking');
+});
+
 await check('Atomics.wait is read from its fourth argument', () => {
     assert.equal(programPauseIssue('Atomics.wait(view, 0, 0, 9000);').ms, 9000);
     assert.equal(programPauseIssue('Atomics.wait(view, 0, 0, 100);'), undefined);
