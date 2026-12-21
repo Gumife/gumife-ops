@@ -8,6 +8,8 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Local fork (dsh-ops-local)
+- `lib/projections/ptc/outcome.js`: `hoistReadFilePaths` drops the per-line `path` from a `read_files` file entry when every line repeats the entry's own path (38.8% of a 60-line page), so `line.path ?? entry.path` rebuilds the worker receipt byte for byte. Mixed paths, single-row pages and entries without a file-level path are left as they are. Tests: test/local/read-files-path-hoist.test.mjs; two new mutation anchors.
+- `outcome.js` 新增 `hoistReadFilePaths`：`read_files` 的文件条目若每一行都重复同一个 `path`，就把该 `path` 留给文件条目、行里去掉（60 行页省 38.8% 字符），`line.path ?? entry.path` 可逐字重建原始回执；混合路径、单行页和无文件级 `path` 的条目不处理。测试：test/local/read-files-path-hoist.test.mjs；新增两条变异锚点。
 - `program-pause-guard.mjs`: the masker is now a lexical scan instead of blanking whole literals. A template literal keeps its `${...}` expressions (scanned as code, recursively) so a wait written there is still a wait, and regex literals are masked so a timer inside a `/.../` is no longer reported as one (and a backtick inside a regex no longer swallows the code after it). Division stays code. Tests: test/local/program-pause.test.mjs (7 new assertions); mutation anchors pause-mask-template-interpolation / pause-mask-regex-literal.
 - `program-pause-guard.mjs` 的遮罩改为词法扫描：模板字符串保留 `${...}` 表达式（按代码递归扫描），其中的等待仍会被拦；正则字面量被遮住，`/.../` 里的 `setTimeout` 不再误报，正则里的反引号也不会吞掉后面的代码；除号仍按代码处理。测试：program-pause.test.mjs 新增 7 条断言；新增两条变异锚点。
 - Receipt-projection edge tests: a page without items passes through; a mixed-path inspect page stays flat (only grep groups rows); grouping keeps extra match fields; two more mutation anchors cover those guards (113 total).
