@@ -12,6 +12,13 @@
 > 本地只做自己的东西。上游的价值退化为**偶尔取灵感**：读它的 diff 与注释，判断有没有
 > 值得按本地约束重做的做法，不复制代码。判断顺序见文末「0.5.2 → 0.5.11 逐条对照」。
 >
+> **这里的「上游」只指 dsh-ops。** 本项目另外两类来源不归这份文档管：
+> - **DeepSeek Harness**：适配它的工具注册与作用域契约（`lib/adapter/dsh/`），许可见 `licenses/deepseek-harness/`
+> - **第三方库**：47 个 devDependency 与若干 Rust crate，许可通知见 `licenses/{documents,index,linux-index,mac-index,windows-index}/`
+>
+> 两份来源的逐项登记（何时引入、验证了什么、没验证什么）在 `docs/PROVENANCE.md`，是权威版本；
+> 本文只处理 dsh-ops 这一条线，不要在这里重复列。
+>
 > 下面「双线模型」与「一次跟进的完整步骤」保留为历史记录。其中**读上游包内容**的步骤仍有
 > 参考价值（沙箱直连被拦、用 Node 从 npm 下载那一段），但**不要照它去做 merge**。
 
