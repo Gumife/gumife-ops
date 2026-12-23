@@ -5217,3 +5217,34 @@ Windows 上建 junction 在沙箱里要等 30 秒才 EPERM，改为用大小写�
 **故意不改。** 本文档前文把 `0.5.4-local.4`、`0.5.4-local.5` 当历史记录写下的段落保持原样——那是当时的决定，不是当前状态。
 
 **验证。** `node scripts/test-local.mjs` 639/639；`node bin/check-release.mjs` 输出 `Release closure OK: dsh-ops-local@0.6.0-local.1` 并报 `Validated 4 native runtime(s)`；`check:client` exit 0。
+## 第一百五十二节：两处缓存陈旧、上游 0.5.2→0.5.11 逐条结论、joined 自研
+
+**离题（须先读）。** 这一节起于一次"代码审查"，而审查中我报的第一个缺陷 F0 是**假的**：我把一次环境造成的测试红读成产品缺陷，围着它改了两版、提交一次、又 revert（`6d8d0853`）。根因是同一类错误犯了五次——管道吞退出码、截断视图、抽样冒充全量。教训写进了 `CONTRIBUTING.md` 的"判据本身别被削短"和 `MAINTENANCE.md` 的"改缓存"两节。下面的条目都是先用最小场景复现、拿到确定结果才动手的。
+
+**两处缓存陈旧（同一错误假设的两次发作）。** 假设"路径拼写在一个进程生命周期内不变"。
+
+- `credential-policy.js`（`211c2cf9`）：`canonicalCache`/`rootsCache` 只按拼写做 key。先把某路径判为普通文件、再把它换成指向 `~/.ssh` 的 junction，同进程内仍返回旧结论——护栏静默失效直到重启，代码注释自己承认过。修法是命中前校验**祖先链 lstat 指纹**（`119 µs`），不删缓存。
+- `authority-paths.js`（`a06921ec`）：`anchorCache` 同病，但后果更重——`fileWriteRoots()[0]` 与 `inside()` 都用它，旧锚点让校验判"在 workspace 内"而 OS 把写入解析到 workspace 之外。修法是 `stat` 文件索引（实测 `11.8 µs`）比对，索引为 0 或不可用时降级为 lstat 链，**不允许退化成不校验**。
+
+实测依据：`realpathSync.native` 328 µs、祖先链 lstat 119 µs、`stat` 索引 11.8 µs（2000 次均值，11 级路径）。扫过 `lib/` 下 20+ 处 `Map` 缓存后确认只这两处犯该错——`bash-ipc.js` 的 `generationIntact`/`treeDigest` 本来就是这套做法，只是没推广。
+
+**上游 0.5.2→0.5.11：11 条逐条有结论（`53e11bd5` 记在 FORK-WORKFLOW.md）。** 关键是先问"本地需不需要"，而不是"本地有没有"。本地 `RETIRED_MODES = ['ops-ptc']` 退掉了上游那个预设，所以挂在它作用域上的 `pinnedHostTools`、轮次结束释放按需工具、`ops_discover_tool`、PTC 默认 `ops_bash` 四条**本地不需要**——加了就是死配置。`includeHidden`、`truncatedInLine`、`allowedTools` 池修复、DSH 0.3 注册适配四条**本地早已有**（DSH 0.3 那条在 `tool-registry.js:4-6` 同时支持 `definitions` 与 `getAll`）。
+
+**真做了的三条。**
+
+- 流式读取的第 0 页重复（`eaabd537`）：上游 `81763b3f` 只覆盖内存路径，本地早就有那条（`file.rs:1117`）；`>32 MiB` 走的流式路径漏了 `args.offset.max(1)`，属本 fork 独有的 bug。四条读取路径全部核实（内存/流式/hex/多文件），只有这一条有问题。
+- `matchByte`（`6c289205`）：移植上游。长行被截断时给出命中在文件内的字节偏移。`paging.rs` 的单行截断阈值是编译常量 `MAX_OUTPUT_BYTES − 8192 = 122880`，不是请求里的 `maxBytes`。
+- `joined`（`69038ce4`）：**不抄上游**。上游给模型一个 `joined: true` 参数；这里改成投影层按实测预算自己决定（阈值 4000 字符），模型少一个要判断的选项。200 行页 22664 → 8570 字符（省 62.2%）。四条安全条件全满足才转，尤其是"每行只有 line 与 text 且连续"——某行一旦带 `truncatedInLine`/`matchByte`，位置就不能从顺序推出，压成字符串恰好丢掉那些字段要暴露的东西。
+
+**代价，说清楚。** `joined` 与 `hoistItemPath` 抢同一批字符：joined 一触发就把 items 拿走，hoist 的测试随即变红。处理方式是把两者的分界写进测试（超过预算 joined 接管，且字符串须能逐行重建），不是调阈值糊过去。所以它**更省字符但更复杂**，不是单纯更好——上游把选择权交给模型，反而没有这个负担。
+
+**Rust 工具链（本机可用了，方法见 MAINTENANCE.md）。** 三处坑：MSVC 在 `E:\VS\BuildTools` 而 SDK 在 `E:\VS\sdk-libs`，两个 SDK 版本各缺一半（`LIB` 要 `26100\um\x64` + `22621\ucrt\x64` 拼）；`cargo` 必须在 `native/` 下跑；**新编译的未签名 exe 写用户 Temp 会被 `ACCESS_DENIED` 拒绝**，而 node/shell 同目录下能写——把 `TEMP` 指到工作区即可，`cargo test -p ops-files` 33 个测试全过。此前 MAINTENANCE 里"Crate tests do not run on this host"的结论已被更正（`c1fad5d5`）。
+
+**`stage` 的坑（`c0b59ab4` 时踩到）。** `bin/native-runtime.mjs stage` 先写 `provenance.json` 再 copy 载荷；copy 被 `EBUSY` 挡住时 receipt 已被改脏，运行时处于"exe 与 receipt 不一致"。正确顺序是先 `mv` 旧 exe 释放锁，失败时同时回滚 exe 与 receipt。另外它默认遍历四个平台，只构建了一个时必须显式 `--platform win32-x64 --input <dir>`。
+
+**等长替换（`04fc5491`）。** `local.1` → `local.2` 长度不变，git 会信 index 的 stat 缓存、`git status` 说没改。逐个 `git rm --cached` 再 `git add`，并用 `git rev-parse :<f>` 与 `git hash-object <f>` 对一次索引。
+
+**验证。** 全量 260/260；`verify.ps1` PASS: 11 checks（跑了六次，覆盖每个提交点）；两条变异锚点 `anchor-freshness-ignored`/`credential-fingerprint-ignored` 均 caught；`joined` 大小页行为在重启后实测分化（120 行 → `text` 3102 字符无 items；3 行 → 保持 items）。
+
+**边界。** 两处缓存的新鲜度校验只覆盖"拼写变成链接"这一种变化，路径指向的文件内容变化不在其内（那不是它的职责）。`joined` 只在 `inspect_local_file` 且整页完整时触发，`read_files` 与 grep 页不受影响。
+
