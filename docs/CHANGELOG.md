@@ -1458,6 +1458,18 @@ upstream releases verbatim.
   改动在 `lib/shells/resolve.js`、`lib/config.js` 与 `lib/settings/preset-schema.js`，测试在
   `test/local/shell-resolution-platform.test.mjs`。
 
+- `lib/credential-policy.js`: the canonical and roots caches now carry an ancestor-chain fingerprint and recheck it before a hit. A spelling first judged harmless could then be replaced by a junction pointing into a denied root, and the memoised verdict kept denying nothing until the process restarted — the old comment admitted as much ("until the process restarts"). Recomputing is not the fix; rechecking is, because the hot path keeps its cache. Assertions: `ops-plugin-review/probe.mjs` case C8 (KNOWN before, FIXED after).
+- `lib/credential-policy.js`：canonical 与 roots 两个缓存现在都带祖先链指纹，命中前先校验。原先一个先被判为普通路径的拼写，可以被换成指向拒绝根的 junction，而记忆化的结论会在进程重启前一直「什么都不拒绝」——旧注释自己写着 "until the process restarts"。修法不是重算，是校验：热路径仍然吃缓存。断言在 `ops-plugin-review/probe.mjs` 的 C8（改前 KNOWN，改后 FIXED）。
+
+- `lib/authority-paths.js`: `canonicalAnchor` verifies its cached real path with a `stat` file index (measured 11.8 µs) and falls back to an ancestor-chain `lstat` fingerprint (119 µs) when the index is 0 or the path is unreadable — never to "no check at all". With a stale anchor, `fileWriteRoots()` and `inside()` agreed on a path the disk no longer had, so a write judged inside the workspace landed outside it. Same defect class as the credential caches, now the same rule.
+- `lib/authority-paths.js`：`canonicalAnchor` 返回缓存前先用 `stat` 取文件索引校验（实测 11.8 µs），索引为 0 或路径不可读时降级为祖先链 `lstat` 指纹（119 µs）——**不允许退化成「完全不校验」**。锚点陈旧时，`fileWriteRoots()` 与 `inside()` 会对一个磁盘上已不存在的路径达成一致，于是判为「在 workspace 内」的写入落到 workspace 之外。与凭据缓存同源，现在同一条规则。
+
+- `lib/config.js`: a rejected value is described by type and length instead of being echoed. `serverName must match [A-Za-z0-9_-]{1,32}, got "<the value>"` put that value into the text `settings/config-guard.js` shows the model, so a mistyped key holding a token travelled with it. Unknown keys still name themselves (a key name is not a secret) and enum lists still print.
+- `lib/config.js`：被拒绝的值改为「类型 + 长度」，不再回显原文。`serverName must match [A-Za-z0-9_-]{1,32}, got "<值>"` 会把那个值带进 `settings/config-guard.js` 交给模型的文本里，某个误填了 token 的键就跟着泄露。未知键仍然点名（键名不是秘密），枚举清单仍然列出。
+
+- `lib/client/detail.js`: the bundled-plugin check matched with `includes()`, so any id that merely contained `dsh-win-pwsh7` read as installed. `namesBundle()` now matches on component boundaries — the exact id, `id@version`, or one whole path segment — so `my-…-fork`, `x…` and `…x` no longer pass. The built `lib/client.js` was regenerated.
+- `lib/client/detail.js`：「随包插件是否已安装」原先用 `includes()` 判，任何 id 只要含有 `dsh-win-pwsh7` 就算已装。改为 `namesBundle()` 按组件边界匹配：精确 id、`id@version`、或路径里的一个完整段；`my-…-fork`、`x…`、`…x` 都不再误判。产物 `lib/client.js` 已重建。
+
 ## [0.5.4] — 2026-11-11 — Patch release
 
 - Fix `ops-ptc` silently losing batching guidance when an older profile replaces the whole bundle row config and omits the new mode section. The code now defaults `batchingGuidance` to true for `ops-ptc` only; explicit false still disables it, other modes remain off, and telemetry remains opt-in.
