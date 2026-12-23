@@ -1,5 +1,5 @@
 {
-  "version": "0.6.0-local.1",
+  "version": "0.6.0-local.2",
   "target": "win32-x64",
   "executable": "dsh-ops-worker.exe",
   "sha256": "b931f3dd83d96353a23347919641f8bc804acbf8483672bcdd19d811bd7006ff",
