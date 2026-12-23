@@ -10,7 +10,7 @@ $item = Get-Item -LiteralPath $Workspace -Force
 if (!$item.PSIsContainer) { throw 'Workspace is not a directory' }
 $cursor = $item
 while ($null -ne $cursor) {
-    if ($cursor.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'DSH_OPS_REPARSE_REFUSAL: Workspace ancestry contains a reparse point; refusing ACL preparation' }
+    if ($cursor.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Workspace ancestry contains a reparse point; refusing ACL preparation' }
     $cursor = $cursor.Parent
 }
 $acl = Get-Acl -LiteralPath $item.FullName
