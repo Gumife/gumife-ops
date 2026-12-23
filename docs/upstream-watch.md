@@ -52,6 +52,26 @@
 3. 其余三条优先级低：dsh-ops 已另行评估至 0.5.11；claude-preset 版本仅微增；
    live-compact 本就只做横评。
 
+### 2026-12-24 复查结果：两条借鉴点都仍然有效
+
+拉包实读（`npm pack` 到 `.scratch/up/`），逐项对照本地实现：
+
+| 借鉴点 | 上游 3.0.1 / 0.4.4 | 本地 | 判定 |
+|---|---|---|---|
+| A2 长 sleep 上限 | `MAX_PAUSE_SECONDS = 5` | 5 秒 | **一致** |
+| 等待的判定范围 | `rules.mjs:13` 明写字符串/注释/参数不算 | `program-pause-guard.js` 词法遮罩 | **同构** |
+| 验收节流间隔 | `MIN_GAP_MS = 15000` | `minGapMs` 默认 15000（`config.js:88`） | **一致** |
+| 失败后不节流 | `:470` `prev.last?.ok !== false && …` | `components/delivery-gate/index.js:197` `!failureMoved && …` | **等价** |
+| 会话数上限 | `SESSION_CAP = 200` | 200 | **一致** |
+
+结论：`deep-ptc` 的 A2 与 `flash-presets` 的 delivery-gate 都**不需要跟**。本地不仅跟上了，
+还多了 `shell` 配置项、把脚本执行器单独拆成 `lib/delivery-gate/`（1160 行 vs 上游单文件 523 行）。
+
+**这轮排查本身踩了三次同一个坑，记在这里**：在错误的文件里搜不到，就断定“本地没有”。
+① `SESSION_CAP = 200` 被我当成本地缺陷，实际上游也有，是设计；
+② 在 `gate.js` 搜 `minGapMs` 无果，准备报“死配置”，实际使用在 `components/delivery-gate/index.js:197`；
+③ 按行数断定本地臃肿。搜索范围本身就是结论的一部分——这是本项目第四次栽在同一处。
+
 ## 各自改了什么
 
 ### 1. dsh-ops（主上游）
