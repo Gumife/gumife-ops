@@ -14,15 +14,28 @@ const page = (count, path = file) => ({
 const rebuild = (data) => data.items.map((item) => ({ path: item.path ?? data.path, line: item.line, text: item.text }));
 
 test('a single-file page carries the path once, on the envelope', () => {
-    const value = page(200);
+    // Twenty rows, not two hundred: past the joined budget this projection collapses the page into
+    // one string, and the hoist has nothing left to hoist. Keep this case under the budget so it
+    // still measures the hoist itself.
+    const value = page(20);
     // The baseline is what the worker sent, not another pass through this projection.
     const before = JSON.stringify(value);
-    const after = toOutcome('inspect_local_file', { path: file, offset: 1, limit: 200 }, value);
+    const after = toOutcome('inspect_local_file', { path: file, offset: 1, limit: 20 }, value);
     assert.equal(after.data.path, file, 'the envelope names the file');
     assert.ok(after.data.items.every((item) => item.path === undefined), 'rows leave the path out');
     assert.deepEqual(rebuild(after.data), value.items, 'every row rebuilds byte for byte');
     const saved = 1 - JSON.stringify(after).length / before.length;
-    assert.ok(saved > 0.4, `a 200-line page loses at least 40% of its characters, lost ${(saved * 100).toFixed(1)}%`);
+    assert.ok(saved > 0.4, `a 20-line page loses at least 40% of its characters, lost ${(saved * 100).toFixed(1)}%`);
+});
+
+test('a page past the joined budget is collapsed instead, and still rebuilds', () => {
+    // The two savings compete for the same characters. Above the budget joined wins, so the rows
+    // must come back out of the string rather than out of the envelope.
+    const value = page(200);
+    const after = toOutcome('inspect_local_file', { path: file, offset: 1, limit: 200 }, value);
+    assert.equal(after.data.items, undefined, 'joined takes over above the budget');
+    assert.equal(typeof after.data.text, 'string');
+    assert.deepEqual(after.data.text.split('\n'), value.items.map((item) => item.text), 'the string rebuilds every row in order');
 });
 
 test('a page whose rows disagree keeps every per-row path', () => {
