@@ -417,7 +417,7 @@ fn inspect_large(
         lines,
         total,
         args.offset.saturating_sub(1),
-        args.offset,
+        args.offset.max(1),
         total,
         false,
         facts_value,
@@ -1111,6 +1111,48 @@ mod tests {
         assert_eq!(whole["complete"], json!(true));
         assert!(whole.get("truncatedBy").is_none(), "no cause on a complete read: {whole}");
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn legacy_zero_offset_pages_the_same_in_a_streamed_window() {
+        // #1045 的另一支：文件大到不能整个读入内存时才走 inspect_large，它有自己的
+        // next_base。offset=0 是「第一行」的旧写法，二者都必须让下一页从第 2 行开始；
+        // 内存路径早已正确，流式路径曾报 nextOffset=1，让下一页重复第 1 行。
+        // 直接调流式入口，不必真造 32 MiB 文件：它只按行流式读，不看文件大小。
+        let root = std::fs::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(format!(
+            "dsh-ops-zero-offset-large-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("lines.txt");
+        std::fs::write(&path, "alpha\nbeta\ngamma\n").unwrap();
+        let display = path.to_str().unwrap().to_string();
+        for offset in [0usize, 1] {
+            let value = inspect_large(
+                std::path::PathBuf::from(&display),
+                InspectArgs {
+                    path: display.clone(),
+                    offset,
+                    limit: 1,
+                    encoding: "utf-8".into(),
+                    view: "text".into(),
+                },
+                MAX_OUTPUT_BYTES,
+                false,
+                None,
+            )
+            .unwrap();
+            assert_eq!(value["items"].as_array().unwrap().len(), 1, "offset={offset}");
+            assert_eq!(value["items"][0]["line"], 1, "offset={offset}");
+            assert_eq!(value["nextOffset"], 2, "offset={offset}");
+        }
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]
