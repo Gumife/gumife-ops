@@ -3,6 +3,7 @@
 pub mod candidates;
 #[cfg(test)]
 mod id_mapping_tests;
+mod match_byte_tests;
 mod definitions;
 mod exclusions;
 mod glob;
