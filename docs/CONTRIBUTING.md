@@ -125,6 +125,19 @@ What a skip means locally:
 
 ## The verification gate
 
+### Before you trust a verification result, check the criterion itself
+
+A gate is no more reliable than the signal that reached it. A pipe rewrites `$?` (the exit
+code becomes `tail`'s); a clipped listing hides the column that would have shown the state;
+reading two of twenty-eight failures as a sample produces "all environmental", which buries the
+one that was real.
+
+This repository produced five such misreads in a single session. One of them drove two rounds of
+changes and a revert against a defect that **did not exist**. Before you report a verdict, say
+which signal you actually read and confirm nothing shortened it: take the exit code on its own
+line, read the field you are judging instead of a truncated view of it, and run every case when
+the conclusion is "all".
+
 - `npm run verify` — build `src/` into `lib/`, run `scripts/validate-manifest.mjs`, then
   `test/run.mjs` (every `test/*.test.mjs`
   in its own process with its own temporary `DSH_HOME`).
