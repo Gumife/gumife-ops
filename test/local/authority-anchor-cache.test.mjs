@@ -3,6 +3,7 @@
 /// touch the filesystem again.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { anchoredPath, canonicalAnchor } from '../../lib/authority-paths.js';
 
@@ -26,3 +27,33 @@ assert.equal(calls, afterFirst, 'resolving a path through a cached anchor adds n
 assert.equal(anchored, join(first, 'dsh-ops-local', 'package.json'), 'the anchored path is the canonical anchor plus the relative part');
 fs.realpathSync.native = native;
 console.log('anchor cache: ' + calls + ' realpath call(s) for six resolutions');
+
+// The anchors decide both the write roots and the containment check, so an anchor served from
+// the cache after its path began pointing elsewhere lets a write land outside the workspace.
+const linkBase = fs.mkdtempSync(join(tmpdir(), 'ops-anchor-refresh-'));
+const linkPath = join(linkBase, 'linked');
+let linkedRoot = true;
+try {
+    fs.mkdirSync(join(linkBase, 'first'));
+    fs.symlinkSync(join(linkBase, 'first'), linkPath, 'junction');
+}
+catch {
+    linkedRoot = false;
+}
+if (linkedRoot) {
+    try {
+        const before = canonicalAnchor(linkPath);
+        assert.equal(before, join(fs.realpathSync.native(linkBase), 'first'), 'the anchor starts at the first target');
+        fs.rmSync(linkPath, { recursive: false, force: true });
+        fs.mkdirSync(join(linkBase, 'second'));
+        fs.symlinkSync(join(linkBase, 'second'), linkPath, 'junction');
+        const after = canonicalAnchor(linkPath);
+        assert.equal(after, join(fs.realpathSync.native(linkBase), 'second'), 'an anchor whose path now points elsewhere must be re-resolved');
+    }
+    finally {
+        try { fs.rmSync(linkPath, { recursive: false, force: true }); } catch { /* junction */ }
+        fs.rmSync(linkBase, { recursive: true, force: true });
+    }
+}
+else
+    console.log('anchor freshness: junction unavailable here, skipped');
