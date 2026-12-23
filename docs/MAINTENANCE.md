@@ -34,7 +34,7 @@
 
 判据：**全绿 + 变异 0 survived**。任何一条红都不算完成；超时也算失败。
 
-## 三类常见改动，各自的最短路径
+## 四类常见改动，各自的最短路径
 
 ### A. 加一个工具或改工具参数
 
@@ -50,6 +50,28 @@
 
 `lib/result-budget.js` 是唯一出处：`INLINE_BUDGET_CHARS`（32,000）、`TAIL_CHARS`（8,000）、`SHELL_STREAM_CHARS`（64,000）。
 改之前先量：同一份结果按 JSON 与按渲染文本差多少（见 `docs/result-budgets.md`）。
+
+### D. 改缓存
+
+**缓存「路径 → 解析结果」必须校验新鲜度。**
+
+一个拼写在进程生命周期内可以变成链接：`workspaceRoot` 或某个父目录被换成指向别处的 junction 之后，
+只按拼写做 key 的缓存会继续返回旧结论——不报错、不变红，护栏静默失效。这条已经漏过两次：
+`credential-policy.js` 的 `canonicalCache`/`rootsCache`、`authority-paths.js` 的 `anchorCache`。
+
+**先测量，再选校验方式**（本机实测，单次调用）：
+
+```
+realpathSync.native    328 μs
+lstat 整条祖先链        119 μs
+stat 文件索引（ino）     11.8 μs
+```
+
+优先用 `ino`：与缓存值比对，不一致即重算。`ino` 为 0 或 `stat` 失败（网络盘、悬空链接）时降到祖先链
+`lstat` 指纹，**不允许退化成「永不校验」**。`lib/bash-ipc.js` 的 `generationIntact` / `treeDigest` 是同一
+做法的现成范本。
+
+缓存命中率高低与要不要校验无关：上面两处漏掉，都是因为当时觉得「命中率很高、不值得每次 stat」。
 
 ## 变异锚点
 
