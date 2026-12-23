@@ -1080,6 +1080,23 @@ export const MUTATIONS = [
         replace: 'const observations = reads ? await Promise.all(',
         command: ['--test', 'test/local/read-files-observation-overlap.test.mjs'],
         gate: 'a batch read hides its observations behind the worker call',
+    },    {
+        id: 'anchor-freshness-ignored',
+        what: 'a cached anchor is served without checking that its path still resolves the same',
+        file: 'lib/authority-paths.js',
+        find: '    if (hit !== undefined && fresh !== undefined && hit.kind === fresh.kind && hit.value === fresh.value)',
+        replace: '    if (hit !== undefined)',
+        command: ['--test', 'test/local/authority-anchor-cache.test.mjs'],
+        gate: 'an anchor whose path now points elsewhere is re-resolved',
+    },
+    {
+        id: 'credential-fingerprint-ignored',
+        what: 'a memoised canonical path is served without re-checking its ancestor chain',
+        file: 'lib/credential-policy.js',
+        find: '    if (hit !== undefined && hit.fingerprint === fingerprint)',
+        replace: '    if (hit !== undefined)',
+        command: ['--test', 'test/local/credential-path-memo.test.mjs'],
+        gate: 'a path that became a link into the fence is re-judged',
     },
 ];
 

@@ -5,6 +5,8 @@
 /// every time even though an agent re-tests the same handful of paths continuously.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { credentialPath, credentialRoots } from '../../lib/credential-policy.js';
 
 const real = fs.realpathSync;
@@ -39,3 +41,28 @@ assert.equal(credentialPath(`${home}/.ssh/id_rsa`, { home, env: {} }).denied, tr
 assert.equal(credentialPath(`${home}/.ssh/id_rsa`, { home, env: {} }).denied, true);
 fs.realpathSync.native = native;
 console.log('credential path memo: ' + calls + ' realpath call(s) for the repeated path');
+
+// A memoised "not a credential path" answer must not survive the path becoming a link into the
+// fence: the whole point of the memo is to be cheaper, never to be stale.
+const fenceBase = fs.mkdtempSync(join(tmpdir(), 'ops-fence-refresh-'));
+const homeDir = join(fenceBase, 'home');
+fs.mkdirSync(homeDir);
+fs.mkdirSync(join(homeDir, '.ssh'));
+const cacheDir = join(homeDir, '.cache');
+const underCache = join(cacheDir, 'notes.txt');
+let fenced = true;
+try {
+    fs.mkdirSync(cacheDir);
+    assert.equal(credentialPath(underCache, { home: homeDir, env: {} }).denied, false, 'a plain .cache path is not a credential');
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+    fs.symlinkSync(join(homeDir, '.ssh'), cacheDir, 'junction');
+    assert.equal(credentialPath(underCache, { home: homeDir, env: {} }).denied, true, 'the path now resolves into .ssh and must be re-judged');
+}
+catch (error) {
+    if (error?.code !== 'EPERM') throw error;
+    fenced = false;
+    console.log('credential freshness: junction unavailable here, skipped');
+}
+finally {
+    fs.rmSync(fenceBase, { recursive: true, force: true });
+}
