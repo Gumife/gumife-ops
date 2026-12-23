@@ -136,6 +136,37 @@ git read-tree -u --reset "$COMMIT"
 ### node -e 里没有 require
 ESM 环境，用 `node --input-type=module -e "import fs from 'node:fs'…"`。
 
+## 0.5.2 → 0.5.11 逐条对照（2026-12-24）
+
+做法：不进整体合并，只逐条判断。判断顺序固定为「上游做了什么 → 本地有没有 → 本地需不需要」，
+第三步最容易漏：**有些上游特性本地不需要，因为本地退役了它依赖的模式**。
+
+决定性前提：`lib/client.js:96-108` 写着 `RETIRED_MODES = ['ops-ptc']`、`REGISTER_RETIRED_PRESETS = false`，
+且注释明说「no mode table lists it and no registry receives it」。凡是挂在 ops-ptc 作用域上的上游特性，
+本地都不适用，不需要为它们造配套机制。
+
+| 上游特性 | 来源 | 本地 | 依据 |
+| --- | --- | --- | --- |
+| 第 0 行续读重复上一行 | 0.5.11 | 已修 `eaabd537` | 上游只覆盖内存路径；本地流式路径（>32 MiB）漏了 `max(1)`，是本 fork 独有缺陷 |
+| `matchByte` | 0.5.11 | 已移植 `6c289205` | `ops-search` 的 `search.rs`/`paging.rs`，配 3 条测试 |
+| `joined: true`（PTC 文本） | 0.5.11 | 自研 `69038ce4` | 不做成参数：投影层按 4000 字符预算自动转 `text`，实测省 62.2% |
+| `includeHidden` | 0.5.6 | 早已存在 | `scan.rs:150/791`、`search.rs:57`、`:140` 测试模块 |
+| `truncatedInLine` | 0.5.x | 早已存在 | 10 处命中，含 nextAction 引导 |
+| `allowedTools` 池误注册 | 0.5.5 | 早已是修复版 | `lib/ptc/disclosure.js:24` `dynamic === false && !full ? [] : [...]` |
+| DSH 0.3 工具注册适配 | 0.5.8 | 早已适配 | `lib/adapter/dsh/tool-registry.js:4-6` 同时支持 `definitions`(0.2) 与 `getAll`(0.3) |
+| `pinnedHostTools` | 0.5.11 | **不移植** | surface-lock 的配套键；本地无 surface-lock，加了是死配置 |
+| 轮次结束释放按需工具 | 0.5.9 | **不移植** | 依赖 `tools-compat.ts` 的条件注册+撤回；本地 `tool-registry.js` 只有注册，且该生命周期属于 ops-ptc |
+| `ops_discover_tool` / PTC 默认 `ops_bash` | 0.5.8/0.5.10 | **不移植** | 均为 ops-ptc 行内机制 |
+| 目录向导（catalog wizard） | 0.5.11 | 待定 | 依赖 surface-lock，本地没有那套锁 |
+
+**结论：这一轮不需要整体跟进。** 差异不是「落后 9 个版本」，本地是 JS + 自建投影，
+上游已迁 TypeScript（`src/` 350 文件、`lib/` 为构建产物），整体合并等于把 1000+ 文件的本地改动搬到另一套结构上。
+
+重复这个对照时注意两点：
+
+1. 本地功能可能实现在 `native/crates/*` 或 `lib/adapter/`，只 grep `lib/` 会得出「本地没有」的假结论——
+   本轮的 `includeHidden` 就被误判过一次。
+2. 上游的 TypeScript 源码在 `upstream/HEAD:src/**`，用 `git show` 读，别指望工作区里能看到。
 ## 版本历史
 
 | tag | 说明 |
