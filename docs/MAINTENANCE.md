@@ -105,9 +105,28 @@ rebuilt. This host has no SDK at the default location, and the build needs the M
    so update that receipt (sha256, `staged_at`, toolchain, note) first, or the script leaves the old
    payload in place.
 
-Crate tests do not run on this host: every test that creates a temp directory fails with
-`PermissionDenied` here, so worker behaviour is verified through the worker-driven cases in
-`test/local/` (which spawn the packaged payload) instead.
+### Crate tests run here (corrected 2026-12-23)
+
+The paragraph that used to sit here said crate tests cannot run because temp-directory creation
+fails with `PermissionDenied`. The observation was real; the conclusion was wrong. What gets
+denied is a **freshly built unsigned exe** writing under the user profile's `Temp` — `node` and
+the shell write there without complaint. Redirect the build's temp to a workspace directory and
+the tests run:
+
+```
+set TEMP=E:\deepseek-workspace\.scratch\tmp
+set TMP=%TEMP%
+cd native
+cargo test -p ops-files
+```
+
+Two details that cost time when missed: `cargo` must run from `native/` (the workspace manifest
+lives there; from the repo root you get `could not find Cargo.toml`), and a workspace-wide
+`cargo test` pulls in crates with Windows API dependencies — prefer `-p <crate>`. Under this
+setup `cargo test -p ops-files` passes all 33 tests.
+
+Still verify payload changes end-to-end through `test/local/`: those cases spawn the packaged
+binary, so they exercise the exe that actually ships, not just the library under test.
 
 ## 回退
 
