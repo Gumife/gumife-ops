@@ -211,7 +211,7 @@ Note: item A3 (the quote check) in row 2 was rechecked on 2026-12-07 and is **wr
 deep-ptc**: the v2.7.8 sources contain no such mechanism. See the correction at the end of `FORK-NOTES.md`
 section 36 and `dsh-ops-local-review/REFERENCE-REVIEW-20261207.md`.
 
-The list comes from a 2026-11-27 conversation ("four plugins plus the main upstream"); the sweep record, the per-repo recheck commands and the latest measurement live in `dsh-ops-local-review/UPSTREAM-WATCH.md` (latest 2026-12-07). Read that sweep first: 2–5 are inspiration only, their commits are not a to-do list, and none of their code is merged here.
+The list comes from a 2026-11-27 conversation ("four plugins plus the main upstream"); the sweep record, the per-repo recheck commands and the latest measurement live in [`docs/upstream-watch.md`](docs/upstream-watch.md) (latest 2026-12-07). Read that sweep first: 2–5 are inspiration only, their commits are not a to-do list, and none of their code is merged here.
 
 ### Behavioural deltas from upstream
 
