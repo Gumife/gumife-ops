@@ -166,6 +166,11 @@ impl Page {
         let remaining = MAX_OUTPUT_BYTES.saturating_sub(8192 + self.bytes);
         let size = ops_protocol::capture::json_size(&item) + 1;
         if size <= remaining {
+            // `matchByte` 存在的意义是把 hex 窗口瞄准读者看不见的命中；行完整就已经看得见，
+            // 留着只是没人读的 payload。
+            if let Some(object) = item.as_object_mut() {
+                object.remove("matchByte");
+            }
             self.items.push(item);
             self.bytes += size;
             return Ok(());
@@ -257,7 +262,7 @@ pub fn finish(
     }
     if !complete {
         output["nextAction"] = json!(if scan.stopped == Some(TruncatedBy::RowLimit) {
-            "Stopped at the requested row limit (exactTotal=false). matchedObserved is a lower bound; no stable continuation is available. Start a fresh query with exactTotal=true for totals, resolving any reported scan gaps. If a line is only partly displayed, inspect its file with bounded text/hex ranges.".to_string()
+            "Stopped at the requested row limit (exactTotal=false). matchedObserved is a lower bound; no stable continuation is available. Start a fresh query with exactTotal=true for totals, resolving any reported scan gaps. If a line is only partly displayed, read its suffix with view=hex from offset = matchByte / 16 + 1 (floored, so the row begins at or before the match and the landing point is not 16-byte aligned).".to_string()
         } else if scan.stopped.is_none()
             && !skip_reasons.is_empty()
             && skip_reasons
@@ -288,7 +293,7 @@ pub fn finish(
         }
     } else if page.partial_item {
         output["nextAction"] = json!(
-            "A matching line is only partially displayed. Inspect that file with bounded text/hex ranges; nextOffset does not skip the undisplayed suffix."
+            "A matching line is only partially displayed. The item carries matchByte (the file byte offset of the match) with bytesTotal and bytesOmitted: read the suffix with view=hex, offset = matchByte / 16 + 1 (floored, so that row begins at or before the match and the landing point is not 16-byte aligned), a few hundred bytes each page. nextOffset does not skip the undisplayed suffix."
         );
     }
     output
