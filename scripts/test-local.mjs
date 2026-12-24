@@ -41,12 +41,17 @@ const started = Date.now();
 /**
  * How many suite files run at once.
  *
- * Two hundred and sixty files took about fifteen minutes end to end and thirty-five seconds at
- * eight: the cost was almost entirely starting a node process per file (about three seconds
- * each), not the tests. Eight also leaves a shared `DSH_HOME` safe — measured with zero
- * failures — so isolation does not have to change to get the speed.
+ * Two hundred and sixty files take about fifteen minutes serially and under a minute in
+ * parallel: the cost is almost entirely starting a node process per file (about three seconds
+ * each), not the tests themselves. A shared `DSH_HOME` stays safe under concurrency — measured
+ * with zero failures — so isolation does not have to change to get the speed.
+ *
+ * Capped at four rather than the core count on purpose. This runs while someone may be playing
+ * a game or editing: a verification step that makes the machine unusable gets skipped, which
+ * costs more than the remaining seconds it saves. Measured here — serial ~900 s, four-way ~60 s,
+ * eight-way 35 s — most of the gain arrives by four.
  */
-const DEFAULT_CONCURRENCY = Math.min(8, Math.max(2, availableParallelism() - 1));
+const DEFAULT_CONCURRENCY = Math.min(4, Math.max(2, availableParallelism() - 1));
 const concurrency = process.env.DSH_OPS_TEST_CONCURRENCY;
 const limit = ["--test-concurrency=" + (concurrency !== undefined && /^[1-9][0-9]*$/.test(concurrency) ? concurrency : DEFAULT_CONCURRENCY)];
 /**
