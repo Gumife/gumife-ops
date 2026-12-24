@@ -923,3 +923,11 @@ report：readRowConfig 走 resolveConfig 与挂载同源校验；workerReport �
 **降级后的真实问题（记录未改）**：缺确认/缺参数的两种处理给出不同退出码——`result-cache` 与 `bash-runtime clean-cache` 用 `throw`（顶层接住 → 1），其它子命令用 `return 2`。脚本若按「2 = 补参数、1 = 失败」分派，同一类错误会落到不同分支。改它会动已有退出码语义，无需求不擅改。
 
 另有两点确认为既有修复：`uninstall --json` 显式拒绝并返回 1（以前打印散文、退出 0，管道会读成成功）；`resident` 把快照三态（快照/父 shell/一次性）与 `stale` 分开渲染。
+
+## cli/doctor.js 全读（第 97–98 轮，493 行）
+
+**修掉一处缺陷（7c6cd407）**：`capabilitiesCheck` 的 bash 守卫写作 `entry.bash === undefined && !Number.isFinite(entry.bash)`，前半在 undefined 时必真、后半只对数有效——`bash: 'many'` 这类损坏值两分支都不进，doctor 报 ok。改为 `entry.bash !== true && entry.bash !== false` 归入「记录说不清」，补用例断言 state 为 warn 且 detail 点名原因。
+
+其余无缺陷：`guard()` 让每个检查独立失败并把自身异常标成「doctor 的 bug」；`--quick` 只省 cache/disk 两次走盘并把 preset 排除（诊断不是判词）；`smokeCheck` 分五种情形并区分 spawn/frame 失败的含义；`expectedRefusal` fail-closed（少字段的行一律算错，不从消息文本猜语义）；`presetCheck` 拒绝以 `?` 冒充来源报 ok；`diskSummary` 区分「撞条目上限」与「深度/不可读漏条目」，两者都标 lower bound（记着 315 MB 读成 467 MB 的事故）；`renderDoctor` 对被人手改的 JSON 逐项降级而不是逐字符打印；`doctorExitCode` 只有 fail 影响退出码。
+
+装饰性问题一处（未改）：`/** What did the delivery gate say last? */` 孤立悬在 `presetCheck` 之前，是搬迁留下的碎片。
