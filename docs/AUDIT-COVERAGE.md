@@ -105,6 +105,8 @@
 
 - `lib/presets/preset-sync.js` 的漂移判据只看头部记录的宿主 sha256，看不到正文被手改：头部的 `# Source sha256` 不变而正文被改，`checkDrift` 仍返回 `match`，`npm run preset:check` 于是对一份不再等于宿主的派生预置报「in sync」——与该脚本自称的用途直接矛盾。实测复现（把正文改成 `HAND-EDITED` 仍得 `match`）。新增 `derivedDrift(presetText, hostText, upstreamVersion)`：先按旧判据分 `missing`/`unrecorded`/`drift`，`match` 时再整份重新生成比对，只有正文不同报 `local-edit`、只有记录的上游版本落后报 `stale-version`（两者处置相反，不能合并）。脚本改用新判据并对两种情形各给一条处置说明；导出面预算 974 → 975。连带三条断言：正文手改判 `local-edit`、版本落后判 `stale-version`、宿主正文变化仍判 `drift`
 
+- 补全 `DSH_HOME` 直读的最后一轮：`integration/admission-ledger.js`、`ptc/latch-log.js`、`delivery-gate/verdict-log.js`、`niubash/runtime.js`（两处）仍写着 `env.DSH_HOME ?? path.join(os.homedir(), '.dsh')`——空串会得到相对路径 `dsh-ops/...`，于是这三个日志 sink 与 Niubash 预置目录会跟着当前工作目录走。首次审计只扫了 `cli/`、`adapter/`，因此上一版台账「已归零」的说法不成立，现已全部改走 `dshHome(env)` 并删除随之不用的 `os` 导入。`credential-policy.js:237` 的 `env?.DSH_HOME ?? ''` 保留：它是缓存键的组成部分，不是路径。连带修 `taught-latch-scope.test.mjs` 的一条平台敏感断言——`dshHome` 会 `path.resolve`，Windows 下 `/fixture/home` 会带上盘符，期望值必须同样 resolve
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
