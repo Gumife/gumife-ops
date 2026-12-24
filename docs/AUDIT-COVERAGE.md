@@ -183,6 +183,18 @@
 
 `client/detail.js`（238）、`client/row-form.js`（114）、`client/forms.js`（61）、`client/row-settings.js`（45）其余部分无缺陷：编辑器以**基线的值**而非宿主最新值做差异计算（脏页时宿主重载不会把未动的字段变成一次写入）；执行器选择走独立 API 再落盘，且以宿主答复的 `clear`/`file` 为准，页面从不自己编造 `bashPath`。
 
+## 第 40 轮：row-schema 通读，一处记录未改
+
+`client/row-schema.js`（271）无缺陷。三处设计值得记：
+
+- `changedFields` 用**与草稿相同的检测输入**重算基线。否则「已安装伴随插件但未保存过链接」在基线里读成 `false`，保存任意一个无关开关就会把它写成显式 `true`，把运维从未碰过的值冻住。现在未触碰的链接不产生任何操作，继续跟随检测。
+- `presetBody` 与服务端 `merged.js` 的合并规则一致：`{options}` 信封里是旧值，同级键是最新编辑并压过信封。页面若按另一种方式读，就会给一个配置齐全的预置显示默认值。
+- `executorOps` 对模式段无条件写 `bashPath`，但自定义预置**只在已经带了路径时**才规范化（注释：新选择不该被塞进运维没配置过的预置）。这个不对称是有意的。
+
+**记录未改**：`niubashPath` 的正则 `/(^|[\/])niu\.exe$/i` 只接受正斜杠。实测 `E:\dsh-ops\shells\niu.exe` 判为 `git` 而非 `niubash`（正斜杠形式判对）。不改的理由：本 fork 的 `EXECUTOR_OFFERED` 只有 `['git']`（`test/local/client-seam.test.mjs:64` 断言），niubash 根本不在可选梯子里，所以不可能选错；反斜杠只可能出现在历史配置里，而那种情况下 `executorOps` 的 `clear` 路径仍会把它正确归一到默认梯子，只是界面标签显示成「显式路径」。纯显示问题，且无法在本机证明历史配置的形状，按「禁止猜测」不改。
+
+`client/runtime.js`（105，已读 45）的 `useRuntime` 用 epoch + mounted 双守卫：慢的旧响应永远覆盖不了新的。`client/locales.js`（182，已读 45）是纯文案表。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
