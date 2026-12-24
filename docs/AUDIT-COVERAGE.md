@@ -1142,3 +1142,20 @@ const limit = Math.max(given, Math.min(remaining, CONTINUE_LIMIT_CAP));
 1. 根部仍是 `inspect_local_file` 的越界空页（native 侧），修它需要重打 worker 载荷并更新 `provenance.json` 的 sha256；
 2. 仅在 JS 侧把建议的 `limit` 收一行（`remaining - 1`）是**坏补丁**：下一轮仍会落到末行，只是把问题推迟一页，不应采用；
 3. 两种修法都要先补一条断言：`offset + limit - 1 == lineCount` 时必须返回 `lineCount - offset + 1` 行，而不是 0 行且 `omitted=0`。
+
+### 重大修正：缺陷不在 Rust 读取逻辑，在调用方的分页（第 245 轮）
+
+两件事同时成立：
+
+1. 我为这个缺陷写的 Rust 测试 **通过了**（`file.rs`：`inspect_prepared(offset=1, limit=3)` 对 3 行文件返回 3 行、`omitted=0`、`complete=true`）——源码的读取逻辑正确；
+2. `runtime/win32-x64/provenance.json` 显示当前载荷**就是这份源码在 2026-12-24 编译的**（`version 0.6.0-local.3`、`toolchain rustc 1.96.0`、`source: native/...`）。
+
+所以空页不是 native 读取逻辑产生的。数字给出了它在哪一层：
+
+`bounded()` 里 `omitted = total − (offset + consumed)`。实测 `omitted=0, consumed=0, total=123`，代入解得 **`offset` 必须是 124**——而我们请求的是 `offset=1, limit=123`。而 `1 + 123 = 124`。
+
+即：**有一层先按我们的 offset/limit 取了一页，然后用 `offset + limit` 去要下一页**，撞到文件末尾（或越过），把那张空页连同「completed」当成了这次调用的答案返回。
+
+这条修正推翻了我前两轮的两个判断（“native 越界空页”“`total` 被传成 0”），一并作废。Rust 侧无需改动，**问题在 JS 的分页/捕获层**（`execution/` 或 `projections/ptc/continuation.js` 附近的翻页循环）。
+
+保留的事实：`limit >= 行数` 的调用确实返回 0 行且 `complete:true`（四组边界实测一致），以及插件自己的续读建议会算出行数等于剩余量的请求（`continuation.js:92-96`）。
