@@ -41,6 +41,16 @@ test('the default target lives under the operator home, so a restart cannot eras
     assert.deepEqual(target.split(/[\\/]/).slice(-3), ['dsh-ops', 'publication', 'publication.jsonl']);
 });
 
+test('an empty or whitespace DSH_HOME still yields an absolute target under the OS home', () => {
+    // `path.join('', 'dsh-ops', ...)` is relative: the sink would land in whatever directory the
+    // process was started in rather than under a home, and `??` does not catch the empty string.
+    const fallback = publicationTarget({});
+    assert.ok(path.isAbsolute(fallback), 'the default target is absolute');
+    assert.equal(publicationTarget({ DSH_HOME: '' }), fallback, 'an empty DSH_HOME falls back instead of going relative');
+    assert.equal(publicationTarget({ DSH_HOME: '   ' }), fallback, 'a whitespace-only DSH_HOME falls back too');
+    assert.ok(path.isAbsolute(publicationTarget({ DSH_HOME: path.join('D:', 'ops-home') })), 'a configured home is resolved');
+});
+
 test('0 switches the sink off and a path redirects it, under either switch name', () => {
     assert.equal(publicationTarget({ [PUBLICATION_LOG_ENV]: '0' }), undefined);
     assert.equal(publicationTarget({ [PUBLICATION_LOG_ENV]: 'false' }), undefined);

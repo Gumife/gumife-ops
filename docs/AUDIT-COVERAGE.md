@@ -142,11 +142,11 @@ pwsh -NoProfile -File ./verify.ps1
 cd dsh-ops-local && find test/local -name '*.test.mjs' \
   | xargs -P 4 -I{} node --test {}
 
-# 自带检查器
-cd dsh-ops-local && node scripts/check-client.mjs \
-  && node scripts/check-catches.mjs \
-  && node scripts/check-types.mjs \
-  && node scripts/contracts.mjs
+# 自带检查器（都在 bin/，不在 scripts/）
+cd dsh-ops-local && node bin/check-client.mjs \
+  && node bin/check-silent-catches.mjs \
+  && node bin/check-types.mjs \
+  && node bin/gen-tool-contracts.mjs --check
 ```
 
 注意两条环境限制：
