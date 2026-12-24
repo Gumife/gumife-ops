@@ -75,6 +75,14 @@ test('the input buffer is never modified', () => {
     assert.deepEqual(source, before);
 });
 
+test('both proxy names fit the import names they overwrite in place', () => {
+    // The rewrite happens where the original name sits, so a longer proxy name would spill into the
+    // bytes that follow it. Keeping this as a test rather than a runtime branch: only kernel32.dll and
+    // ntdll.dll reach the rewrite, and a branch guarding an impossible case is dead code.
+    assert.ok('opsipc.dll'.length <= 'kernel32.dll'.length);
+    assert.ok('opsnt.dll'.length <= 'ntdll.dll'.length);
+});
+
 test('an image without the expected MSYS imports is refused', () => {
     const bytes = buildPe([
         { dll: 'kernel32.dll', names: ['CreateFileW'] },
