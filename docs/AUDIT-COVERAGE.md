@@ -813,3 +813,12 @@ ptc.js 现状：360–905 已审无缺陷，1–359 未读。
 该面的共同纪律：每个清理步骤独立兜错再以 AggregateError 汇总（不允许一处异常跳过后续 dispose）；每个 await 之后重查 owns/entries 归属；每条拒绝都带枚举 reason（20 个）与可归因的 site；取消分「已派发(unknown/unknown)」与「未派发(rejected/none)」两态，不把 false 当成功；用户工具目录视为不可信输入并降级而非抛错；系统提示只渲染 source 为 ops 的目录项。
 
 记录的两处非缺陷观察：ops-results/src/spill.rs:154 仍待定（Rust 侧）；size/mtime 未知值排序不对称（Rust 侧）。
+
+## execution/host-smoke.js 的 terminate/kill 不对称（第 42–43 轮，证据已坐实）
+
+`shutdown()` 里两种失败被区别对待：`handle.terminate?.()` 抛错时只记一条 `step(..., false, {error})` 后 `return`，**跳过**随后的 kill 升级；而 terminate 成功但在 `TERMINATE_MS` 内没结束时，会升级 `handle.kill()` 并在注释里写明「忽略 terminate 的进程是操作者要付账的泄漏」。
+
+不对称没有理由：kill 那段本身整体包在 try/catch 里（抛错则 `escalated=false`），所以「terminate 抛错后照样尝试 kill」技术上是安全的。建议改法是删掉那个 `return`、让抛错路径也落到 kill 升级，只在 step 记录里保留 error 以便归因。
+
+**状态：已提出，等用户点头再改**（属产品代码，按规矩先列改前改后）。若决定不改，则本项作为「有意接受」保留。
+
