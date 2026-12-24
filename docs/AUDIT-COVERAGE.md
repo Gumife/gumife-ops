@@ -615,6 +615,7 @@
 
 | 文件 | 行数 | 状态 | 依据 |
 |---|---|---|---|
+| `crates/ops-batch/src/lib.rs` | 348 | read | read all 348 lines: plan/run/resume, every item preflighted before any effect, protect and overlap refusals, destination must not exist, write-ahead Unknown state persisted before each filesystem effect, resume verifies unknown items instead of re-executing them, summary always reports complete:false with a detailsRef page |
 | `crates/ops-documents/src/archive.rs` | 201 | read | read all 201 lines: ZIP preflight, ambiguity rejections, overlap check, bounded decompression |
 | `crates/ops-documents/src/decode.rs` | 189 | partial | read 1-45 of 189: strict decode without replacement, byte-capped hashing reader |
 | `crates/ops-documents/src/docx.rs` | 477 | partial | read 1-135 of 477: allowlist package validation, macro rejection, exactly-one-main rules |
@@ -633,10 +634,18 @@
 | `crates/ops-index/src/index/name.rs` | 749 | partial | read 1-90, 255-290, 470-510, 582-591 of 749: two byte arenas where a name whose raw equals folded is stored once behind a tag bit, NUL terminator bounding cross-name scans, dedup by raw bytes with refcount, release zeroes the bytes so dead names vanish from folded scans, same-name chain must be unlinked first (panics in every profile), compaction needs garbage x4 over an 8192-byte floor, append asserts the 2 GiB offset ceiling |
 | `crates/ops-index/src/index/path.rs` | 189 | partial | read 20-145 of 189: MAX_PATH_HOPS and CycleDetected, tombstone and detached detection, is_presentable requiring the chain to reach the root |
 | `crates/ops-index/src/index/volume.rs` | 862 | partial | read 1-727 of 862: four invariants, record-id generation rechecks, placeholder parents, tombstone rules |
+| `crates/ops-index/src/layout/mod.rs` | 124 | partial | read 1-40 of 124: NTFS FSCTL_QUERY_FILE_LAYOUT pages as pure byte work, one page at a time, a single defect rejects the whole page, offset chains must advance and names are capped before allocation, page-wide step and payload budgets |
+| `crates/ops-index/src/layout/streams.rs` | 135 | partial | read 1-34 of 135: the declared info length is a gate rather than a region, pre-RS5 stores zero but still guarantees the prefix, only the 24 prefix bytes are bounds-checked, unnamed data uses one exact UTF-16 spelling |
 | `crates/ops-index/src/lib.rs` | 101 | read | read all 101 lines: module map, deliberate deviations from the reference design, two-layer presentability |
+| `crates/ops-index/src/query/mod.rs` | 217 | partial | read 1-40 of 217: patterns ANDed, folded comparison unless case-sensitive, total counted before offset and limit, total order over (sort key, folded name, entry id), a budget stop is an error and never a partial-complete page |
+| `crates/ops-index/src/query/order.rs` | 120 | partial | read 1-32 of 120: entry id breaks every tie, unknown size ranks as u64::MAX so it never looks empty, mtime ranked by xor with the sign bit so unknown sorts first ascending |
+| `crates/ops-index/src/query/pattern.rs` | 106 | partial | read 1-30 of 106: structured needles only, empty/oversized/NUL-bearing needles rejected at construction because NUL separates names in the folded arena, fold keeps combining marks so cafe never matches cafe with an accent |
+| `crates/ops-index/src/query/plan.rs` | 94 | partial | read 1-40 of 94: plan built per call and never cached so one case mode cannot leak into another, prefilter is the longest folded needle and can only over-select, case-sensitive queries skip it because the raw arena is not contiguous |
+| `crates/ops-index/src/query/scan.rs` | 429 | partial | read 1-42 of 429: folded-arena prefilter then per-name verification, chunked parallel scan concatenated in chunk order so serial and parallel produce identical bytes, root name skipped before matching, budgets checked at chunk boundaries |
 | `crates/ops-index/src/snapshot/format.rs` | 685 | read | read all 682 implementation lines of 685: 76-byte header with two CRCs, section bounds without overflow, capacity capped at 4096, eleven coded errors |
 | `crates/ops-index/src/snapshot/store.rs` | 373 | read | read all 330 implementation lines of 373: take(max+1) against growth, generation regression refusal, temp removed on every failure path, 256 MiB cap |
 | `crates/ops-index/src/source.rs` | 430 | read | read the contract through line 90 of 430: FileKey identity requirement, CandidateSet.truncated means not complete, Ready is the only trusting state |
+| `crates/ops-index/src/usn/record.rs` | 392 | partial | read 1-34 of 392: record length never trusted, v4 and unknown majors skipped by their declared length, leading value and header kept as separate constants so a format error cannot hide behind their coincidence |
 | `crates/ops-protocol/src/capture.rs` | 152 | read | read all 152 lines: bounded capture, chunked items at UTF-8 boundaries, quota truncation |
 | `crates/ops-protocol/src/envelope.rs` | 173 | read | read all 173 lines: 2 MiB envelope cap, v0 fallback by key presence, requestId validation, encode_result effect preservation |
 | `crates/ops-protocol/src/frame.rs` | 101 | read | read all 101 lines: NDJSON framing, blank keep-alives, timeout_error, requestId tagging |
@@ -651,21 +660,6 @@
 | `crates/ops-search/src/patterns.rs` | 301 | partial | read about 200 of 301 lines: positive and negative pattern split, delegation to glob::segments_match |
 | `crates/ops-search/src/scan.rs` | 858 | partial | read about 500 of 858 lines: EnumBudget, gap versus exclusion, walk/walk_indexed equivalence, apply_batch, visit |
 | `crates/ops-search/src/search.rs` | 1080 | read | read all 138 implementation lines of 1080 (tests from 139): index gating, cursor domain rebinding, glob and grep paging, excerpt, 16-thread preload with byte and time budgets |
-
-## 剩余未读文件的静态扫描（第 204 轮）
-
-对 154 个未读文件做了「非测试代码里的 panic 族与 unsafe」计数（`#[cfg(test)]` 之后不计，`_tests.rs`/`tests/`/`fixtures.rs` 单列）。生产代码被点名的 28 个文件里，绝大多数是平台 FFI（`windows-metadata`、`ops-win-index/winfs`、`ops-mac-index/ffi`、`darwin-metadata`），`unsafe` 属预期。
-
-真正在生产代码里出现 `unwrap()` 的只有两个文件，逐个看过：
-
-| 位置 | 判断 |
-|---|---|
-| `ops-search/src/paging.rs:57,65` | 上方的 `json!([...])` 字面量保证是数组，本地可证，安全 |
-| `ops-search/src/paging.rs:308` | `nextAction` 在此前的 if/else **两支都赋了字符串**，当前安全；但成立依赖「两支都赋值」这一点，加第三支时容易忘 |
-| `ops-results/src/spill.rs:59,173` | 前置语句已使其为对象 / 外层 `is_object()` 已判，安全 |
-| `ops-results/src/spill.rs:154` | `source.as_object_mut().unwrap()`——**假设结果一定是对象**，无守卫。`needs_spill` 的另一条触发条件 `json_size(&value) + 1 > budget` 对**标量**也成立，一旦有工具返回超预算的裸字符串就会 panic。未证实可达（现有工具结果都是对象），故只记录不改：改它要动 spill 的语义（标量该不该被 spill），不是我该在没有需求时单方面决定的事。 |
-
-`spill.rs:154` 是这次扫描唯一实质性的可疑点，证据等级是「假设无守卫、可达性未证」，不是「已知缺陷」。
 
 ## 未覆盖（诚实清单）
 
