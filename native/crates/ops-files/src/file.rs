@@ -1243,4 +1243,50 @@ mod tests {
         assert_eq!(value["omitted"], json!(0));
         std::fs::remove_dir_all(&root).ok();
     }
+
+    /// The same page, now with the capture sink the real call carries.
+    ///
+    /// `bounded()` is the only place that re-reads `items` after the sink pushes
+    /// them, so this is the last difference between the passing test above and the
+    /// live tool, which returns zero rows while reporting `omitted: 0`.
+    #[test]
+    #[ignore = "probe: does the capture branch empty the page"]
+    fn a_captured_page_that_ends_on_the_last_line_still_returns_its_rows() {
+        let root = std::fs::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(format!(
+            "dsh-ops-eof-capture-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("lines.txt");
+        std::fs::write(&path, "alpha\nbeta\ngamma\n").unwrap();
+        let display = path.to_str().unwrap().to_string();
+        let bytes = std::fs::read(&path).unwrap();
+        let sink = ops_protocol::capture::OutputSink::default();
+        let value = inspect_prepared(
+            InspectArgs {
+                path: display.clone(),
+                offset: 1,
+                limit: 3,
+                encoding: "utf-8".into(),
+                view: "text".into(),
+            },
+            PreparedInspection { path: std::path::PathBuf::from(&display), bytes },
+            MAX_OUTPUT_BYTES,
+            false,
+            Some((&sink, true)),
+        )
+        .unwrap();
+        assert_eq!(
+            value["items"].as_array().unwrap().len(),
+            3,
+            "the captured page lost its rows: {value}"
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
 }
