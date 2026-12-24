@@ -1024,3 +1024,45 @@ resident-bash.js：解释器启动崩溃按二进制记忆 10 分钟；手写 in
 两处更正：`components/` 是 **16 个 UI 子包**（各有 index.js、en.json、zh.json、icon.png），不是 16 个文件；`projections/` 有 23 个 js 而台账只记了 2 个。
 
 `js-ranges.csv` 现有 86 行，覆盖口径照旧只认它——因此**已知缺口约 200 个 js 文件**，其中大头是 shells(33)、execution(24)、projections(23)、cli(18)、components(16)。
+
+### 撤回：所谓「inspect_local_file 偏移>230 返回空」（第 238 轮）
+
+这个说法我曾多次引用，并因此改用 shell 读文件。**在本机实测无法复现**：
+
+- `ops_inspect_local_file(offset=300, limit=6)` 正常返回 6 行 `{line,text}`；
+- `ops_read_files(offset=300, limit=6)` 同样正常，但结构与前者不同——每个文件条目里**再嵌一层** `items[{line,text}]`，外层还有 `bytes/lineCount/complete/nextOffset/truncatedBy`。
+
+我先前的「返回空」有两次其实是**按错误字段名取值**（把 `opts_read_files` 的 `text` 当成条目顶层字段），其余几次未能复现。结论：撤销该说法，不再以此为由改用 shell。
+
+**方法教训**：拿一个工具缺陷当借口绕过它之前，必须先在同一环境下复现一次并留下调用证据；否则就是拿猜测替代事实。
+
+## 两个已验证的工具缺陷（第 240 轮，可复现）
+
+### 1. `ops_inspect_local_file`：窗口触及文件尾时返回 0 条却报完成
+
+同一文件（`lib/disk/measure.js`，290 行）：
+
+| 请求 | 结果 |
+|---|---|
+| `offset=180, limit=100`（到 279 行） | 100 条，`partial`，`omitted=11` ✓ |
+| `offset=180, limit=111`（到 290 = 末行） | **0 条**，`completed`，`complete:true`，`omitted:0` ✗ |
+| `offset=200, limit=91`（到 290） | 同上 ✗ |
+
+任何「读到文件末尾」的请求都会静默变成空结果，且声称完整。这解释了我在 `ops-batch`、`reentry`、`file_output` 等处多次遇到的「读不到」；我此前误判为「偏移 >230 有问题」，与偏移无关，是**越界**。
+
+### 2. `ops_grep`：区分大小写搜索时，含大写字母的模式匹配不到
+
+同一目录（`native/crates/ops-files/src`）：
+
+| 调用 | 结果 |
+|---|---|
+| `pattern='offset'` | 59 处 ✓ |
+| `pattern='nextOffset'`（默认区分大小写） | **0 处** ✗（shell `grep` 在同一目录找到 8 处） |
+| `pattern='nextOffset', caseInsensitive=true` | 8 处 ✓ |
+| `pattern='nextoffset'`（全小写） | 0 处（正确，文本是驼峰） |
+
+即：区分大小写时模式被折成小写后再比对。**任何驼峰标识符搜索都静默返回 0 条**——这是最难发现的一类错误：没有报错，只有空。
+
+两者都在 native worker 侧；Rust 源码里未见模式小写化（`ops-search`/`ops-files` 只有路径与 hash 的小写化），根因很可能在 JS 传参或 `ops-search` 的请求构造处，**未定位到具体行**，故本轮只记录不改。
+
+复现命令（均为 OPS 工具本身）：见上表；shell 对照用 `grep -rn 'nextOffset' *.rs`。
