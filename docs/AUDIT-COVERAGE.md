@@ -1214,3 +1214,27 @@ const limit = Math.max(given, Math.min(remaining, CONTINUE_LIMIT_CAP));
 - projections: projections/canonical-output.js, projections/delivery-stats.js, projections/native/contract.js, projections/native/documents.js, projections/native/line-encoding.js, projections/native/ranges.js, projections/native/read-dedup.js, projections/native/read-evidence.js, projections/native/read-observation.js, projections/native/render.js, projections/native/result-render.js, projections/native/result.js, projections/native/runtime.js, projections/ptc/canonical-schema.js, projections/ptc/continuation.js, projections/ptc/contract.js, projections/ptc/directory.js, projections/ptc/discovery.js, projections/ptc/loader.js, projections/ptc/next-step.js, projections/ptc/outcome.js, projections/ptc/schema.js, projections/ptc/tool-info.js
 - prompt-injection: prompt-injection/index.js
 - publication: publication/admission.js, publication/change-batch.js, publication/changes.js, publication/deferred.js, publication/identity.js, publication/native.js, publication/ownership.js, publication/presentation.js, publication/providers.js, publication/publication-ledger.js, publication/reentry.js, publication/result-admission.js, publication/scope-owner.js, publication/surface.js
+
+### 复现片段（可直接粘贴到 run_code 里跑）
+
+**缺陷 1：`inspect_local_file` 用 `limit >= 行数` 请求**
+
+```js
+const p = 'dsh-ops-local/native/crates/ops-files/src/file_output.rs'; // 123 行
+const a = await tools.ops_inspect_local_file({ path: p, offset: 1, limit: 122 });
+const b = await tools.ops_inspect_local_file({ path: p, offset: 1, limit: 123 });
+// a.data.items.length === 122  (partial, omitted 1)  ← 正确
+// b.data.items.length === 0    (completed, omitted 0) ← 缺陷：报完成却零行
+```
+
+**缺陷 2：`grep` 的 content 模式**
+
+```js
+const dir = 'dsh-ops-local/native/crates/ops-files/src';
+const c = await tools.ops_grep({ path: dir, pattern: 'nextOffset', outputMode: 'content', limit: 20 });
+const f = await tools.ops_grep({ path: dir, pattern: 'nextOffset', outputMode: 'files_with_matches', limit: 5 });
+// c.data.matched === 8 而 c.data.items.length === 0   ← 缺陷
+// f.data.matched === 8 且返回 3 个文件                ← 同一模式换模式正常
+```
+
+**排除项（都有实测反例，别重复试）**：大小写（`NameStore` 54 处正常）、字符串屏蔽（只在字符串常量里的短语能返回）、超长行（`div_ceil(16)+1` 能返回）、`total` 传 0（实测 123）、native 读取逻辑（Rust 测试通过）。
