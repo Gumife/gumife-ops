@@ -959,3 +959,13 @@ report：readRowConfig 走 resolveConfig 与挂载同源校验；workerReport �
 
 观察（记录未改）：`classifyCleanupFailure` 用正则匹配错误消息文本归因，与仓库别处「从消息里读含义是猜测」的原则相反；`note` 同时存原文，改一句文案只会退化成 `other`。
 \r\n## 剩余规模清单（第 149 轮实测，lib 共 32 673 行）\r\n\r\n已审：publication 3 536、execution 3 037、cli 4 415、kernel 1 888、panel 1 070、delivery-gate/gate.js 668 —— 约 14 600 行。\r\n\r\n未审（按行数）：shells 4 860、projections 1 785、ptc 1 692、client 1 203、settings 1 125、presets 1 069、disk 742、components 705、discovery 645、adapter 554、integration 449、capabilities 423、tui 415、consumer 391、download-guard 373、niubash 348、review 226、prompt-injection 169、legacy 169、local 128、lifecycle 87、compat 19；另 delivery-gate 余 482、kernel/execution/panel 少数文件。合计约 17 600 行。
+
+## panel/ 与 shells/paths.js（第 132–154 轮）
+
+panel/：`fold.js`、`collect.js`、`events.js`、`config.js`、`types.js` 全读。修掉 1 处缺陷（`5e0f09d4`：被判拒的 viewer 读取被缓存成永久 rejected 的 promise，一次瞬时 EACCES 会让 panel.html 此后再也不写，而去重警告把这件事藏住）。守卫 `panel-viewer-retry.test.mjs` 经变异验证：无修复即 FAIL。
+
+其他无缺陷要点：`events.js` 对未知事件仍按 type 记录（宿主升级时事件出现在文档里而不是消失）；`replacement` 有四重校验；`projectUsage.reported` 要求四个核心桶齐全才算上报。`config.js` 在**路径派生处**就拒绝 dshHome 内的 cwd（§五 不写 ~/.dsh），后续调用方无法绕过；`safeSessionId` 用保守字符集（id 会变成文件名）。`types.js` 的 `foldEvent` 是持久行的完整校验器，非法字段一律计 malformed，绝不强转。
+
+shells/paths.js（522 行全读）无缺陷。要点：`isWslBashLauncher` 认 `%SystemRoot%\System32\bash.exe` 与 WindowsApps 别名是 **WSL 发行版启动器**——当成普通 bash 会把命令静默搬到另一个文件系统执行；`isShellSiblingName` 排除 `.stage-`/`.previous-`（F411：这两类名字排序高于其遮蔽的正式版本，只比名字会把未 rename 就位的暂存树当可用 shell）；`compareVersionNames` 数字按数值比、缺段按 0、预发布低于正式版；`bashRemedy` 按 `BundledCause` 取补救而不是匹配文字，`not-installed` 刻意不说 repair（issue #20 的死胡同），未映射 cause 走显式默认分支（D8 永不抛）。
+
+对照记录：`kernel/result-lifecycle.js` 的 `classifyCleanupFailure` 仍用正则匹配 error 文本（仅用于遥测桶，note 保留原文），与本仓 `bashRemedy` 的「按事实而非文字分支」不一致，属个别例外，未改。
