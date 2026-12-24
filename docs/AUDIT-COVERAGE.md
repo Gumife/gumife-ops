@@ -891,3 +891,7 @@ ptc.js 现状：360–905 已审无缺陷，1–359 未读。
 已读无缺陷：resident-health(169)、spill(122)。
 
 resident-health：开头记录两天内三处静默失败（能力判定被读成否而永久关掉 shell 通道、帧超时溢出、spawn 方法 detached），计数器只为让「你现在在慢路径上」这句话有来源；帧每 5 s 至多写一次盘，空池例外立即写；resetHealth 同时清写窗口（否则重置后的首次变更被节流吞掉）。spill：按 ASCII/4 + 宽字符估算 token，reference 已存在则不复制第二份，按渲染后文本而非 JSON 判阈值，nextOffset 与 nextIndex 均重算以对齐回执实际交付的行。
+
+## cli/doctor.js 全读（第 91–92 轮）
+
+无缺陷。guard() 把每条检查的异常变成 fail 记录（文本点明是 doctor 自身 bug）；--quick 只跳过两次目录盘点并移出 preset，理由是「每轮门禁不该多一行永不 warn 的输出」；renderDoctor 对被改坏的报告明确声明「不声称任何状态」，并修过「字符串被按字符遍历打印两遍 undefined」的 bug；doctorExitCode 只让 fail 影响退出码，warn 不失败脚本。
