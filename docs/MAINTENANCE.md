@@ -51,6 +51,17 @@
 `lib/result-budget.js` 是唯一出处：`INLINE_BUDGET_CHARS`（32,000）、`TAIL_CHARS`（8,000）、`SHELL_STREAM_CHARS`（64,000）。
 改之前先量：同一份结果按 JSON 与按渲染文本差多少（见 `docs/result-budgets.md`）。
 
+**再往下一层还有一个 worker 输出预算，和上面不是一回事**：128 KiB。
+
+- 同一个数字出现在三处，**没有一处写下理由**：`ops-protocol/envelope.rs:7` 的 `MAX_OUTPUT_BYTES`、同文件 `:20` 的 `Budget::default()`、`lib/execution/protocol.js:9` 的 `WORKER_OUTPUT_BYTES`。
+- 它同时是**两种东西**：信封的 `budget.maxBytes`（worker 返回多少），以及 `files.js:283` 里子进程 `stdout` 的收集上限。调小它会让子进程输出提前截断、落进 `lossy`/`interrupted` 分支——改的不只是体积，还有错误路径。
+- `ops-search/lib.rs:513` 与 `:580` 拿 `MAX_OUTPUT_BYTES / 2` 当「超过就裁」的阈值，说明写那段的人心里的“大”是 64 KiB；128 只是硬顶。
+- 真正的问题不是硬顶太大，是**硬顶被当成了默认值**（`Budget::default()` 直接等于它）。
+
+所以要动它：先把「协议上限」与「子进程收集上限」拆成两个常量，再只调前者。直接改数字会连带改变错误路径。
+
+实测依据（`~/.dsh/dsh-ops/usage.jsonl`，4620 次调用）：584 次调用贡献了 54.2% 的输出字符，最大单次 98,899 字符（约 3 万 token），且多为 `partial`——说明撞上限的成本是真实的，但处理方式得是拆职责，不是压缩这个数。
+
 ### D. 改缓存
 
 **缓存「路径 → 解析结果」必须校验新鲜度。**
