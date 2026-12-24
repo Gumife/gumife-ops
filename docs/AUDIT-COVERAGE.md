@@ -836,3 +836,7 @@ ptc.js 现状：360–905 已审无缺陷，1–359 未读。
 无缺陷。要点：无截止帧不设计时器（setTimeout 为有符号 32 位，协议 2^31-1 会回绕成 1ms 使无超时命令立刻失败，故 MAX_TIMER_MS 夹取）；每帧清空 stderr，避免长驻进程的历史警告记到本帧头上；中止无法撤回已写入的帧，故 retire 进程并报 interrupted；busy 不计入 consecutiveFailures（是上限不是失败，调用方走宿主路径）；取消与超时分报（cancelled 只给中止）；带内 TIMEOUT 提前 retire 免撞死管道；死亡只在 exit/reject 处理器计一次；retire 在回收前 announce 池宽，防挂住的 terminate 让快照说谎。
 
 > 更正（第 59 轮）：前述「发现但未改」里的 `execution/jobs.js` 存储失败静默一条已不成立——本轮会话以 `8a7d086d` 修复，catch 现在 warn 并说明「以前吞掉它会让每个非 result 工具静默退化且毫无痕迹」。
+
+## execution/jobs.js 全读（第 59–61 轮，240 行）
+
+无缺陷。effectState 全程按 mutates 分流（只读报 none 可安全重放，写报 unknown 去查审计）；admission 在每个异步等待点后重查；沙箱准备后重新 resolve policy 并比对 authority，变了就按新策略重判；workerArgs 与最终 envelope 两处各查 2 MiB；confined 结果做形状校验，拒无隔离执行；deniedBySignature（runner stderr 签名）与 denied()（策略拒绝）刻意分离；recoverableId 只在新任务且未被审计拒绝时给；canonicalAnchor 对不存在的根退回词法路径仅用于比较（M6：以前报成 EXECUTOR_UNAVAILABLE 让模型以为执行器坏了）；结果存储失败已 warn（8a7d086d）。
