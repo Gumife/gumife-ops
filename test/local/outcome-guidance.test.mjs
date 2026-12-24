@@ -218,13 +218,16 @@ check('projected coverage always matches the published outcome schema', () => {
     }
 });
 
-check('a batch partial names the job, not a paging call ops_result refuses', () => {
-    // Live: a plan's detailsRef is `j-…` and ops_result answers INVALID_ARGUMENT for it.
-    const job = toOutcome('batch', { action: 'run' }, { status: 'partial', detailsRef: 'j-f0328189-b420-42d7', done: 1, total: 2 });
+check('a batch partial advertises its job audit as a pageable target', () => {
+    // `Store::validate_id` accepts a `j-` prefix around a full UUID and `results::run` pages a job
+    // audit, so the advice must point at the rows rather than away from them. The id below carries
+    // the full 38 characters: a shorter fixture is refused by that validator for its LENGTH, which
+    // is what once made this read as "ops_result cannot page a job".
+    const job = toOutcome('batch', { action: 'run' }, { status: 'partial', detailsRef: 'j-f0328189-b420-42d7-9c1e-5a6b7c8d9e0f', done: 1, total: 2 });
     assert.equal(job.error.code, 'RESULT_PARTIAL');
-    assert.equal(/with ops_result/.test(job.error.nextAction), false, 'the job id is not a paging target: ' + job.error.nextAction);
+    assert.match(job.error.nextAction, /ops_result/, 'a job audit is pageable: ' + job.error.nextAction);
     assert.match(job.error.nextAction, /j-f0328189/);
-    assert.match(job.error.nextAction, /cannot page/);
+    assert.equal(/cannot page/.test(job.error.nextAction), false, job.error.nextAction);
     const ref = toOutcome('batch', { action: 'run' }, { status: 'partial', detailsRef: 'ref://s/x/y', done: 1, total: 2 });
     assert.match(ref.error.nextAction, /ops_result/, 'a genuine reference is still advertised as pageable');
 });
