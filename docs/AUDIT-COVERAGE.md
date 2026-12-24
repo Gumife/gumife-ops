@@ -943,3 +943,7 @@ report：readRowConfig 走 resolveConfig 与挂载同源校验；workerReport �
 ### kernel/result-cache-gc.js（622 行，全读，第 106–113 轮）
 
 无缺陷。要点：策略是纯函数 `reclaimDecision`（宽限期、是否本进程自有、`writersStopped`、预算裁决），因此可脱盘测试；**`data` 状态的根永不自动回收**，只由会话授权清除或延迟重试处理，聚合预算只把它标成 blocked；`foreign` 记录（旧构建把沙箱授权目录登记成缓存根）只计数、不清扫、不在这里丢记录，真正遗忘走独立的 `forgetLegacyCleanupRoots`（24h 年龄下限，运行中会话不受影响）；`pendingRecordState` 把 `empty` 也算无欠账，修掉「数据删了但目录还在」永远卡住 `pending` 的形态；`reclaimSelected` 记录失败后继续而非整趟放弃（L27）；`report.errors.push(...)` 是追加而非赋值（曾把 pending 阶段已推入的拒绝抹掉）；`retained = inspected.length - removed`。
+
+## kernel/result-cleanup-registry.js 全读（第 108–114 轮，350 行）
+
+无缺陷。记录文件名按传入 root 的**原写法**取 sha256，读写两侧都用记录自身的 root 字段，所以「同一根不同写法会写丢」的怀疑不成立（仅当调用方拿另一种写法去完成清理才会失效）。原子落盘（0o600 → fsync → rename），改名前对 EPERM/EBUSY/EACCES 做 100/200/400ms 重试（Windows 刚写文件的短暂占用，#352），超限即报失败；sleepSync 用 Atomics.wait 保持接口同步。completeCleanupRoot 按**效果**返回 `!existsSync` 而非意图：「沙箱或锁定的台账可能拒绝删除，算作已结清会让报告说谎」。privateDirectory 在 Windows 只判「目录且非链接」，因为那边目录的 POSIX 权限位与 uid 无意义，真实边界是每用户 ACL（由原生校验器负责）。parseRecord 对每个字段做版本、类型与长度收敛，相对路径一律当外部文件忽略。
