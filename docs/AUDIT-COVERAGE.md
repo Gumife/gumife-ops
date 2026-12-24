@@ -1066,3 +1066,24 @@ resident-bash.js：解释器启动崩溃按二进制记忆 10 分钟；手写 in
 两者都在 native worker 侧；Rust 源码里未见模式小写化（`ops-search`/`ops-files` 只有路径与 hash 的小写化），根因很可能在 JS 传参或 `ops-search` 的请求构造处，**未定位到具体行**，故本轮只记录不改。
 
 复现命令（均为 OPS 工具本身）：见上表；shell 对照用 `grep -rn 'nextOffset' *.rs`。
+
+### 更正（同上第 240 轮记录的错误部分）
+
+先前写「`ops_grep` 区分大小写时含大写字母的模式匹配不到」——**该结论错误，收回**。实测：
+
+| 调用 | 结果 |
+|---|---|
+| `pattern='NameStore'`（默认区分大小写，`ops-index/src`） | 54 处 ✓ |
+| `pattern='NIL'` | 89 处 ✓ |
+| `pattern='nextOffset'` + `outputMode='files_with_matches'` | 8 处 ✓ |
+| `pattern='nextoffset'` / `'NextOffset'` | 0 处（正确：文本是驼峰） |
+
+真实缺陷是**更窄的一种**：
+
+- `pattern='nextOffset'` + `outputMode='content'`（`ops-files/src`）→ **0 条、`matched=8`、`status=completed`、`truncatedBy=none`**，连续 3 次一致；
+- 同目录同 limit 下，`pattern='offset'` + content → 20 条 / `matched=59` ✓；`'HEX_RECOVERY'`、`'div_ceil(16)+1'`、`'bytesTotal":total'` 均正常返回；
+- 只在字符串常量里出现的短语（`file_many.rs:17`）content 模式也能返回 ✓。
+
+所以既不是大小写、也不是字符串屏蔽、也不是超长行。**已排除的假设都有实测反例，机制尚未定位**；`matched` 与页面不一致这一点本身成立（报 8 条却给 0 条且称 completed）。
+
+`ops_inspect_local_file` 的越界空结果则稳定复现（四组边界一致），保留原结论。
