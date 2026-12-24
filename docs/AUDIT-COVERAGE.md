@@ -129,6 +129,10 @@
 - 同文件的 `resolvePwsh()` 恒定返回 `available: false`、`source: 'host'`：PowerShell 归宿主管，OPS 不供给也不覆盖，只在 detail 里给 `dsh-ops upgrade-host-pwsh` 的出路。早期 OPS 自带的 pwsh 副本永不被自动激活
 - **核实过的一条注释断言**：`allowSystemShellFallback` 注释写「在两个平台上都不构成门、没有任何地方读取它的值」。全仓 grep 24 处命中，逐条看下来全是 `config.js`/`presets/config.js`/`consumer/options.js` 的键白名单、`config-updates.js` 的迁移、`components/shell` 的界面文案与 `.d.ts` 声明，**没有一处读取其值改变分支**。这是「为兼容旧配置保留的空键」，注释诚实
 
+- `shells/execution.js`（252）是执行链终点。三处防「预算已过期还继续跑」：`expire()` 在 `performance.now() >= deadline` 时立即 `stop('timeout')`（注释说明同步准备会阻塞定时器，所以必须在 spawn 前复查）、`assertRunning()` 在准备前/准备后/spawn 前三处调用、`prepareArgv` 与取消赛跑并设 `once` 监听后移除。`stop()` 用 `aborted` 判重入，`cause` 区分 timeout 与 cancelled，`flags()` 据此出参
+- 同文件把「输出被截」分成三种形状而不是一种：保尾且能取到尾部（说明前 N 字节缺失）、保头且无 spill 文件（说明中间缺失且字节总数仍可信）、有 spill 文件（拼 `OMISSION` 再接尾部）。含 NUL 的流一律不加说明句——`sanitizeStreamText` 逐字节透传，加一句话会破坏调用方要的字节。结算放在 `finally` 且整段 `try/catch`：保留策略永不让一条命令失败
+- 常驻路径拿不到解释器时 `answer.unsupported` 让流程**继续下沉**到宿主 spawn，而不是把命令报成失败；原因是宿主输出 schema 是封闭的，多一个键会让宿主拒绝整条结果（实测 2026-12-12 "must match exactly one oneOf branch"），所以原因写进 resident 健康快照而非工具返回值
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
