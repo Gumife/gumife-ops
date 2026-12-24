@@ -873,3 +873,15 @@ ptc.js 现状：360–905 已审无缺陷，1–359 未读。
 
 1. `host-smoke.js` 的 `DEFAULT_DEADLINE_MS = 30000`，紧邻注释论证的是「Twenty seconds」，二者差 10 秒；注释里还记过一次抬高（8 s → 20 s）。无法判定是值后来又被放宽还是注释滞后，改动会影响启动期行为，故不动。
 2. `terminate` 抛错分支现已 kill，但 `TERMINATE_MS` 的注释指出「阻塞事件循环上的定时器不是墙钟」，同一问题可能也影响新增的 `ESCALATE_MS` 等待——未验证。
+
+## execution/ 小文件批次（第 78–85 轮）
+
+已读无缺陷：protocol(118)、service-spawner(20)、boundary(18)、transport(31)、settlement(55)、next-step(25)、call-effects(35)、host-smoke(349，修 escalated 语义后提交 f0fb7c9d)、jobs(240)、parent-smoke(233)、runtime(123)。
+
+要点：workerEnvelope 校验 component 白名单与超时上限并钳到 600000；indexCacheDir 先 lstat 拒符号链接、mkdir 后复查 leaf、chmod 0700、realpath 断言，任何失败返回 null（索引只是优化）；transport 把 stdout.lossy 与 stderrLossy 分开，诊断被裁不失败调用；settlement 用 exit 124 区分「预算耗尽」与「执行器坏」；callEffects 只有 result+page 与 batch+plan 算只读，其余（含 action 缺失）一律按可能修改处理。
+
+## execution/ 第二批（第 86–88 轮）
+
+已读无缺陷：monitored(83)、spawn-trace(65)、provenance(65)、capability-cache(115)、wsl-paths(71)、call-effects(35)、settlement(55)、next-step(25)。
+
+要点：batch 进宿主作业、有界等待后仍在 running/stopping 就保留记录（删掉会让宿主作业列表看不到活任务）；provenance 的 accepted_for 使版本变更后门禁自动变红，buildReceipt 只替换构建测得的事实；capability-cache 按插入顺序淘汰且写入侧保留「从没问过」的 undefined；wsl-paths 只转换有文档的路径槽位，grep 文本不改写。
