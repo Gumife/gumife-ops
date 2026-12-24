@@ -114,6 +114,10 @@
 
 - `shells/persistent-bash.js` 的 spawn trace 掩码只遮住「第一个非空白词」：`SECRET_ASSIGNMENT` 用 `=\S+`、`SECRET_FLAG` 用 `\S+`，于是 `PASSWORD="correct horse battery"` 只被遮成 `PASSWORD=<masked> horse battery"`，带空格的引号值把尾巴原样写进 trace 文件——而该文件注释正宣称「a trace is evidence, not a keyring」。实测四个用例都漏（等号赋值、`--api-key` 标志、单双引号皆然）。改成值模式为「完整引号串（允许转义）或不含空白的词」，并补断言：引号值不得残留首词之后的任何内容，名字仍保留以便识别该行
 
+- `shells/persistent-shell.js` 的 `envApplied` 记账是空转：`export`/`unset` 都拼在 `( … )` 子壳内部（`:160` 的 `shellQuote` 之后才 `cd`），而子壳的导出不会回写父进程，所以「哪些变量上次设过、这次要 unset」永远没有可清的理由。行为是正确的（每条命令都拿到恰好 `wanted` 的环境），只是记账本身多余；不改是因为删掉它要动签名并重测父进程复用路径，收益为零
+- 同文件 `envScript` 把键名裸拼进脚本：`export ${key}=…`／`unset ${key}`。含空格或分号的键名会让这一行变成另一个意思（`{"A B": 1}` → `export A B=1`）。注入面**到不了父进程**——这段整体在子壳括号内，父进程从不执行用户文本——但结果是静默地设错变量。键名由模型经工具参数给出，权限上没有越界，记录不改
+- 同文件超时后 `retire()` 只 `handle.kill()` 父 bash，子壳 `( … )` 是它的子进程。在 Windows 上杀父进程不连带子进程，所以一次超时的命令可能继续跑完。这与 `execution/host-smoke.js` 那条同源：真正的修法是进程树终止，而宿主契约里没有可用的作业对象句柄，仓内无法验证，只记录
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
