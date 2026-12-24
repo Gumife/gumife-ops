@@ -999,3 +999,28 @@ resident-bash.js：解释器启动崩溃按二进制记忆 10 分钟；手写 in
 - `cli/cache-reclaim.js`(702)：结构 + 文件头安全性质；0 缺陷。
 - `ptc/batching-guidance.js`(692)：精读 95–520（形状判据与词法扫描器）；0 缺陷。
 - `presets/ops-ptc/register.js`(465)：**死代码**（`REGISTER_RETIRED_PRESETS=false`，`lib/index.js:116` 有守卫），已补防误启用守卫测试。
+
+### 实测目录清点（第 237 轮，按 `Get-ChildItem -Recurse -Filter *.js` 计数）
+
+此前报告里的「剩余文件数」有低估，以下是盘上实测：
+
+| 目录 | js 文件 | 目录 | js 文件 |
+|---|---|---|---|
+| shells | 33 | execution | 24 |
+| projections | 23 | cli | 18 |
+| publication | 17 | components | 16 |
+| ptc | 13 | settings | 13 |
+| capabilities | 11 | discovery | 10 |
+| adapter | 9 | client | 9 |
+| kernel | 9 | presets | 9 |
+| consumer | 7 | panel | 7 |
+| delivery-gate | 5 | integration | 4 |
+| review | 4 | tui | 4 |
+| niubash | 4 | disk | 3 |
+| download-guard | 2 | lifecycle | 2 |
+| prompt-injection | 2 | compat/legacy/local | 各 1 |
+| file/modes | 0（仅类型或碎片） | | |
+
+两处更正：`components/` 是 **16 个 UI 子包**（各有 index.js、en.json、zh.json、icon.png），不是 16 个文件；`projections/` 有 23 个 js 而台账只记了 2 个。
+
+`js-ranges.csv` 现有 86 行，覆盖口径照旧只认它——因此**已知缺口约 200 个 js 文件**，其中大头是 shells(33)、execution(24)、projections(23)、cli(18)、components(16)。
