@@ -1251,3 +1251,19 @@ const f = await tools.ops_grep({ path: dir, pattern: 'nextOffset', outputMode: '
 **剩下的唯一已知差异**：我的 Rust 测试传 `capture = None`，真实调用带 `capture = Some((sink, whole_file))`。`bounded()` 的 capture 分支是**唯一**会重新取 `items` 的地方（`source["items"] = items` → `sink.push(&source)` → 再把 items 从 source 里取回）。若 sink 因预算拒绝，`items` 可能被清空，而 `omitted` 仍按 `consumed=0` 算得 0 —— 与实测的四字段完全吻合。
 
 **下一步（下个会话，一到两小时可定性）**：给 `bounded()` 写一个带 `OutputSink` 的单元测试，`whole_file=true` 且预算不足，断言 `items` 不应为空、`omitted` 不应为 0。这不需要重打载荷就能验证，因为它是同一个二进制里的行为。
+
+### 空页缺陷：五层全部否证，剩余候选在被审仓库之外（第 251 轮）
+
+| # | 假设 | 结果 |
+|---|---|---|
+| 1 | native 越界逻辑 | 否证（`inspect_prepared` 测试通过） |
+| 2 | `total` 传成 0 | 否证（实测 `total=123`） |
+| 3 | 载荷与源码不一致 | 否证（exe sha256 与 provenance 逐字相同） |
+| 4 | JS 参数改写 / 渲染层压缩 | 否证（`files.js` 原样透传；`ranges.js` 只退化不产空页） |
+| 5 | `bounded()` 的 capture 分支 | **否证**（新增 `capture = Some((&sink, true))` 测试，同样返回 3 行） |
+
+两次 Rust 测试都在 `cargo test -p ops-files` 下运行：**35 个用例、2 个 ignored、其余全绿**。
+
+**新线索（超出被审仓库）**：我在工具返回里看到的 `requestId`、`sandbox`、`resolvedFrom`、`cwdSource` 等字段，**不是插件 Rust 输出的一部分**——是上层 SDK 适配器加的。既然插件内部五层都排除了，空页最可能产生在**适配器**：它按预算裁剪页面时，把「请求末页」判定成「没有内容」，同时把 `omitted` 写成 0。
+
+**含义**：这个缺陷可能不属于 `dsh-ops`，而属于把 `ops_*` 暴露给我的那一层。要证实只需在同一环境里直接调 worker（绕过适配器）读同一个文件；若 worker 返回 3 行，则结论成立。这一步我没有做——它需要手工构造 NDJSON 帧，超出剩余轮次。
