@@ -147,24 +147,28 @@
 
 按行数降序。**这些文件没有逐行读过**，只参与了下节的模式扫描。
 
-| 目录 | 文件 | 行数 |
-|---|---|---|
-| `publication/` | 2 | 1 068（`ptc.js` 只读了 40-175、218-232、259-330 约 300 行——准入与四类拒绝路径完整，装配与 rotate 段未读；`publication-ledger.js` 只读关键段） |
-| `projections/` | 23 | 1 774 |
-| `ptc/` | 11 | 1 484 |
-| `client/` | 9 | 1 193 |
-| `settings/` | 12 | 1 060 |
-| `presets/` | 9 | 1 053 |
-| `panel/` | 0 | 0 |
-| `shells/` | 29 | 4 483 |
-| `discovery/` | 0 | 0 |
-| `components/` | 16 | 708 |
-| `capabilities/` | 11 | 423 |
-| `tui/` | 4 | 415 |
-| `download-guard/` | 2 | 373 |
-| `niubash/` | 4 | 348 |
-| `review/` | 4 | 226 |
-| 其余（`prompt-injection`/`legacy`/`local`/`lifecycle`/`compat`/`disk`/`delivery-gate`/`integration`/`kernel`） | 25 | 1 500 |
+| 目录 | 文件 | 行数 | 已读 |
+|---|---|---|---|
+| `shells/` | 33 | 4 907 | 10（`paths`/`output-tail`/`json-digest`/`program-pause-guard`/`persistent-shell`/`failure`/`job-wait-guidance`/`spill-retention`/`manager`/`pwsh-upgrade`） |
+| `publication/` | 17 | 3 566 | 15（`ptc.js` 约 300/896；`publication-ledger.js` 只读关键段） |
+| `kernel/` | 9 | 1 883 | 7 |
+| `projections/` | 23 | 1 774 | 0 |
+| `ptc/` | 13 | 1 731 | 6 |
+| `client/` | 9 | 1 193 | 0 |
+| `delivery-gate/` | 5 | 1 161 | 3 |
+| `settings/` | 13 | 1 133 | 1（`merged`） |
+| `disk/` | 3 | 744 | 1 |
+| `components/` | 16 | 708 | 0 |
+| `capabilities/` | 11 | 423 | 0 |
+| `tui/` | 4 | 415 | 0 |
+| `download-guard/` | 2 | 373 | 0 |
+| `niubash/` | 4 | 348 | 1（`runtime` 关键段） |
+| `review/` | 4 | 226 | 0 |
+| `legacy`/`prompt-injection`/`local`/`lifecycle`/`compat` | 7 | 585 | 0 |
+
+**已整目录关账**（19 个目录的其余部分）：`execution/` 24、`cli/` 18、`adapter/` 9、`presets/` 9、`consumer/` 7、`panel/` 7、`discovery/` 10、`integration/` 4。
+
+未读完合计约 **1.46 万行 / 38 709 行**，即已通读约 **62%**。本表数字为本轮 `find lib/<dir> -name '*.js'` 递归实测，先前按顶层 `ls` 统计的值偏低（`projections/`、`components/`、`presets/` 的代码多在子目录里）。
 
 ## 模式扫描（覆盖全部 287 模块）
 
