@@ -830,3 +830,7 @@ ptc.js 现状：360–905 已审无缺陷，1–359 未读。
 ## execution/resident-client.js 全读（第 50–54 轮，296 行）
 
 无缺陷。两个曾「静默永久禁用」的历史 bug 已修：探针瞬时失败（EMFILE/超时/非零退出）曾被写成永久结论，使 file 通道在二进制未变时一直失效——现在失败不写任何缓存；空缓存曾被判 miss 从而「复用」没人给过的答案——现在要求缓存条目存在。能力按通道区分（能说帧 != 能跑命令）；spawn 绑定一次，否则分离调用在 service 内抛错让探针静默失败；entry.probing ??= 使每个二进制每进程只探一次（旧行为 N 并发首调 = N 次探针 + N 轮同文件读改写）。池计数随池对象丢弃，故 foldCounters 折叠后再报，否则「六次失败加一次重建」报成零。frame-error/busy/restart-limit 分别决定是否折叠；超时与中止不清降级标记。
+
+## execution/resident.js 全读（第 55–57 轮，274 行）
+
+无缺陷。要点：无截止帧不设计时器（setTimeout 为有符号 32 位，协议 2^31-1 会回绕成 1ms 使无超时命令立刻失败，故 MAX_TIMER_MS 夹取）；每帧清空 stderr，避免长驻进程的历史警告记到本帧头上；中止无法撤回已写入的帧，故 retire 进程并报 interrupted；busy 不计入 consecutiveFailures（是上限不是失败，调用方走宿主路径）；取消与超时分报（cancelled 只给中止）；带内 TIMEOUT 提前 retire 免撞死管道；死亡只在 exit/reject 处理器计一次；retire 在回收前 announce 池宽，防挂住的 terminate 让快照说谎。
