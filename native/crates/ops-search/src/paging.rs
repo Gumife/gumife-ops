@@ -312,11 +312,14 @@ pub fn finish(
             if has("budget") {
                 parts.push("Narrow path to a smaller readable subdirectory and start a fresh query: the traversal stopped at its budget, so less work reaches further.".to_string());
             }
-            if has("unsearchable") {
+            if skip_reasons.contains_key("oversized") {
                 parts.push(format!(
-                    "Files above the {} MiB per-file search cap are not searched, and a file that is not valid UTF-8 cannot be matched as text; narrowing the path cannot include them. Read one directly with inspect_local_file (it streams) or exclude it.",
+                    "Files above the {} MiB per-file search cap are not searched, and narrowing the path cannot include them: read one directly with inspect_local_file (it streams) or exclude it.",
                     MAX_FILE_BYTES / (1024 * 1024),
                 ));
+            }
+            if skip_reasons.contains_key("invalid-encoding") {
+                parts.push("A file that is not valid UTF-8 cannot be matched as text; read it with inspect_local_file, or use view=hex for a byte-level look.".to_string());
             }
             if has("policy") {
                 parts.push("Some names are excluded by glob, hidden-file, credential or symlink policy, which is independent of the starting path.".to_string());

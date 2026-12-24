@@ -66,7 +66,7 @@ fn an_excluded_name_never_earns_narrow_the_path_advice() {
     let action = output["nextAction"].as_str().unwrap();
     assert!(!action.contains("Narrow path"), "{action}");
     assert!(action.contains("excluded"), "{action}");
-    assert!(action.contains("32 MiB"), "{action}");
+    assert!(action.contains("not valid UTF-8"), "{action}");
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -82,6 +82,28 @@ fn an_unreadable_entry_points_at_permissions_not_at_the_path() {
     let action = output["nextAction"].as_str().unwrap();
     assert!(!action.contains("Narrow path"), "{action}");
     assert!(action.contains("permissions"), "{action}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn an_encoding_skip_does_not_blame_the_size_cap() {
+    let (root, request) = fixture();
+    let mut scan = Scan::new();
+    scan.skip("invalid-encoding", true, true);
+    scan.skipped = 1;
+    let report = finish(
+        scan,
+        Cursor::new(&request, 0, None).unwrap(),
+        Page::new(0, 1, None),
+        0,
+        0,
+        json!({}),
+    )
+    .unwrap();
+    let action = report["nextAction"].as_str().unwrap();
+    assert!(action.contains("not valid UTF-8"), "{action}");
+    assert!(!action.contains("32 MiB"), "{action}");
+    assert!(!action.contains("Narrow path"), "{action}");
     fs::remove_dir_all(root).unwrap();
 }
 
