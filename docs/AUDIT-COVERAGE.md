@@ -661,7 +661,10 @@
 | `crates/ops-search/src/scan.rs` | 858 | partial | read about 500 of 858 lines: EnumBudget, gap versus exclusion, walk/walk_indexed equivalence, apply_batch, visit |
 | `crates/ops-search/src/search.rs` | 1080 | read | read all 138 implementation lines of 1080 (tests from 139): index gating, cursor domain rebinding, glob and grep paging, excerpt, 16-thread preload with byte and time budgets |
 
-## 未覆盖（诚实清单）
+## publication/replacements.js 审结（第 17 轮，668 行全读）
+
+无缺陷。fail-open 贯穿全文件：探测失败保留官方工具（宿主上一个被拒的 `when` 会使整个 step resolve 失败）；latch 有释放点（agent/disposed 与 turn/start），注释承认环境长期损坏时每轮付一次失败调用，但「与 shell 层同等的代价」；宿主没接纳的租约（cancelled/failed）绝不缓存，下次重新注册；`pending` 租约不得重复注册，否则同层出现两个同名（#1044）；隐藏与引导文本取自同一事实，`shadow` 或 `restricted` 任一成立才算隐藏，避免提示介绍一个调不到的工具（#1102/#1101/#1085）。
+
 
 **覆盖率的权威口径在工作区 `E:/deepseek-workspace/ops-coverage/`**：`manifest.csv` 是 `lib/` 287 个 `.js` 文件的完整映射，`check.mjs` 强制「文件集一致 + 状态值闭集 + partial 带区间」并打印统计。实测读数：read 197 文件 24 547 行、partial 3 文件 1 192 行、unread 87 文件 12 998 行，审计覆盖 **66.4%**。
 
@@ -763,3 +766,14 @@ node --test test/local/dsh-home.test.mjs
 无缺陷。step/end 是 load/release 唯一生效点，台账区分 unload 与 release；教学只在进入持久历史（step-tail 的 user/message）后才算完成，取消的请求留给下一批重教；sandbox/mode 变化清空 pending 并撤掉不再被许可的索引工具；renderGuidance 只渲染 source 为 ops 的目录项（用户目录可被任何能写 DSH home 的东西影响，不得以权威口吻进系统提示）；关闭时 allSettled 逐 agent detach 后汇总 AggregateError。
 
 ptc.js 现状：360–905 已审无缺陷，1–359 未读。
+
+## publication/registrar.js 1–260 审毕（第 18–19 轮）
+
+无缺陷。授权是快照不是实时谓词（entitlement 与 dispatch 在 grant 插入时快照，收窄/转移须显式撤销再发放）；每个 captured grant 是否决票，任一丢失即 abort；`everEntitled` 区分 GRANT_REVOKED 与 GRANT_UNAVAILABLE（#968），advisor 链逐个回退不遮蔽后续；取消分两态（已派发 unknown/unknown，未派发 rejected/none）；`noteRefusal` 按 (reason,session) 每进程一次且 `no-match` 记 skip；`definitionsOf` 以 cordis.original 为键做 scope memo 并在 internal/dispatch 重置。剩余 registrar 261–445 未读，其余 publication 文件未读。
+
+## publication/ 已完成文件结论（第 16–23 轮）
+
+无缺陷。`registrar.js`（445 行，1–440 读毕）：授权是快照不是实时谓词，收窄须显式撤销再发放；每个 captured grant 是否决票；everEntitled 区分 GRANT_REVOKED/GRANT_UNAVAILABLE；取消分已派发(unknown)与未派发(none)两态；一次 tick 只跑一遍 refresh（宿主为每次注册发事件，本 registrar 正是接受方）；延迟 pass 的失败记 deferred-failed 而非抛给宿主；Object.freeze 拷贝 grant 不持有调用方可变对象；ready() 遇代次轮换重试新一代；dispose 按租约计数，最后一个才 close。
+`replacements.js`（668 行）全读无缺陷。`ptc.js`（905 行）全读无缺陷。`publication-ledger.js` 头部、`providers.js` 两处 cleanup catch 均正确。
+
+未读：`reentry.js` 299、`native.js` 240、`admission.js`、`identity.js`、`deferred.js`、`changes.js`、`change-batch.js`、`ownership.js`、`presentation.js` 等。
