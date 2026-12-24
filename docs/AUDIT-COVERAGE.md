@@ -115,6 +115,9 @@
 | `dryRun` 是 Rust 层真实支持的参数，却没有任何 catalog／schema 广告它 | `grep -rn 'dry_run'` 只命中 `native/crates/*/src/*.rs`；`grep -rn 'dryRun' lib/` 只有 bash-ipc、profile-install、tui、shells，没有文件工具的 `fileParameters` 表 | 未改。把它写进发布 schema 是**功能变更**（模型会开始用一条从未被测过的路径），不属于审查范围；本轮只保证「万一被传进来，后果描述正确」 |
 | `execution/resident-client.js` 在 `needed='bash'` 且缓存里 `bash` 为 `undefined`（二进制未声明该能力）时，`capabilityVerdict` 返回 `unknown`，永不复用缓存，每次 bash 调用都多一次 `--capabilities` 探测 | `:62`、`capability-cache.js:85` | 未改。`unknown` 与 `false` 语义不同（未声明 vs 明确不支持），把 `unknown` 当 `false` 缓存会把「漏报」固化成「不支持」；代价是未声明能力的二进制每次都探一次 |
 
+| `discovery/controller.js` | 363 | 模型能看见什么的决定点。`permitted()` 同时要求 owns、worker、subprocess 服务与三档已知沙箱模式之一，且「工具会改盘 + read-only」直接不许可（`result` 豁免）；`pending` 只在 `step/end` 且**重新通过** `selectable()` 时才升为 `selected`，中间改沙箱不会让旧选择生效；`sandbox/mode` 与 PTC 呈现切换都会清空 pending 并 `cancel` runtime 与外部调用；`attach` 的每个 `await` 之后都重查 `owns(agent)` 与 `entries.get(agent) !== entry`，共享文件租约在条目变更时立即 `dispose`；`detach` 先删条目再逐项清理，每项独立 try 并聚合成 `AggregateError`；所有监听器经 `containListener` 包装，每个站点各记一条记录 |
+| `panel/collect.js` | 374 | 捕获落盘的唯一出口。每个文件操作都经 `activity.run` 栅栏，停止后连已排队的续写都不再开始；准入即预留 `pendingBytes`，真正写入时再按新 `size` 复查，超限先写一条 `capped` 标记再封准入（`dropedEvents` 计数，不保留后续负载）；`replaceFile` 先写临时名再 rename 到位，临时名带 UUID（两个宿主折叠同一会话时，pid 形状的名字会让后来者改走前一个已移动的文件），失败即删除暂存文件；同一工作区的 viewer 渲染按目标文件共享，第二个折叠等前一个而不是再写一份同样的字节；`final` 折叠后删除 append log，而 `merge` 对已封存会话返回封存 promise 而不是去折一个已不存在的日志 |
+
 ## 未覆盖（诚实清单）
 
 按行数降序。**这些文件没有逐行读过**，只参与了下节的模式扫描。
@@ -127,9 +130,9 @@
 | `client/` | 9 | 1 193 |
 | `settings/` | 12 | 1 060 |
 | `presets/` | 9 | 1 053 |
-| `panel/` | 7 | 1 064 |
+| `panel/` | 6 | 690 |
 | `shells/` | 29 | 4 483 |
-| `discovery/` | 10 | 645 |
+| `discovery/` | 9 | 282 |
 | `adapter/` | 8 | 500 |
 | `components/` | 16 | 708 |
 | `capabilities/` | 11 | 423 |
