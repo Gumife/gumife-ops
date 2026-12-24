@@ -417,6 +417,23 @@
 
 这条怀疑本身值得留档：光看 `fields: Object.freeze([...])` 这一行会以为过滤没生效，实际过滤发生在 `keepGroups` 里。**判据要落在导出值上，不是构造处的写法上。**
 
+## 第 71 轮：工具说明书与两套输出 schema
+
+读完 `capabilities/file.js`（131）、`capabilities/documents.js`（57）、`projections/canonical-output.js`（37）、`projections/native/contract.js`（18）。**无缺陷**，但确认了一处两面差异，值得留档：
+
+| 面 | 输出 schema 来源 | 是否声明 `groups` | 是否闭合 |
+|---|---|---|---|
+| 原生（`output.schema`） | `fileOutput(name)` → `SEARCH_OUTPUT` | 否 | 否（无 `additionalProperties: false`） |
+| PTC（canonical） | `ptc/canonical-schema.js` | 是 | 否，但该表是消费者读的契约 |
+
+所以 `groups` 只在一个面里声明是**有意的差异而非漏声明的缺陷**：原生面靠开放对象容忍多余键，PTC 面靠显式声明让消费者知道有这个形状。上一轮把 `canonical-schema.js` 里那段不可达的 `groups` 分支接回 `if` 链，改的正是需要它的那一面。
+
+另外三处值得记的写法：
+
+- **`canonicalOutput` 包一层 `toOutcome` 并把 `schema` 换成 `outcomeSchema(...)`**：原生与 PTC 因此共享同一个结果信封，`render`/`presentationMeta` 拿到的仍是剥掉信封的 `data`（`nativeValue`），而宿主看到的是完整信封。`projectContent`/`finalizeContent` 单独包 `nativeResult`，是因为这两个钩子面对失败值时没有可重放的回执。
+- **失败契约在每个工具的 description 里重复一遍**（`Failures return status:error|rejected and error.code; never throw.`，`#44`）。重复而非集中，是因为 description 是模型读的那一份，集中到文档里等于没有。
+- **`documents.js` 的 scope 限制写得比功能还细**：`read_pdf` 明说只覆盖文本层内容序、不含渲染阅读序/图片 OCR/注解表单；`read_table` 明说不做类型推断与公式；`read_docx` 明说排除版式/页眉页脚/批注。这类限制不写清，模型会拿它当通用读取器用。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
