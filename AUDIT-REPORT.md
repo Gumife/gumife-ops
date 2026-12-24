@@ -128,4 +128,33 @@ JS 与 Rust 改动**需重启 DSH 才在运行中的插件里生效**；Rust 侧
 
 ## 仍未解决
 
-上述 A、B 未修（均需 Rust 侧改动与重新发布载荷）。其余无已知未定位缺陷。
+## A 已在源码层修好（第 259 轮，未部署）
+
+`paging.rs:281-329` 的建议分支改为按**原因分类**拼装：
+
+| 类 | 原因 | 建议 |
+|---|---|---|
+| budget | time-limit / byte-limit / file-limit / depth-limit / entry-limit | 缩小路径确实有效，给「Narrow path to a smaller readable subdirectory」 |
+| unsearchable | oversized / invalid-encoding | 说明容量上限与 UTF-8，指点 inspect_local_file / view=hex |
+| policy | excluded / credential / symlink / pattern / prefix / unsupported-entry / non-utf8-path | 说明与起点路径无关 |
+| unreadable | 其余（EACCES / EPERM / ELOOP / ENAMETOOLONG / IO_ERROR / invalid-path …） | 指向权限，明说换路径不能治好 |
+
+关键点是**默认值反过来了**：旧代码白名单列「不可搜索」，其余原因一律掉进「缩小路径」；新代码白名单列「可恢复」，**未知原因一律不给这条建议**。以后新增原因只会失去建议，不会误继承——这才是 (1) 的根因，`excluded` 只是当时露出来的那一个。
+
+测试（`scan_tests.rs` 3 条 + 既有 1 条回归）：
+
+- `an_excluded_name_never_earns_narrow_the_path_advice`
+- `an_unreadable_entry_points_at_permissions_not_at_the_path`
+- `a_budget_limit_still_earns_narrow_the_path_advice`
+
+变异验证：把 `_ => "unreadable"` 改成 `_ => "budget"`（退回旧行为）→ **101 passed / 1 failed**；恢复 → **102 passed / 0 failed**。
+
+**未部署**：Rust 改动要重打 `dsh-ops-worker.exe` 并更新 `provenance.json` 的 sha256，等用户点头。
+
+## B 不是缺陷（推翻我此前的判断）
+
+`scan_tests.rs:33` 有一条**既有测试**明确要求 `oversized` 使 `scanComplete=false`，并给出「32 MiB + inspect_local_file」提示——作者是刻意把「不可作为文本搜索」算成覆盖缺口的。因此「含二进制目录恒报 error」是该设计的必然结果，不是 bug。上一节把它写成缺陷，是我判断越界，此处更正。若将来要改成 ripgrep 口径（跳过二进制不算失败），那是一次**设计变更**，需要单独决策并改动那条既有测试。
+
+## 仍未解决
+
+B 的设计取向待用户决定（默认保持现状）。其余无已知未定位缺陷。

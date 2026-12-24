@@ -49,6 +49,57 @@ fn an_oversized_file_is_named_because_narrowing_the_path_cannot_help() {
     fs::remove_dir_all(root).unwrap();
 }
 
+/// The advice used to be chosen by whitelisting the *unsearchable* reasons, so any other
+/// reason fell through to "narrow the path" — advice that cannot work for a name excluded
+/// wherever the walk starts. Assert on the sentence that would be wrong, not the one that is
+/// right: a future reason added to the vocabulary must lose the advice, not inherit it.
+#[test]
+fn an_excluded_name_never_earns_narrow_the_path_advice() {
+    let (root, request) = fixture();
+    let mut scan = Scan::new();
+    scan.walk(&root, &test_patterns(&["**"]), &request, |_, _, _| Ok(()))
+        .unwrap();
+    scan.skip("excluded", true, false);
+    scan.skip("invalid-encoding", true, true);
+    let paths: Vec<PathBuf> = Vec::new();
+    let output = report(&paths, scan, &request, 0, 100);
+    let action = output["nextAction"].as_str().unwrap();
+    assert!(!action.contains("Narrow path"), "{action}");
+    assert!(action.contains("excluded"), "{action}");
+    assert!(action.contains("32 MiB"), "{action}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn an_unreadable_entry_points_at_permissions_not_at_the_path() {
+    let (root, request) = fixture();
+    let mut scan = Scan::new();
+    scan.walk(&root, &test_patterns(&["**"]), &request, |_, _, _| Ok(()))
+        .unwrap();
+    scan.skip("EACCES", true, true);
+    let paths: Vec<PathBuf> = Vec::new();
+    let output = report(&paths, scan, &request, 0, 100);
+    let action = output["nextAction"].as_str().unwrap();
+    assert!(!action.contains("Narrow path"), "{action}");
+    assert!(action.contains("permissions"), "{action}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_budget_limit_still_earns_narrow_the_path_advice() {
+    let (root, request) = fixture();
+    let mut scan = Scan::new();
+    scan.walk(&root, &test_patterns(&["**"]), &request, |_, _, _| Ok(()))
+        .unwrap();
+    scan.skip("file-limit", true, true);
+    let paths: Vec<PathBuf> = Vec::new();
+    let output = report(&paths, scan, &request, 0, 100);
+    let action = output["nextAction"].as_str().unwrap();
+    assert!(action.contains("Narrow path to a smaller readable subdirectory"), "{action}");
+    assert!(!action.contains("32 MiB"), "{action}");
+    fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn partial_directory_scan_reports_budget_and_bounded_gap_examples() {
     let (root, request) = fixture();
