@@ -366,6 +366,19 @@
 
 读到这里发现一处待确认项，留到下一轮：`runResultCacheGc` 的 `started = Date.now()` 用的是真实时钟，而 `reclaimDecision` 与检查走可注入的 `now`。若 `reclaimSelected` 的时长预算也这样混用，注入时钟的测试会得到与生产不同的边界行为。确认之后再决定是否算缺陷。
 
+## 第 62 轮：result-cache-gc 收尾与 cleanup-registry（读到 270/349）
+
+`result-cache-gc.js` 622 行全部读完，**无缺陷**。上一轮标记的时钟待确认项已澄清：`reclaimSelected` 收到的是 `now: () => Date.now()`，与 `started` 同源，所以时长预算内部自洽；可注入的 `options.now` 只影响年龄判定，不影响时长统计——这是测试口径的限制，不是生产行为错误。
+
+`kernel/result-cleanup-registry.js` 读到 270 行，已确认的事实：
+
+- **两种拼写都要记**（`comparableRootKeys`）：`cacheRootKey` 只统一大小写与分隔符，8.3 短名要靠系统解析，所以记录时把长名与短名**都**写进 `live`，释放时按记录时的那组键删——目录已经消失后无法再解析，只能靠记录时的拼写（F216）。
+- **写入用 0600 + fsync + 原子 rename**，rename 只对 `EPERM`/`EBUSY`/`EACCES` 重试三次（100/200/400ms，`Atomics.wait` 阻塞式以保证写记录是同步的），永久性权限错误在第 4 次直接报失败而不是无限重试。
+- **记录一律不可信直到通过窄化**（`parseRecord`）：版本必须等于 1、`state` 必须 `pending`、`root` 必须绝对路径、字符串字段按上限截断、`attempts` 必须非负安全整数，`lastReason` 只认五个已知值其余归 `other`。
+- **ledger 目录必须私有**：POSIX 要求 `mode & 0o077 === 0` 且 uid 匹配；win32 只查「是目录且不是符号链接」，因为 Windows 为目录合成无意义的模式位、且所有文件 uid 都报 0，真正的边界是原生缓存校验方持有的 per-user ACL。
+
+一处记录（非缺陷）：`owned` 有 4096 上限而 `live` 没有。漏掉 release 的根会一直留在 `live` 里，方向是安全的（GC 更不敢动它），量级由会话数决定；`owned` 被截断只影响关机清扫的覆盖面。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
