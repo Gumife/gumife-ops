@@ -137,6 +137,8 @@
 - 输出 schema 全部用单一 `type` 字符串，注释给了理由：宿主 `assertSupportedJsonSchema` 直接拒绝 type 数组（`json-schema.ts:302-307`），`['integer','null']` 是注册不了的形状；「无事可报」一律靠**省略键**而非 `null`，所以 `exitCode`/`signal` 是可选而不是可空
 - **`emptyOperandRemoval` 的实测边界（判定为「刻意不修」而非缺陷）**：只拒绝字面空操作数。实测 `rm -rf ""`、`rm -rf ''`、`cd x; rm -rf ""`、`sudo rm -rf ""` 全部拒绝；`rm -rf "${stage:-}"`、`rm -rf "$DIR"`、`rm -rf ${stage:-}` 全部放行。最初我判这是漏子（注释举的例子正是 `${stage:-}`），继续推演后否定：变量**已设置**时 `rm -rf "${stage:-}"` 是完全合法的清理命令，守卫无法区分设置与否，扩容只会拦掉正当用法。注释已自述「deliberately shallow… not a shell parser」，拒绝文案引导改用 `${var:?}`，且现有测试第 18 行把 `rm -rf "$VAR"` 明确列为必须放行
 
+- `projections/ptc/canonical-schema.js:55` 的 `else if (tool === 'grep')` 是不可达分支：`:49` 的 grep 分支已经消费了整条 `if/else if` 链，所以给 `groups` 写的 schema 永远加不进 `properties`。而 `outcome.js:102-111` 真的会在跨文件页上产出 `groups`——模型看到的是一个未声明的键，严格校验的宿主可能整份结果判非法。实测改前 `canonicalOutput('grep').properties` 无 `groups`，改后出现且 `glob` 不受影响。已合并进同一分支并加 `test/local/ptc-grep-groups-schema.test.mjs` 两条断言
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
