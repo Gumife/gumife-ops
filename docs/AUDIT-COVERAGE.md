@@ -1159,3 +1159,58 @@ const limit = Math.max(given, Math.min(remaining, CONTINUE_LIMIT_CAP));
 这条修正推翻了我前两轮的两个判断（“native 越界空页”“`total` 被传成 0”），一并作废。Rust 侧无需改动，**问题在 JS 的分页/捕获层**（`execution/` 或 `projections/ptc/continuation.js` 附近的翻页循环）。
 
 保留的事实：`limit >= 行数` 的调用确实返回 0 行且 `complete:true`（四组边界实测一致），以及插件自己的续读建议会算出行数等于剩余量的请求（`continuation.js:92-96`）。
+
+## 目录索引（自动生成，第 248 轮）
+
+| 目录 | 文件 | read | partial | 未读 |
+|---|---|---|---|---|
+| `shells` | 33 | 29 | 4 | 0 |
+| `(root)` | 26 | 2 | 0 | 24 |
+| `execution` | 24 | 0 | 0 | 24 |
+| `projections` | 23 | 0 | 0 | 23 |
+| `cli` | 18 | 1 | 1 | 16 |
+| `publication` | 17 | 1 | 2 | 14 |
+| `components` | 16 | 16 | 0 | 0 |
+| `ptc` | 13 | 13 | 0 | 0 |
+| `settings` | 13 | 13 | 0 | 0 |
+| `capabilities` | 11 | 11 | 0 | 0 |
+| `discovery` | 10 | 4 | 0 | 6 |
+| `adapter` | 9 | 1 | 0 | 8 |
+| `client` | 9 | 0 | 0 | 9 |
+| `kernel` | 9 | 0 | 1 | 8 |
+| `presets` | 9 | 0 | 0 | 9 |
+| `consumer` | 7 | 0 | 0 | 7 |
+| `panel` | 7 | 0 | 0 | 7 |
+| `delivery-gate` | 5 | 1 | 0 | 4 |
+| `integration` | 4 | 0 | 0 | 4 |
+| `niubash` | 4 | 2 | 0 | 2 |
+| `review` | 4 | 3 | 1 | 0 |
+| `tui` | 4 | 4 | 0 | 0 |
+| `disk` | 3 | 2 | 0 | 1 |
+| `download-guard` | 2 | 2 | 0 | 0 |
+| `lifecycle` | 2 | 2 | 0 | 0 |
+| `prompt-injection` | 2 | 1 | 0 | 1 |
+| `compat` | 1 | 1 | 0 | 0 |
+| `legacy` | 1 | 0 | 0 | 1 |
+| `local` | 1 | 0 | 1 | 0 |
+
+未读文件（按目录）：
+
+- adapter: adapter/dsh/browser.js, adapter/dsh/host-floor.js, adapter/dsh/host.js, adapter/dsh/root.js, adapter/dsh/runtime-version.js, adapter/dsh/tool-registry.js, adapter/dsh/types.js, adapter/dsh/working-directory.js
+- (root): authority-paths.js, bash-ipc-lifecycle.js, bash-pe.js, bash-runtime-failure.js, client.js, config-error.js, config-updates.js, config.js, credential-policy.js, disk-config.js, index.js, official-tool-catalog.js, official-tool-config.js, official-tool-hiding.js, paths.js, permissions.js, policy.js, profile-install.js, result-budget.js, rust.js, session-temp.js, shells.js, teardown.js, workspace-preparation.js
+- cli: cli/bash-runtime.js, cli/cache-reclaim.js, cli/disk.js, cli/integrity.js, cli/panel.js, cli/pending-scratch.js, cli/provision-shells.js, cli/pwsh-upgrade.js, cli/report.js, cli/resident-watch.js, cli/resident.js, cli/result-cache.js, cli/shape.js, cli/smoke.js, cli/uninstall.js, cli/usage.js
+- client: client/detail.js, client/forms.js, client/index.js, client/locales.js, client/row-form.js, client/row-schema.js, client/row-settings.js, client/runtime.js, client/styles.js
+- consumer: consumer/gates.js, consumer/identity.js, consumer/mount.js, consumer/options.js, consumer/registry.js, consumer/replacements.js, consumer/types.js
+- delivery-gate: delivery-gate/child-env.js, delivery-gate/config.js, delivery-gate/live.js, delivery-gate/verdict-log.js
+- discovery: discovery/candidates.js, discovery/config.js, discovery/controller.js, discovery/index.js, discovery/providers.js, discovery/ranking.js
+- disk: disk/measure.js
+- execution: execution/batch-advice.js, execution/boundary.js, execution/call-effects.js, execution/capability-cache.js, execution/files.js, execution/host-smoke.js, execution/jobs.js, execution/monitored.js, execution/next-step.js, execution/parent-smoke.js, execution/protocol.js, execution/provenance.js, execution/read-files.js, execution/resident-client.js, execution/resident-health.js, execution/resident.js, execution/runtime.js, execution/service-spawner.js, execution/settlement.js, execution/spawn-trace.js, execution/spill.js, execution/transport.js, execution/wsl-paths.js, execution/wsl-worker.js
+- integration: integration/admission-ledger.js, integration/diagnostics.js, integration/index.js, integration/receipts.js
+- kernel: kernel/call-budget.js, kernel/errors.js, kernel/outcome.js, kernel/presentation-outcome.js, kernel/result-cleanup-registry.js, kernel/result-lifecycle.js, kernel/result-storage.js, kernel/tool-usage.js
+- legacy: legacy/host.js
+- niubash: niubash/prepared-cache.js, niubash/runtime.js
+- panel: panel/activity.js, panel/collect.js, panel/config.js, panel/events.js, panel/fold.js, panel/render.js, panel/types.js
+- presets: presets/builtin.js, presets/config.js, presets/defaults.js, presets/detect.js, presets/ops-ptc/register.js, presets/preset-source.js, presets/preset-sync.js, presets/registry.js, presets/types.js
+- projections: projections/canonical-output.js, projections/delivery-stats.js, projections/native/contract.js, projections/native/documents.js, projections/native/line-encoding.js, projections/native/ranges.js, projections/native/read-dedup.js, projections/native/read-evidence.js, projections/native/read-observation.js, projections/native/render.js, projections/native/result-render.js, projections/native/result.js, projections/native/runtime.js, projections/ptc/canonical-schema.js, projections/ptc/continuation.js, projections/ptc/contract.js, projections/ptc/directory.js, projections/ptc/discovery.js, projections/ptc/loader.js, projections/ptc/next-step.js, projections/ptc/outcome.js, projections/ptc/schema.js, projections/ptc/tool-info.js
+- prompt-injection: prompt-injection/index.js
+- publication: publication/admission.js, publication/change-batch.js, publication/changes.js, publication/deferred.js, publication/identity.js, publication/native.js, publication/ownership.js, publication/presentation.js, publication/providers.js, publication/publication-ledger.js, publication/reentry.js, publication/result-admission.js, publication/scope-owner.js, publication/surface.js
