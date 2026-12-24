@@ -834,3 +834,5 @@ ptc.js 现状：360–905 已审无缺陷，1–359 未读。
 ## execution/resident.js 全读（第 55–57 轮，274 行）
 
 无缺陷。要点：无截止帧不设计时器（setTimeout 为有符号 32 位，协议 2^31-1 会回绕成 1ms 使无超时命令立刻失败，故 MAX_TIMER_MS 夹取）；每帧清空 stderr，避免长驻进程的历史警告记到本帧头上；中止无法撤回已写入的帧，故 retire 进程并报 interrupted；busy 不计入 consecutiveFailures（是上限不是失败，调用方走宿主路径）；取消与超时分报（cancelled 只给中止）；带内 TIMEOUT 提前 retire 免撞死管道；死亡只在 exit/reject 处理器计一次；retire 在回收前 announce 池宽，防挂住的 terminate 让快照说谎。
+
+> 更正（第 59 轮）：前述「发现但未改」里的 `execution/jobs.js` 存储失败静默一条已不成立——本轮会话以 `8a7d086d` 修复，catch 现在 warn 并说明「以前吞掉它会让每个非 result 工具静默退化且毫无痕迹」。
