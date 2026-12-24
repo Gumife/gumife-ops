@@ -168,6 +168,21 @@
 - **`schema.js`（35）无缺陷。** `toJSON()` 返回**分离**的树（`JSON.parse(JSON.stringify(...))`），因为宿主会剥离易变元数据，共享结构会被写坏；`~standard.validate` 把 `ConfigError` 转成 `issues` 数组而不是抛出。
 - **`presets.js`（18）/`preset-schema.js`（20）/`file-config.js`（11）/`tui-config.js`（7）** 均为薄适配层：前者的 body 校验委托给 `resolveIntegrationConfig` 并 `structuredClone` 快照；后三者只是把已有解析器接到设置描述符上。
 
+## 第 39 轮：同一个判定漏改了两处（已修）
+
+`3b6eb9c1` 把 `client/detail.js` 里「这一行是不是伴随插件」的判定从子串匹配改成组件边界匹配，但当时只查了发现它的那个文件。本轮在 `client/row-settings.js` 与 `client/index.js` 各发现一处**同款** `includes('<包名>')`，实测差异：
+
+| id | `includes` | 边界匹配 |
+|---|---|---|
+| `dsh-ops-pty` / `dsh-ops-pty@1.2.3` / `x/dsh-ops-pty` | true | true |
+| `pkg-dsh-ops-pty-old` / `dsh-ops-pty-extra` / `not-dsh-ops-pty` | **true** | false |
+
+后果是两个前端面会把外来构建报成「已安装」，而「已安装」会解锁「隐藏宿主 PowerShell」那组开关。修法是把 `detail.js` 的 `namesBundle` 导出，两处改为调用它——共用同一个判定函数，避免第三份实现再次漂移。公共面预算 975 到 976 同步调整（新增的只是这个导出的搬运，不是新能力）。
+
+**连带发现**：`lib/client.js` 是由 `lib/client/*.js` 烘出的唯一实际下发产物（`bin/build-client.mjs`），所以只改源码不改产物会静默漂移。已重跑 `npm run -s build:client`（12 模块 / 97 845 字节），`check:client` 报「import maps and exports agree」，产物内该模式残留 0 处。
+
+`client/detail.js`（238）、`client/row-form.js`（114）、`client/forms.js`（61）、`client/row-settings.js`（45）其余部分无缺陷：编辑器以**基线的值**而非宿主最新值做差异计算（脏页时宿主重载不会把未动的字段变成一次写入）；执行器选择走独立 API 再落盘，且以宿主答复的 `clear`/`file` 为准，页面从不自己编造 `bashPath`。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
