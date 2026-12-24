@@ -64,7 +64,11 @@ import { test } from 'node:test';
 // "is the companion installed" with a substring test on the package id, so a fork whose id merely
 // contained it read as present. Sharing the boundary matcher removes the duplicate rather than
 // adding a capability.
-const BUDGET = 976;
+// 976 -> 977: the boundary matcher's implementation moved to `lib/client/row-schema.js` as
+// `namesPackage(value, id)`. `detail.js` keeps the thin `namesBundle` binding its two callers
+// import, so there is still one implementation; the move exists because `detail.js` imports
+// react and a node test cannot load it, which is why this matcher had no coverage at all.
+const BUDGET = 977;
 const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 const DECLARATION = /^export\s+(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_$]+)/gm;
 
