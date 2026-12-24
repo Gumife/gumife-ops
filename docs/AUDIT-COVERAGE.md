@@ -1305,3 +1305,17 @@ const f = await tools.ops_grep({ path: dir, pattern: 'nextOffset', outputMode: '
 **新的、且与缺陷 1 同形的推断（标注为推断）**：`nextOffset = page.offset + items.len() = 100` 且 `items = 0`，反解出 `page.offset = 100`；`matched = 114`。即**页窗从第 100 条起，而该页窗口内一条都没被接纳**。这与 `ops_inspect_local_file` 缺陷里反解出的 `offset = 124 = 1 + 123` 是同一个形状：偏移被推到/推过末尾。
 
 两次独立缺陷都指向同一处**上游调用方把 `offset` 推进过了头**——不是 Rust 读取逻辑、不是预算分支。下一步应当读 `lib/` 里组装 `offset/limit` 的那层（或上层适配器的续读循环），而不是继续在 `paging.rs` 里找。
+
+## 缺陷 1 根因定位（第 255 轮，已修）
+
+**根因在 JS 投影层，不在 Rust、不在预算、不在 capture 分支**：`lib/projections/ptc/continuation.js:79-97`。
+
+机制：worker 把游标上报为 `offset + limit`（哪怕这页正好停在最后一行），投影层不看 `lineCount` 就拿它当下一段起点重新发请求。文件 123 行、`offset=1, limit=123` → `nextOffset=124` → 投影发出 `offset=124` 的第二页 → 越过末行 → 返回 0 行且 `complete:true`。模型只看到这第二页，于是表现为「文件明明有内容却说完成且 0 行」。
+
+这条同时解释了此前量的两个样本：123 行文件 `limit=123`、290 行文件 `offset=180 limit=111`（→291），都是 `offset+limit` 刚好越过末行。也解释了为什么我直接测 Rust 读取逻辑永远是通过的——缺陷在它上游，第二次请求根本没落在有效行上。
+
+**修复**：`continuation.js:96` 后加守卫——`inspect_local_file` 且已知 `lineCount` 且 `cursor > lineCount` 时不产生续读。
+
+**测试**：`test/local/continuation-limit.test.mjs` 新增 3 条（两边界 + 一条「末行前一行仍应续读」）。变异验证：撤掉守卫 6 pass / 2 fail，恢复 8 pass / 0 fail。
+
+**生效条件**：JS 层改动，需重启 DSH 才生效（等用户口令）。

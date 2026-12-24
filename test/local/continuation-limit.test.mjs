@@ -40,3 +40,22 @@ test('offset 0 still advances past the replayed first page', () => {
     assert.equal(decoded.args.offset, 201, 'offset 0 and 1 ask for the same page');
     assert.equal(decoded.args.limit, 300);
 });
+
+test('a page that ended on the last line has nothing to continue', () => {
+    const token = continuationFor('inspect_local_file', { path: 'a.txt', offset: 1, limit: 123 },
+        { status: 'partial', nextOffset: 124, lineCount: 123 });
+    assert.equal(token, undefined, 'offset 124 on a 123-line file would return no rows');
+});
+
+test('a late page that ends exactly on the last line has nothing to continue', () => {
+    const token = continuationFor('inspect_local_file', { path: 'a.txt', offset: 180, limit: 111 },
+        { status: 'partial', nextOffset: 291, lineCount: 290 });
+    assert.equal(token, undefined);
+});
+
+test('the line just before the end still continues', () => {
+    const token = continuationFor('inspect_local_file', { path: 'a.txt', offset: 1, limit: 121 },
+        { status: 'partial', nextOffset: 122, lineCount: 123 });
+    assert.equal(decodeContinuation(token).args.offset, 122);
+    assert.equal(decodeContinuation(token).args.limit, 121, 'an explicit limit is never shrunk');
+});
