@@ -76,6 +76,10 @@
 | `execution/batch-advice.js` | 71 | 原生预检对所有重叠只回一句固定话，宿主据此指出具体是第几条操作与谁冲突；路径比较与 Rust 侧 `overlaps` 同规则（转小写、相等或嵌套）；只在 `PATH_RESTRICTED` 且消息含该固定句时改写，其余原样透传——「猜一句」比泛化句子更糟 |
 | `execution/monitored.js` | 83 | 只有 `batch` 走宿主作业，其余文件工具直达；作业仍在 running/stopping 时**不** `remove`（否则活作业从宿主列表消失）；`jobs.start` 不可用时回落前台并记一条台账；文件工具自己不重复记账（它们已在 `files.js` 记）；用量行只记计数与字符数，明确声明没有 token 计量 |
 | `execution/spill.js` | 122 | `estimatedTokens` 按 ASCII/4 + 非 ASCII 各 1 计算，修正了「CJK 回执被低估最多 4 倍」（29 000 汉字≈21 000 token）；只有行状结果（有 `items` 且 >5 行）才落盘，已有 `reference` 的不落（否则同一批行有两条取用路径，其中一条会随会话临时目录回收失效）；落盘走会话私有 spill 目录而非写入栅栏目录；回执的 `nextOffset`/`nextIndex` 按实际展示的 5 行重算，不再沿用 worker 的游标（否则调用方会静默跳过被丢弃的行）；任何失败原样返回 |
+| `cli/result-cache.js` | 140 | `reclaimApplied` 同时看 `--apply` 与 `--dry-run`（`reclaim --apply --dry-run` 曾真的删过）；`--apply` 缺 `--all-hosts-stopped` 时在 `:119-122` 直接拒绝并退 2，预览不需要该断言；`forget-legacy` 无 `--yes` 退 2 且明说「不删盘上任何东西」；`exitCodeFor` 让 JSON 与文本两种输出共用一个退出码判据 |
+| `cli/resident.js` | 129 | `processAlive` 只把 ESRCH 当死亡，EPERM 说明进程存在但仍算活着；`Object.keys` 用在字符串上会把每个字符当一个通道（注释记下这个真实事故），所以先判 `typeof === 'object'` 且非数组；快照过期时显式标注「pid 已不在，下次调用会刷新」而不是让计数看起来仍新鲜 |
+| `cli/resident-watch.js` | 124 | 本轮修正见「已修」。其余无缺陷：`signature` 用整份 channels 的 JSON 比较变化，`maxTicks`／`signal` 双出口，`sleep` 与 `now` 可注入所以测试不用等时钟，`followResident` 的 SIGINT 监听在 `finally` 摘除 |
+| `cli/disk.js`、`cli/smoke.js`、`cli/usage.js`、`cli/shape.js`、`cli/pwsh-upgrade.js` | 204 | 五个命令都是薄壳且行为一致：未知子命令退 2、配置或读取失败退 1、`--json` 与文本共用同一判据。`smoke` 在记录关闭时退 1 并说明原因，`record` 为 null 与缺失同样处理；`usage` 刻意不输出 token/金额列（注释写明本插件没有 token 计量，那样只是把估算伪装成测量）；`pwsh-upgrade` 把 SIGINT 映射成退出码 130 并提示「取消可能撤不回已启动的安装器」 |
 ## 已定向证伪（结论：均非缺陷）
 
 | 怀疑 | 实测 |
@@ -94,6 +98,7 @@
 - `b6841db0` `publication/ptc.js` 的 `releaseFile` 两段 try 分离（revoke 抛错曾跳过 dispose，文件 API 永久不可用）
 - `cli/pending-scratch.js` 把目录测量移到归属校验之后：原先 `planPendingSweep` 先 `directoryBytes(record.scratch)` 再判断路径归不归自己，一条形状合法但指向大目录的回执会让每次清扫都递归走一遍必然被拒绝的树。现在未通过校验的条目 `measuredBytes`/`files` 记 0，新增断言 26/27（根外目录判 unverified、且不被测量）
 - `execution/call-effects.js` 补 `dryRun` 分支：`write_file`／`edit_file`／`replace` 的 worker 都接受 `#[serde(default)] dry_run`（wire 名 `dryRun`），dry run 不写盘，但此前一律按写处理，失败时把「什么都没改」报成 `effectState: unknown`，让模型去复查一件从未发生的事。连带三条测试：三个工具 `dryRun:true` 判不写、`dryRun:false` 判写、snake_case 与无 dry-run 的工具保持判写
+- `99999f25` `resident watch` 不再把 parent 快路径显示成 `ONE-SHOT`。快照有三种快路径取值，`renderHealth` 早已修过两态映射，`resident-watch.js:38` 却仍是「是 resident 否则 ONE-SHOT」，于是同一个 `path: "parent"` 被状态命令叫 `parent shell`、被实时视图叫 `ONE-SHOT`——两个界面互相矛盾，且方向相反（一个说没启用、一个说走了慢路径）。判定收敛到 `shape.js` 的 `channelPathKind`，两个渲染器共用；变异锚点随之移到该函数，`--only resident-parent-shown-unused` 仍 caught；导出面预算按测试要求在同一次改动里 973→974
 - 此前 48 条见 `git log`，含凭据缓存祖先链指纹、锚点 `stat` 校验、分页预算统一契约、`repeatDigest`、错误码补齐 38→44 等
 
 ## 发现但未改（附理由）
@@ -122,7 +127,7 @@
 | `presets/` | 9 | 1 053 |
 | `panel/` | 7 | 1 064 |
 | `shells/` | 29 | 4 483 |
-| `cli/` | 10 | 1 142 |
+| `cli/` | 2 | 545 |
 | `discovery/` | 10 | 645 |
 | `adapter/` | 8 | 500 |
 | `components/` | 16 | 708 |
