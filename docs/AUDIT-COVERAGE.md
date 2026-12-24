@@ -130,6 +130,12 @@
 | `adapter/dsh/host-floor.js` 106 | 下限从本包 `package.json` 的 `engines.dsh` 读，不复制到代码；只取第一个 `>=x.y.z` 作为下限，无下限则不检查；版本号解析用严格 semver 正则，解析不了的版本按「无法证明低于下限」放行（读数不明时放行，与「不猜」一致）；`precedes` 完整实现 semver 优先级：数字标识符按数值比，数字低于字母数字，前缀相同则短的更低 |
 | `adapter/dsh/host-capabilities.js` 141 | 宿主形状读取的**唯一**入口：`hostShape` 探 `executable`/`get`/`getAll` 三个函数是否存在，其余模块一律经它判断，0.2.x→0.3.0 的三处升级事故就是各自直读造成的。`matchesDefinition` 有两处方向相反的兜底且都是故意的：`toolSet === undefined` 或宿主无 `executable` 时返回 `true`（没工具集就无从证明不一致，且作用域/选择/退休检查已经决定这次调用），而 `executable()` 抛错时返回 `false`（能调却调坏了，属异常，宁可拒绝）。`projectedNames` 不拿 `getAll()` 冒充 `schemas()`——entries 与 bindings 是两个问题 |
 
+| `consumer/identity.js` 121 | 三源按「离运行中的 Agent 多近」排序：`agentPresets.composedPreset` → `sessionData` 记录的选中值 → `sessionProjections`。**故意不读会话头**（F306）：头里是创建时的 preset，而决定 OPS 模式的是最后一次 `agent-preset/selected`；答错会 mount 一个该 Agent 已经不在跑的模式，「错误的工具面比没有更糟」。`sessionData` 还要求 `meta.error !== true`；`reported` 按 session 去重，所以热谓词里只记一次，且 `none` 也记（没有活的来源本身就是症状） |
+| `consumer/options.js` 89 | 未知键直接报错；`profile` 用 `Object.hasOwn(profiles, …)` 而不是 `in`——这样 `constructor`/`toString` 不会被当成合法 profile。`hidePwsh = boolean && shell`（shell 关掉就谈不上隐藏）；PTC 下拒绝 `denyCredentialReads`（PTC 恒有凭据边界）、拒绝 `!files`、拒绝 `extraGuidance`、拒绝 `residentNames`、拒绝 `disclosurePolicy`，都是「该选项对这个呈现方式不适用」而非静默忽略 |
+| `consumer/registry.js` 44 | `integrationFor` 就近取祖先链上**最后**一条同 preset 的绑定；同作用域重复占用同一 preset 直接抛错，要求先 dispose 再重配；`allows` 用 `integrationFor(...) === config` 做身份比较，所以被替换的旧 row 自动失效 |
+| `consumer/mount.js` 90 | 外壳槽位的执行器没解析出来时 `bashUnavailable` 置真并传给替换层的 `keepOfficial`，于是**不会**隐藏它本该替代的官方工具（#962，否则模型被告知去用的对手工具根本跑不了）；Bash 指引的额外段落 `withExtra` 在「正常」和「不可用」两条分支上各拼一次且只拼一次；拒绝类行为（长 sleep、程序暂停）独立于 `promptPolicy` 挂载——关掉路由文字不该顺手把五秒等待重新放行 |
+| `consumer/replacements.js` 38 + `gates.js` 9 + `types.js` 1 | 隐藏官方工具需同时满足配置项、开关、且**没有 pwsh7 链接**（`!pwsh7Link`）——没有可替代的 Bash 就不隐藏 PowerShell；`ptcFileTargets` 只在对手真能被服务时（PTC 常驻 API，或可被 loader 选中的 API）才隐藏官方工具，隐藏理由与「能不能真的用上」绑定 |
+
 ## 未覆盖（诚实清单）
 
 按行数降序。**这些文件没有逐行读过**，只参与了下节的模式扫描。
@@ -145,11 +151,9 @@
 | `panel/` | 0 | 0 |
 | `shells/` | 29 | 4 483 |
 | `discovery/` | 0 | 0 |
-| `adapter/` | 5 | 147 |
 | `components/` | 16 | 708 |
 | `capabilities/` | 11 | 423 |
 | `tui/` | 4 | 415 |
-| `consumer/` | 7 | 392 |
 | `download-guard/` | 2 | 373 |
 | `niubash/` | 4 | 348 |
 | `review/` | 4 | 226 |
