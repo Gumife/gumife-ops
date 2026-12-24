@@ -11,7 +11,7 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkDrift, hostPresetPath, hostRoot, hostRootInstruction, readHostPreset } from '../lib/presets/preset-sync.js';
+import { checkDrift, derivedDrift, hostPresetPath, hostRoot, hostRootInstruction, readHostPreset, readHostVersion } from '../lib/presets/preset-sync.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -46,7 +46,9 @@ catch (error) {
     process.exit(1);
 }
 const host = await readHostPreset(packages);
-const verdict = checkDrift(presetText, host === null ? null : host.sha);
+const verdict = host === null
+    ? checkDrift(presetText, null)
+    : derivedDrift(presetText, host.text, await readHostVersion(packages));
 
 if (verdict.status === 'match') {
     if (!quiet)
@@ -65,6 +67,17 @@ if (verdict.status === 'missing') {
 if (verdict.status === 'unrecorded') {
     console.error('the preset records no source sha256; run npm run preset:sync');
     process.exit(2);
+}
+if (verdict.status === 'stale-version') {
+    console.error('the preset body is current but records upstream version ' + verdict.recordedVersion
+        + '; the host now reports ' + String(verdict.upstreamVersion ?? 'unknown'));
+    console.error('run: npm run preset:sync (then review git diff presets/)');
+    process.exit(1);
+}
+if (verdict.status === 'local-edit') {
+    console.error('the derived preset was edited by hand; its header still records the installed source');
+    console.error('run: npm run preset:sync (then review git diff presets/)');
+    process.exit(1);
 }
 console.error('preset drift detected');
 console.error('  recorded', verdict.recorded);

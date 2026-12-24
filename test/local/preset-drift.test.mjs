@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
-    rebrandPreset, composePresetFile, recordedSourceSha, checkDrift,
+    rebrandPreset, composePresetFile, recordedSourceSha, checkDrift, derivedDrift, sha256,
     PRESET_ID, PRESET_ROW_ID,
 } from '../../lib/presets/preset-sync.js';
 
@@ -99,4 +99,20 @@ test('the check script separates drift from a missing host', async () => {
     assert.match(source, /process\.exit\(2\)/);
     assert.match(source, /preset:sync/);
     assert.match(source, /drift check skipped/);
+});
+
+test('a hand-edited body is not a match even when the header is intact', () => {
+    const body = rebrandPreset(HOST);
+    const live = sha256(HOST);
+    const expected = composePresetFile(body, live, '1.2.3');
+    assert.equal(derivedDrift(expected, HOST, '1.2.3').status, 'match');
+    const tampered = expected.replace('order: 6', 'order: 7');
+    assert.notEqual(tampered, expected, 'the fixture edit has to change a byte');
+    assert.equal(recordedSourceSha(tampered), live, 'the header keeps the installed source sha');
+    assert.equal(derivedDrift(tampered, HOST, '1.2.3').status, 'local-edit',
+        'a body edit under an intact header is not "in sync"');
+    const staleVersion = composePresetFile(body, live, '0.9.0');
+    assert.equal(derivedDrift(staleVersion, HOST, '1.2.3').status, 'stale-version',
+        'an older recorded version is a stale record, not an edit');
+    assert.equal(derivedDrift(expected, HOST + '\n# extra\n', '1.2.3').status, 'drift');
 });

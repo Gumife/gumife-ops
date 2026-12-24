@@ -103,6 +103,8 @@
 - `99999f25` `resident watch` 不再把 parent 快路径显示成 `ONE-SHOT`。快照有三种快路径取值，`renderHealth` 早已修过两态映射，`resident-watch.js:38` 却仍是「是 resident 否则 ONE-SHOT」，于是同一个 `path: "parent"` 被状态命令叫 `parent shell`、被实时视图叫 `ONE-SHOT`——两个界面互相矛盾，且方向相反（一个说没启用、一个说走了慢路径）。判定收敛到 `shape.js` 的 `channelPathKind`，两个渲染器共用；变异锚点随之移到该函数，`--only resident-parent-shown-unused` 仍 caught；导出面预算按测试要求在同一次改动里 973→974
 - 此前 48 条见 `git log`，含凭据缓存祖先链指纹、锚点 `stat` 校验、分页预算统一契约、`repeatDigest`、错误码补齐 38→44 等
 
+- `lib/presets/preset-sync.js` 的漂移判据只看头部记录的宿主 sha256，看不到正文被手改：头部的 `# Source sha256` 不变而正文被改，`checkDrift` 仍返回 `match`，`npm run preset:check` 于是对一份不再等于宿主的派生预置报「in sync」——与该脚本自称的用途直接矛盾。实测复现（把正文改成 `HAND-EDITED` 仍得 `match`）。新增 `derivedDrift(presetText, hostText, upstreamVersion)`：先按旧判据分 `missing`/`unrecorded`/`drift`，`match` 时再整份重新生成比对，只有正文不同报 `local-edit`、只有记录的上游版本落后报 `stale-version`（两者处置相反，不能合并）。脚本改用新判据并对两种情形各给一条处置说明；导出面预算 974 → 975。连带三条断言：正文手改判 `local-edit`、版本落后判 `stale-version`、宿主正文变化仍判 `drift`
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |

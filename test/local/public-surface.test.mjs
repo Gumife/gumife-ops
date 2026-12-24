@@ -58,7 +58,9 @@ import { test } from 'node:test';
  * importing a feature). Both are moves, not new surface. Raised by one for
  * `DEFAULT_OUTPUT_BUDGET_BYTES`: the worker's default page budget and its hard ceiling were the
  * same number, and telling them apart needs a second exported constant that callers can pass. */
-const BUDGET = 974;
+// 974 -> 975: lib/presets/preset-sync.js exports `derivedDrift`, the check script's only way to
+// see a hand edit under an intact header. Named here because it is the surface the test guards.
+const BUDGET = 975;
 const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 const DECLARATION = /^export\s+(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_$]+)/gm;
 
