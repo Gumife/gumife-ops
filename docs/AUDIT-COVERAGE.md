@@ -205,6 +205,19 @@
 
 `runtime.js` 一处小瑕疵记录未改：`preview()` 没有 epoch 守卫（只有 `refresh()` 有），两个快速预览中慢的那次会把界面上的 plan 覆盖成旧的。服务端 `executePlan` 会重新 `preview` 并比对指纹，旧 plan 执行时必被 `stale` 拒绝，所以不会做错事，只是界面可能显示用户最后一次没有请求的预览。
 
+## 第 42 轮：components/ 与 tui/ 全目录关账
+
+`components/` 16 文件 708 行、`tui/` 4 文件 415 行全部读完，**无缺陷**。
+
+值得记的实现判断：
+
+- `components/delivery-gate/index.js`（377）是整个目录唯一有实质逻辑的文件，也是本插件最长的单一决策链。它把「一次 turn-stopping 观察」拆成九种互斥结论，每种都写台账：`skipped`（无工作区/无脚本）、`unchanged`（脚本+git 摘要未变）、`throttled`（`minGapMs` 内且失败未移动）、`pass`、`cancelled`、`broken`（解释器缺失 127 或超时）、`fail`（分 `steered` 与 `budget-spent`）。三处「不扣预算」是有意的：取消不是模型的失败、`broken` 是仪器坏了而不是工作区坏了、换 turn 即重置预算。锁在第一个 `await` **之前**取得，`finally` 兜底释放。
+- `components/download-guard/index.js`（45）：只在 `script_path` 为空时检查 `command`——文件内容不在这次调用里，读不到就不猜；检测器抛错一律 `next()`，检测 bug 不能拦住无关命令。
+- `components/tui/index.js`（67）：`register()` 返回的不是函数就当成「宿主拒绝了 v1 API」，把已建的两个 store 一起 dispose 并记台账，不让一次降级漏成静默的半挂载。
+- `tui/result.js`（58）：宿主说失败但事实显示 `completed`/`planned` 时，结论降级为 `unconfirmed`——「已返回不等于业务成功」这条原则在数据层也执行，不只是文案。
+- `tui/activity.js`（155）：`event.seq` 单调递增守卫；会话 LRU 用 `delete`+`set` 把命中项移到尾部；`active` 达上限时只标 `limited` 并丢弃新调用，**已开始的仍能结算**；嵌套结果要求 `call.name === data.name` 才认领。
+- `tui/panel.js`（145）：`paginate` 在超长行放不下时用「工具名 · 续」续页，且 `capacity<1` 时不崩；按键处理只认 `f`/`n`/`p`/翻页/`a`，其余（含 Esc 与面板切换方向键）显式交还宿主。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
