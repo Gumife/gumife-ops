@@ -611,7 +611,7 @@
 
 ## Rust 已读记录（可由 build-rust.mjs 机械重建）
 
-每一行都写明**读了哪些行**与**文件实际行数**。`partial` 表示只读到所列范围。
+每一行都写明**读了哪些行**与**文件实际行数**。`partial` 表示只读到所列范围。本表由 `ops-coverage/gen-rust-ledger.mjs` 从映射表重建，不要手改。
 
 | 文件 | 行数 | 状态 | 依据 |
 |---|---|---|---|
@@ -630,7 +630,8 @@
 | `crates/ops-files/src/file_publication.rs` | 387 | read | read the implementation through line 297 of 387: platform create_sibling (Windows private DACL, macOS CLONE_ACL), update lock, lock_unsupported, discard_sibling; tests from 298 |
 | `crates/ops-files/src/file.rs` | 1199 | read | read the implementation through line 893 of 1199: atomic_write eight steps, symlink re-check before rename, lock_for_update, UUID-shaped debris sweep; the remainder is tests |
 | `crates/ops-files/src/paths.rs` | 396 | read | read all 396 lines: cross-platform path grammar, denials, case-insensitive overlap, traversal with reparse refusal, copy/remove rules |
-| `crates/ops-index/src/index/path.rs` | 189 | partial | read 20-145: MAX_PATH_HOPS and CycleDetected, tombstone and detached detection, is_presentable requiring the chain to reach the root |
+| `crates/ops-index/src/index/name.rs` | 749 | partial | read 1-90, 255-290, 470-510, 582-591 of 749: two byte arenas where a name whose raw equals folded is stored once behind a tag bit, NUL terminator bounding cross-name scans, dedup by raw bytes with refcount, release zeroes the bytes so dead names vanish from folded scans, same-name chain must be unlinked first (panics in every profile), compaction needs garbage x4 over an 8192-byte floor, append asserts the 2 GiB offset ceiling |
+| `crates/ops-index/src/index/path.rs` | 189 | partial | read 20-145 of 189: MAX_PATH_HOPS and CycleDetected, tombstone and detached detection, is_presentable requiring the chain to reach the root |
 | `crates/ops-index/src/index/volume.rs` | 862 | partial | read 1-727 of 862: four invariants, record-id generation rechecks, placeholder parents, tombstone rules |
 | `crates/ops-index/src/lib.rs` | 101 | read | read all 101 lines: module map, deliberate deviations from the reference design, two-layer presentability |
 | `crates/ops-index/src/snapshot/format.rs` | 685 | read | read all 682 implementation lines of 685: 76-byte header with two CRCs, section bounds without overflow, capacity capped at 4096, eleven coded errors |
@@ -647,7 +648,7 @@
 | `crates/ops-results/src/store.rs` | 288 | partial | read 1-199 of 288: exclusive lock, temporary namespace, validate_id, generation retention, atomic save |
 | `crates/ops-search/src/candidates.rs` | 675 | read | read all 672 implementation lines of 675: three outcomes, walk-ordered revalidation, (dev,ino) identity, directory revalidation, parent-listability split for EACCES |
 | `crates/ops-search/src/glob.rs` | 555 | read | read all 432 implementation lines of 555 (tests from 433): 256/512 alternative budgets, class and brace parsing, greedy star matcher |
-| `crates/ops-search/src/patterns.rs` | 301 | partial | read about 200 of 285 lines: positive and negative pattern split, delegation to glob::segments_match |
+| `crates/ops-search/src/patterns.rs` | 301 | partial | read about 200 of 301 lines: positive and negative pattern split, delegation to glob::segments_match |
 | `crates/ops-search/src/scan.rs` | 858 | partial | read about 500 of 858 lines: EnumBudget, gap versus exclusion, walk/walk_indexed equivalence, apply_batch, visit |
 | `crates/ops-search/src/search.rs` | 1080 | read | read all 138 implementation lines of 1080 (tests from 139): index gating, cursor domain rebinding, glob and grep paging, excerpt, 16-thread preload with byte and time budgets |
 
