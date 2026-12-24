@@ -969,3 +969,13 @@ panel/：`fold.js`、`collect.js`、`events.js`、`config.js`、`types.js` 全�
 shells/paths.js（522 行全读）无缺陷。要点：`isWslBashLauncher` 认 `%SystemRoot%\System32\bash.exe` 与 WindowsApps 别名是 **WSL 发行版启动器**——当成普通 bash 会把命令静默搬到另一个文件系统执行；`isShellSiblingName` 排除 `.stage-`/`.previous-`（F411：这两类名字排序高于其遮蔽的正式版本，只比名字会把未 rename 就位的暂存树当可用 shell）；`compareVersionNames` 数字按数值比、缺段按 0、预发布低于正式版；`bashRemedy` 按 `BundledCause` 取补救而不是匹配文字，`not-installed` 刻意不说 repair（issue #20 的死胡同），未映射 cause 走显式默认分支（D8 永不抛）。
 
 对照记录：`kernel/result-lifecycle.js` 的 `classifyCleanupFailure` 仍用正则匹配 error 文本（仅用于遥测桶，note 保留原文），与本仓 `bashRemedy` 的「按事实而非文字分支」不一致，属个别例外，未改。
+
+## shells/ 第一批（第 150–157 轮）
+
+已读无缺陷：`paths.js`(522)、`persistent-bash.js`(260)、`resident-bash.js`(196)。
+
+paths.js：`BundledCause` 四值域，补救由事实决定而非匹配 detail 文本；`bundledShell` 只在未命中时带 cause；布局顺序只在一处定义；`isSpawnableFile` 用 lstat 且任何错误返回 false。
+
+persistent-bash.js：遮蔽链 URL→Auth→Flag→Assignment，`SECRET_ASSIGNMENT` 前缀改为可选修过一次真实泄漏；`clipHead` 处理代理对截断；池键含文件身份且每次调用重读；父进程死亡返回 unsupported: parent-died 而非残缺结果；parentBroken 记 cause 并 10 分钟衰减。
+
+resident-bash.js：解释器启动崩溃按二进制记忆 10 分钟；手写 input 而非走 workerEnvelope（后者钳 10 分钟会提前结束后台作业）；spill 文件名刻意模仿宿主形状。
