@@ -54,6 +54,22 @@
 | `execution/resident-client.js` | 296 | 无缺陷。`foldCounters` 在 `close()` 之前把累计值并入 `carried` 再丢弃 resident，所以 `poolCounters` 不会重复计数；`entry.probing` 不会被污染成 rejected promise——`readCapability`／`probeCapabilities`／`writeCapability`／`binaryFingerprint` 四者都自己吞异常，无抛出口；`stats.restartLimit` 是计数（`resident.js:214` 处 `+= 1`）不是配置上限，否则 `:264` 分支会恒真 |
 | `execution/jobs.js` | 240 | 无缺陷。权威链在每个 `await` 之后重查 `admission()`；`:144` 再次 `policyService.resolve` 并用 `sameAuthority` 比对，变了就按新策略重新判定或报 `authorityChanged`；`requiredModeFor` 用 `canonicalAnchor` 消解符号链接后再判包含；`args.root` 必须是绝对路径；read-only 下只放行 `result.page`；`credentialPath(operationRoot)` 只是廉价早筛，真正的 `deny_roots` 随信封下发由 worker 执行；resident 池仅在未受限时启用（`enabled: confined === undefined`），因为沙箱按调用包装 argv，池化进程无法携带逐调用约束 |
 
+| `execution/runtime.js` | 123 | worker 定位的唯一决定点：只有 `ENOENT`／`ENOTDIR` 算「没找到」，EACCES 之类直接抛错，不用一句 unavailable 盖住；非普通文件跳过；POSIX 缺执行位直接抛并给出 chmod 建议（从不自己改权限）；只有路径等于推导出的包内位置才校验回执，否则 `console.warn` 明说不经验证；最终失败把每个候选与「不做 ACL 修复、不走 shell 兜底、不自动下载」一起写出 |
+| `execution/provenance.js` | 65 | 回执三事实（target/executable/sha256）必须精确相等；版本失配时不默认放行，要求 `accepted_for`+`upstream_version`+非空 `note` 三件齐全，且 `accepted_for` 必须等于当前包版本，所以下一次版本号变更会让门自动变红；`buildReceipt` 只覆盖构建测得的五项，手写事实（upstream、toolchain、note）在每次 stage 后存活 |
+| `execution/protocol.js` | 118 | 预算常量单一来源，并写明测量依据（985 KB 文件 32 KiB 44 次 / 128 KiB 11 次、字符总量差 <2%）；索引缓存目录先查后改：已存在的符号链接直接拒绝（因为 `chmod` 会跟随链接），mkdir 后重查 leaf，最后 `realpath` 必须等于 `<home>/dsh-ops/index-cache`；任何失败返回 `null`，索引永远是优化不是搜索的前提；`workerEnvelope` 对组件名、非有限数、≤0、>2^31 全部抛 TypeError，并把预算 `Math.min` 到 `MAX_WORKER_TIMEOUT_MS` |
+| `execution/next-step.js` | 25 | 按码给下一步而不是一律「修正请求」，超时明说「执行器是健康的、只是预算用尽」；`effectState==='unknown'` 优先于错误码 |
+| `execution/boundary.js` | 17 | `record` 排除数组；`errorDetail` 折叠空白并硬截 400 字符，避免把宿主错误原样灌进工具结果（注释记下「不这么做时错误被压成裸 EXECUTOR_UNAVAILABLE」） |
+| `execution/capability-cache.js` | 115 | 探针是一次真实 spawn（约 450 ms），结论按二进制 sha256 缓存，换二进制才重探；`MAX_ENTRIES=8` 按插入序淘汰（注释记下同毫秒并列曾误删刚写入的那条）；读侧「字段缺失 ≠ 否」——旧条目必须重问，否则命令通道在该二进制生命周期内永久退化；写侧同样只在 `bash` 明确 true/false 时才落字段；测试进程与 `DSH_OPS_CAPABILITY_CACHE=off` 都不落盘 |
+| `execution/wsl-paths.js` | 71 | 只转换有文档记录的路径槽位（grep 文本里可能有任意 POSIX 路径）；`unwrapCursor` 要求长度 ≤254 且前缀 36 字符精确匹配，内部再用 `s1:` 五段正则验证；`wrapCursor` 写完立刻反解一次，不合法就抛；`toWindows` 拒绝反斜杠与 NUL；`inlineWslResult` 只要出现截断标记就要求走回 Windows 存储 |
+| `execution/wsl-worker.js` | 143 | 续读游标带 `w1:` 前缀即视为「绑定在 WSL 后端」，换后端必须重开有界请求而不是重放；`exitCode===124`／`interrupted`／`!sameAuthority()`／`lossy`／非零退出各自映射到不同错误码，一个都不重放；超出宿主预算且未 pin 的才允许回落宿主一次性路径 |
+| `execution/parent-smoke.js` | 233 | 用与功能完全相同的 spec（argv、cwd、pipe stdio、graceMs 1000）探测父壳，未存活时记录退出码/信号/首批字节；`MARKER` 无 `g` 标志所以每次都从头匹配；临时目录在包根建失败才退到 `os.tmpdir()`，且只在真正进入 frame 阶段后才创建，三条提前返回路径都不会留目录；`mountParentSmoke` 每个挂载只探一次、写一份记录、永不导致启动失败 |
+| `execution/call-effects.js` | 26 | 本轮修正：补上 `dryRun` 分支（见「已修」）。`result:page`、`batch:plan` 之外默认按写处理，缺失形状从不报安全 |
+| `execution/read-files.js` | 35 | 兼容官方 `read` 的形状：没给 `files` 数组时才把 `path`／`file_path`（+offset/limit）折成单条；两者都给且不一致就报错；路径含 NUL 拒绝；`offset/limit` 为 null 时删除该键而不是传 null |
+| `execution/settlement.js` | 55 | 退出码 124 与其它非零分开：124 且会写 → `RESULT_UNKNOWN`+unknown；124 且只读 → `TIMEOUT`+none；其它非零同理二分。stderr 保留 500 字符（头 100 + 尾 400），`lossy` 时附「收集窗口已丢弃前导字节」并优先指向 spill 文件 |
+| `execution/spawn-trace.js` | 65 | 追踪超过 512 KiB 就轮转成 `.1`（Windows 上 `renameSync` 会覆盖旧代，无需预删，注释带实测）；任何追踪失败都吞掉，绝不让观测行为变成调用失败 |
+| `execution/batch-advice.js` | 71 | 原生预检对所有重叠只回一句固定话，宿主据此指出具体是第几条操作与谁冲突；路径比较与 Rust 侧 `overlaps` 同规则（转小写、相等或嵌套）；只在 `PATH_RESTRICTED` 且消息含该固定句时改写，其余原样透传——「猜一句」比泛化句子更糟 |
+| `execution/monitored.js` | 83 | 只有 `batch` 走宿主作业，其余文件工具直达；作业仍在 running/stopping 时**不** `remove`（否则活作业从宿主列表消失）；`jobs.start` 不可用时回落前台并记一条台账；文件工具自己不重复记账（它们已在 `files.js` 记）；用量行只记计数与字符数，明确声明没有 token 计量 |
+| `execution/spill.js` | 122 | `estimatedTokens` 按 ASCII/4 + 非 ASCII 各 1 计算，修正了「CJK 回执被低估最多 4 倍」（29 000 汉字≈21 000 token）；只有行状结果（有 `items` 且 >5 行）才落盘，已有 `reference` 的不落（否则同一批行有两条取用路径，其中一条会随会话临时目录回收失效）；落盘走会话私有 spill 目录而非写入栅栏目录；回执的 `nextOffset`/`nextIndex` 按实际展示的 5 行重算，不再沿用 worker 的游标（否则调用方会静默跳过被丢弃的行）；任何失败原样返回 |
 ## 已定向证伪（结论：均非缺陷）
 
 | 怀疑 | 实测 |
@@ -70,6 +86,7 @@
 
 - `990e4321` 五个模块的 `DSH_HOME` 读取统一走 `dshHome()`（空串曾变成相对路径）
 - `b6841db0` `publication/ptc.js` 的 `releaseFile` 两段 try 分离（revoke 抛错曾跳过 dispose，文件 API 永久不可用）
+- `execution/call-effects.js` 补 `dryRun` 分支：`write_file`／`edit_file`／`replace` 的 worker 都接受 `#[serde(default)] dry_run`（wire 名 `dryRun`），dry run 不写盘，但此前一律按写处理，失败时把「什么都没改」报成 `effectState: unknown`，让模型去复查一件从未发生的事。连带三条测试：三个工具 `dryRun:true` 判不写、`dryRun:false` 判写、snake_case 与无 dry-run 的工具保持判写
 - 此前 48 条见 `git log`，含凭据缓存祖先链指纹、锚点 `stat` 校验、分页预算统一契约、`repeatDigest`、错误码补齐 38→44 等
 
 ## 发现但未改（附理由）
@@ -81,6 +98,7 @@
 | `execution/host-smoke.js` 在 `terminate()` 抛错时直接 `return`，既不升级到 `kill()`，此后也不再观察 `handle.done` | `:244-250` | 未改。要判定这是不是漏子进程，得知道宿主 `done` 会不会 reject；仓内无该契约（`app.asar` 不是普通目录，bash 进不去），按「禁止猜测」只记录不定性。注意该步失败时 `record.ok` 必为 false，记录本身不会谎报整体通过 |
 | `execution/jobs.js:130` 用 `.catch(() => undefined)` 把 `resultStorage` 的失败吞成 `undefined`，无 `logger.warn` | `:130` | 未改。只有 `result put`／`ref://` 会因此报 `EXECUTOR_UNAVAILABLE`，其余工具照常；属于诊断缺口而非行为错误，改日志无法用测试钉住 |
 | `execution/jobs.js` 的 `runnerFailure` 分支用 `failure()` 而非 `errorResult()`，丢掉 `detailsRef`（与相邻分支不一致） | `:182-184` | 未改。该分支语义是「runner 在执行 worker 之前就失败」，此时 manifest 尚未写入，没有可供 inspect 的作业，丢 `detailsRef` 反而是对的 |
+| `dryRun` 是 Rust 层真实支持的参数，却没有任何 catalog／schema 广告它 | `grep -rn 'dry_run'` 只命中 `native/crates/*/src/*.rs`；`grep -rn 'dryRun' lib/` 只有 bash-ipc、profile-install、tui、shells，没有文件工具的 `fileParameters` 表 | 未改。把它写进发布 schema 是**功能变更**（模型会开始用一条从未被测过的路径），不属于审查范围；本轮只保证「万一被传进来，后果描述正确」 |
 | `execution/resident-client.js` 在 `needed='bash'` 且缓存里 `bash` 为 `undefined`（二进制未声明该能力）时，`capabilityVerdict` 返回 `unknown`，永不复用缓存，每次 bash 调用都多一次 `--capabilities` 探测 | `:62`、`capability-cache.js:85` | 未改。`unknown` 与 `false` 语义不同（未声明 vs 明确不支持），把 `unknown` 当 `false` 缓存会把「漏报」固化成「不支持」；代价是未声明能力的二进制每次都探一次 |
 
 ## 未覆盖（诚实清单）
@@ -90,7 +108,6 @@
 | 目录 | 文件 | 行数 |
 |---|---|---|
 | `publication/` | 2 | 1 068（`ptc.js` 只读了 40-175、218-232、259-330 约 300 行——准入与四类拒绝路径完整，装配与 rotate 段未读；`publication-ledger.js` 只读关键段） |
-| `execution/` | 16 | 1 367 |
 | `projections/` | 23 | 1 774 |
 | `ptc/` | 11 | 1 484 |
 | `client/` | 9 | 1 193 |
