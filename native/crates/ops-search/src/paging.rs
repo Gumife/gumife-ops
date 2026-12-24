@@ -281,26 +281,51 @@ pub fn finish(
     if !complete {
         output["nextAction"] = json!(if scan.stopped == Some(TruncatedBy::RowLimit) {
             "Stopped at the requested row limit (exactTotal=false). matchedObserved is a lower bound; no stable continuation is available. Start a fresh query with exactTotal=true for totals, resolving any reported scan gaps. If a line is only partly displayed, read its suffix with view=hex from offset = matchByte / 16 + 1 (floored, so the row begins at or before the match and the landing point is not 16-byte aligned).".to_string()
-        } else if scan.stopped.is_none()
-            && !skip_reasons.is_empty()
-            && skip_reasons
-                .keys()
-                .all(|reason| matches!(reason.as_str(), "oversized" | "invalid-encoding"))
-        {
-            // A file above the per-file cap is skipped wherever it sits, so "narrow the path"
-            // cannot recover it: name the cap and the reader that does stream instead.
+        } else {
+            // Composing the advice from a reason *class* keeps it truthful as the vocabulary
+            // grows: a new skip reason can only ever lose the "narrow the path" advice, never
+            // inherit it by accident. Only a budget limit is undone by searching less.
+            fn reason_class(reason: &str) -> &'static str {
+                match reason {
+                    "time-limit" | "byte-limit" | "file-limit" | "depth-limit"
+                    | "entry-limit" => "budget",
+                    "oversized" | "invalid-encoding" => "unsearchable",
+                    "excluded" | "credential" | "symlink" | "pattern" | "prefix"
+                    | "unsupported-entry" | "non-utf8-path" => "policy",
+                    _ => "unreadable",
+                }
+            }
             let detail = skip_reasons
                 .iter()
                 .map(|(reason, count)| format!("{count} {reason}"))
                 .collect::<Vec<_>>()
                 .join(", ");
-            format!(
-                "{} file(s) were not searched ({detail}). Files above the {} MiB per-file search cap are not searched, and a file that is not valid UTF-8 cannot be matched as text; narrowing the path cannot include them. Read one directly with inspect_local_file (it streams) or exclude it. No stable continuation is available for an incomplete traversal.",
-                scan.skipped,
-                MAX_FILE_BYTES / (1024 * 1024),
-            )
-        } else {
-            "Narrow path to a smaller readable subdirectory and start a fresh query. Check skipReasons for exclusions and scan gaps. No stable continuation is available for an incomplete traversal.".to_string()
+            let has = |class: &str| {
+                skip_reasons
+                    .keys()
+                    .any(|reason| reason_class(reason) == class)
+            };
+            let mut parts = vec![format!(
+                "{} file(s) were not searched ({detail}).",
+                scan.skipped
+            )];
+            if has("budget") {
+                parts.push("Narrow path to a smaller readable subdirectory and start a fresh query: the traversal stopped at its budget, so less work reaches further.".to_string());
+            }
+            if has("unsearchable") {
+                parts.push(format!(
+                    "Files above the {} MiB per-file search cap are not searched, and a file that is not valid UTF-8 cannot be matched as text; narrowing the path cannot include them. Read one directly with inspect_local_file (it streams) or exclude it.",
+                    MAX_FILE_BYTES / (1024 * 1024),
+                ));
+            }
+            if has("policy") {
+                parts.push("Some names are excluded by glob, hidden-file, credential or symlink policy, which is independent of the starting path.".to_string());
+            }
+            if has("unreadable") {
+                parts.push("Some entries could not be read; a different starting path does not make an unreadable entry readable, so check its permissions instead.".to_string());
+            }
+            parts.push("No stable continuation is available for an incomplete traversal.".to_string());
+            parts.join(" ")
         });
         if !scan.gap_examples.is_empty() {
             output["nextAction"] = json!(format!(
