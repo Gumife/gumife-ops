@@ -1267,3 +1267,21 @@ const f = await tools.ops_grep({ path: dir, pattern: 'nextOffset', outputMode: '
 **新线索（超出被审仓库）**：我在工具返回里看到的 `requestId`、`sandbox`、`resolvedFrom`、`cwdSource` 等字段，**不是插件 Rust 输出的一部分**——是上层 SDK 适配器加的。既然插件内部五层都排除了，空页最可能产生在**适配器**：它按预算裁剪页面时，把「请求末页」判定成「没有内容」，同时把 `omitted` 写成 0。
 
 **含义**：这个缺陷可能不属于 `dsh-ops`，而属于把 `ops_*` 暴露给我的那一层。要证实只需在同一环境里直接调 worker（绕过适配器）读同一个文件；若 worker 返回 3 行，则结论成立。这一步我没有做——它需要手工构造 NDJSON 帧，超出剩余轮次。
+
+### `ops_grep` 空页：收窄到输出预算分支（第 253 轮，有数字证据）
+
+同一目录、同一 `outputMode=content` 的两次调用：
+
+| 模式 | matched | skipped | nextOffset | items | truncated | status |
+|---|---|---|---|---|---|---|
+| `nextOffset` | 114 | 0 | 100 | **0** | true | error |
+| `nextOffsetX`（不存在的串） | 0 | 0 | 0 | 0 | true | error |
+
+对照：早先 `matched=59` 时同模式正常返回条目。**结论：命中数一多，输出预算在第一条被接纳之前就耗尽**。
+
+代码位置 `native/crates/ops-search/src/paging.rs`：
+- `:181` `remaining = budget.saturating_sub(8192 + self.bytes)`；
+- `:183` 若 `size <= remaining` 为假 → `:193` `self.output_cut = true`，此后所有条目被 `:178` 直接丢弃；
+- `:198-214` 的「保留前缀」兜底在 `remaining` 极小时 `end` 归零，一个字符也放不进，`push` 永不执行。
+
+**缺陷定性**：预算耗尽时应当返回「已有条目 + 明确的 `truncatedBy: output-budget` 诊断」，而不是「`items: []` + 只有 `truncated: true`」。读者无法从空页区分「没有命中」和「预算不够」。这一点与 `AUDIT-REPORT.md` 里记的 `ops_inspect_local_file` 空页是**两个不同缺陷**，不要混为一谈。
