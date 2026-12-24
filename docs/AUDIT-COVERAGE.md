@@ -979,3 +979,14 @@ paths.js：`BundledCause` 四值域，补救由事实决定而非匹配 detail �
 persistent-bash.js：遮蔽链 URL→Auth→Flag→Assignment，`SECRET_ASSIGNMENT` 前缀改为可选修过一次真实泄漏；`clipHead` 处理代理对截断；池键含文件身份且每次调用重读；父进程死亡返回 unsupported: parent-died 而非残缺结果；parentBroken 记 cause 并 10 分钟衰减。
 
 resident-bash.js：解释器启动崩溃按二进制记忆 10 分钟；手写 input 而非走 workerEnvelope（后者钳 10 分钟会提前结束后台作业）；spill 文件名刻意模仿宿主形状。
+
+## 覆盖口径更正（第 235 轮）
+
+此前对外报的「JS 287/287 = 100%」**不成立**，须撤回。
+
+- `ops-coverage/manifest.csv`：287 行全部非 unread。它的 `check.mjs` 只校验「该文件在 `docs/AUDIT-COVERAGE.md` 正文里被提到过」，**不校验读过多少行**。
+- `ops-coverage/js-ranges.csv`：记录每个文件实际读过的行区间，现有 **84 行**。
+
+两者相差约 200 个文件：它们被记为 read，但证据只是「台账提过一次」，多数来自只读 10–90 行的定向核查。**可核对的口径是 js-ranges 的 84/287。**
+
+规则（此后一律照此说）：报覆盖率只引 `js-ranges.csv` 的行数与区间；`manifest.csv` 只用于「是否被提及」，不得单独作为覆盖证据。
