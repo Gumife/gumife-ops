@@ -1118,3 +1118,27 @@ resident-bash.js：解释器启动崩溃按二进制记忆 10 分钟；手写 in
 同时它说明结果**不是** `bounded()` 直接产出的：`bounded` 会算出 `omitted = 123`。所以某处把 `total` 以 0 参与判定（得出 `complete: true`），随后又被 `facts` 或包装层改写成 123。JS 侧没有对应的合成逻辑（全仓 `omitted` 只出现在 TUI/摘要展示中），因此仍在 native 侧，**具体行未定位**。
 
 结论：`limit >= 行数` → 空页且字段自相矛盾，可复现、影响所有“读到文件尾”的调用。修它需要改 native 侧并重打 worker 载荷。
+
+### 端到端复现：按插件自己的续读建议读，必然拿到空页（第 244 轮）
+
+`projections/ptc/continuation.js:92-96` 会把续读的 `limit` 加宽到「剩余全部行数」：
+
+```js
+const remaining = data.lineCount - cursor + 1;
+const limit = Math.max(given, Math.min(remaining, CONTINUE_LIMIT_CAP));
+```
+
+于是建议的请求**正好落在文件最后一行**——而 `inspect_local_file` 在 `limit >= 行数` 时返回空页（见上节）。实测（`file_output.rs`，123 行）：
+
+```
+第 1 页  offset=1,  limit=60 → 60 条, nextOffset=61, lineCount=123, partial
+建议续读 offset=61, limit=63   （61+63-1 = 123 = 末行）
+第 2 页  offset=61, limit=63 → 0 条, total=123, omitted=0, complete=true
+```
+
+**后果**：模型按插件的指引翻页到一个文件的末尾时，得到「空且已完成」，于是认为剩下没有内容。任何分页读完长文件的路径都会在最后一页丢内容。
+
+**修法（按优先级）**：
+1. 根部仍是 `inspect_local_file` 的越界空页（native 侧），修它需要重打 worker 载荷并更新 `provenance.json` 的 sha256；
+2. 仅在 JS 侧把建议的 `limit` 收一行（`remaining - 1`）是**坏补丁**：下一轮仍会落到末行，只是把问题推迟一页，不应采用；
+3. 两种修法都要先补一条断言：`offset + limit - 1 == lineCount` 时必须返回 `lineCount - offset + 1` 行，而不是 0 行且 `omitted=0`。
