@@ -1319,3 +1319,13 @@ const f = await tools.ops_grep({ path: dir, pattern: 'nextOffset', outputMode: '
 **测试**：`test/local/continuation-limit.test.mjs` 新增 3 条（两边界 + 一条「末行前一行仍应续读」）。变异验证：撤掉守卫 6 pass / 2 fail，恢复 8 pass / 0 fail。
 
 **生效条件**：JS 层改动，需重启 DSH 才生效（等用户口令）。
+
+### 重启后实测（2026-12-25，已生效）
+
+| 用例 | 修复前 | 修复后实测 |
+|---|---|---|
+| 104 行文件 `limit=104`（正好压末行） | 0 行 / `complete:true` | **104 行 / `complete:true`** |
+| 230 行文件 `offset=224, limit=100` | 空页 | **7 行（224-230）/ `complete:true`** |
+| 230 行文件 `offset=223` 续读 | — | `completed` / 无续读 / `omitted:0` |
+
+字节预算截断时（`limit=230` → 223 行）出现 `total - rows - omitted = -1`，初看像 off-by-one。**核查后不是缺陷**：第 223 行是部分返回（`truncatedInLine:true`，542/640 字节），`omitted=8` 含「1 行部分 + 7 行未到」，`nextOffset=223` 正是这一行的续读点；其余 5 组（120/150/200/210/220）差值均为 0。**不要照 -1 去改。**
