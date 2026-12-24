@@ -103,12 +103,8 @@ ok('only the two readable settled records are counted', report.settled === 2, St
 ok('it reports the foreign record separately', report.legacy === 1, JSON.stringify({ legacy: report.legacy }));
 ok('it reports what is left', report.pending === 3, String(report.pending));
 ok('the empty directory is gone too', !fs.existsSync(emptyRoot));
-// Settling a root is a success. The inspection taken before the pending loop still said
-// `empty` (reclaimable), so the sweep used to remove the directory a second time and report
-// ENOENT as a failure on the very pass that worked.
-ok('settling a root is not also reported as a failed reclaim',
-    report.failed === 0 && report.errors.length === 0,
-    JSON.stringify({ failed: report.failed, errors: report.errors }));
+// This pass runs with apply:false, so it never sweeps: the empty-root report below is pinned
+// separately, on a pass that does. An assertion here would be true whatever the sweep does.
 ok('the settled records really left the ledger',
     !listPendingCleanup().some((entry) => entry.root === emptyRoot || entry.root === goneRoot));
 ok('the data-bearing root and its record stay',
@@ -148,6 +144,21 @@ ok('completeCleanupRoot reports whether the record is really gone',
 for (const entry of listPendingCleanup()) completeCleanupRoot(entry.root);
 setCleanupRegistryDir(undefined);
 fs.rmSync(dir, { recursive: true, force: true });
+
+// The settle loop and the sweep both see an empty root: the loop removes it and drops the record,
+// and the inspection taken before it still says `empty`, which is reclaimable. Only apply:true
+// sweeps, so only this mode can show the ENOENT that used to be reported as a failure on the
+// very pass that had just succeeded.
+{
+    const fresh = path.join(cacheDir, 'dsh-ops-results-' + 'b'.repeat(64));
+    fs.mkdirSync(fresh, { recursive: true });
+    const { registerCleanupRoot } = await import('../../lib/kernel/result-cleanup-registry.js');
+    registerCleanupRoot(fresh, { sessionHeading: 's-fresh', workspaceRoot: cacheDir });
+    const applied = runResultCacheGc({ dir: cacheDir, budget, apply: true, writersStopped: true, now: () => Date.now() });
+    ok('an applied pass that settles an empty root reports no failed reclaim',
+        applied.failed === 0 && applied.errors.length === 0,
+        JSON.stringify({ failed: applied.failed, errors: applied.errors, settled: applied.settled }));
+}
 
 console.log(`\n${failures.length === 0 ? 'PASS' : 'FAIL ' + failures.length}`);
 process.exit(failures.length === 0 ? 0 : 1);
