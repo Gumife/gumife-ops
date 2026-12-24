@@ -46,11 +46,11 @@ test('the summary counts outcomes, repeats and characters per API', () => {
 
 test('the same call is a repeat only inside the window', () => {
     const at = 1_000_000;
-    assert.equal(noteRepeat('s9', 'grep', '{"q":1}', at), false);
-    assert.equal(noteRepeat('s9', 'grep', '{"q":1}', at + 1000), true);
-    assert.equal(noteRepeat('s9', 'grep', '{"q":2}', at + 2000), false, 'different arguments are a different call');
-    assert.equal(noteRepeat('s9', 'stat', '{"q":1}', at + 3000), false, 'different API too');
-    assert.equal(noteRepeat('s9', 'grep', '{"q":1}', at + 10 * 60 * 1000 + 2000), false, 'outside the window');
+    assert.equal(noteRepeat('s9', 'grep', '{"q":1}', at).repeat, false);
+    assert.equal(noteRepeat('s9', 'grep', '{"q":1}', at + 1000).repeat, true);
+    assert.equal(noteRepeat('s9', 'grep', '{"q":2}', at + 2000).repeat, false, 'different arguments are a different call');
+    assert.equal(noteRepeat('s9', 'stat', '{"q":1}', at + 3000).repeat, false, 'different API too');
+    assert.equal(noteRepeat('s9', 'grep', '{"q":1}', at + 10 * 60 * 1000 + 2000).repeat, false, 'outside the window');
 });
 
 test('the ledger never claims a token saving', () => {
@@ -147,8 +147,8 @@ test('the repeat key is a fixed-size digest of the arguments', () => {
 test('a megabyte of identical arguments is still recognised as a repeat', () => {
     const at = 5_000_000;
     const args = '{"content":"' + 'z'.repeat(1024 * 1024) + '"}';
-    assert.equal(noteRepeat('big', 'ops_write', args, at), false);
-    assert.equal(noteRepeat('big', 'ops_write', args, at + 1), true);
+    assert.equal(noteRepeat('big', 'ops_write', args, at).repeat, false);
+    assert.equal(noteRepeat('big', 'ops_write', args, at + 1).repeat, true);
 });
 
 test('the repeat cache is keyed through that helper, not on the raw text', async () => {
