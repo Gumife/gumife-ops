@@ -798,3 +798,10 @@ ptc.js 现状：360–905 已审无缺陷，1–359 未读。
 - `changes.js`：区分 host / local 归属；畸形 host scope 返回 undefined（不匹配任何 agent）；嵌套窗口合并时任一侧为空则整体视为全局。
 - `change-batch.js`：合并 `tools/change` 突发，issue #1104 实测每次挂载 N 个工具造成 88.5% CPU；一个 tick 一次，保留最强意图（rotate 优先），dispose 取消已预订的一趟。
 
+
+### publication/deferred.js(73) 与 presentation.js(1–45)（第 33–34 轮）
+
+无缺陷。`teardownDeferred` 用**属性访问** `ctx.tools` 探测退役（在已退役 scope 上正是它抛错），而非 `ctx.get('tools')`（返回 undefined、永不抛错，用它探测永远报不出 teardown；注释记实测：两个宿主仍写下 `at reconcilePass` 行）。`deferredNote` 把栈帧放在消息前，因为台账把 `note` 截到 120 字符；帧只留文件名与行号，理由是该台账在远离本机处阅读。`presentation.js`：探测身份用精确 context 对象身份（WeakSet），深度用 AsyncLocalStorage 按执行上下文计数，避免慢探测器把后续无关变更误判为自身；`inspectPresentation` 必须携带真实 agent（`{{model}}`/`{{provider}}` 读 `context.agent?.options`，伪造会让插值抛错并漏警告，见 #954）；`tools:ptc-only` 的文本非空才是唯一判据。
+
+`publication/` 剩：`presentation.js` 46–93、`scope-owner.js`(158)、`registrar.js` 261–445，约 360 行。
+
