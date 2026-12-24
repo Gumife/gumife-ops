@@ -353,6 +353,19 @@
 1. `native.js:183` 有一行孤儿注释（`One contained reporter for every lifecycle listener in this layer (F171).`）后面紧跟着另一行注释，没有代码属于它——像是删代码时留下的标题。纯注释，不影响行为，未动。
 2. `publication-ledger.js` 的 `closedShape` 只校验了 `durationMs`；`tools`/`published`/`generation` 按原值写入，若调用方传对象会被序列化。内部调用方都传数字，且 sink 从不抛错，属于理论上的宽松而非可利用面。
 
+## 第 61 轮：kernel/result-cache-gc.js（622 行，读到 540）
+
+删除策略是本文件的核心，读到 540 行时已能确认它是「宁可不动」型的：
+
+- **只有两种状态会被删**：`empty`（根内什么都没有）与 `lock-only`（只有锁、没有快照）。`data` 状态**无条件**返回不可回收（`blocked-awaiting-authorized-purge`，另有 over-budget 与 within-age-grace 两个前置理由）——所以「删锁时另一个写者还持有它」的风险只在 lock-only 分支存在，而那一支要求调用方显式断言 `writersStopped`。头注释里那句「advisory lock 说不了持有者死活」得到了代码印证。
+- **结构校验是白名单式的**：根名 `dsh-ops-results-<64hex>`、分片 `s-<64hex>`、文件只允许 `lock` 与 `<uuid>.json|tmp`。任何一个未知名字把**整根**判成 `unknown` 并跳过，不做部分删除。
+- **删除顺序让并发写者成为失败而不是数据丢失**：先 `unlink` 已校验的快照与锁，再 `rmdir`；写者若在这期间新增文件，`rmdir` 报 ENOTEMPTY，该根被记录并跳过。
+- **`nlink !== 1` 直接判为不可信**（`inspectFile`）：同目录下一个被硬链接出去的文件不算缓存自己写的。
+- **单个卡住的根不再拖垮整趟**：连续失败上限 8，成果成功即清零。注释记了反例——旧实现遇到第一个删不掉的根就 `break`，下一趟又从同一个位置开始，于是永远零进展（L27）。
+- **`pendingRecordState` 把 `foreign` 与 `owe` 分开**：根名不匹配（老版本把 Windows 沙箱授予的 `--temp` 目录登记成了缓存根）时，可以丢弃**记录**但绝不碰**目录**——里面的文件属于创建该授权的一方。
+
+读到这里发现一处待确认项，留到下一轮：`runResultCacheGc` 的 `started = Date.now()` 用的是真实时钟，而 `reclaimDecision` 与检查走可注入的 `now`。若 `reclaimSelected` 的时长预算也这样混用，注入时钟的测试会得到与生产不同的边界行为。确认之后再决定是否算缺陷。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
