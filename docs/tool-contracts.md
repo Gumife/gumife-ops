@@ -318,6 +318,12 @@ Select allowed built-in or external capabilities for the next model step in this
 | `ERR_INVALID_ENCODING` | error | after-input-change |
 | `TABLE_PARSE_ERROR` | error | after-input-change |
 | `DOCUMENT_PARSE_ERROR` | error | after-input-change |
+| `DEADLINE_EXCEEDED` | unknown | never |
+| `QUOTA_EXCEEDED` | unknown | never |
+| `CACHE_PURGE_FAILED` | unknown | never |
+| `ARCHIVE_MEMBER_UNSUPPORTED` | rejected | never |
+| `PROTOCOL_VERSION` | rejected | never |
+| `PRELOAD_FULL` | error | never |
 | `EXIT_CODE` | error | after-input-change |
 | `UNSUPPORTED_DOCUMENT` | error | never |
 | `FILE_CHANGED` | error | after-state-change |
