@@ -103,6 +103,12 @@ ok('only the two readable settled records are counted', report.settled === 2, St
 ok('it reports the foreign record separately', report.legacy === 1, JSON.stringify({ legacy: report.legacy }));
 ok('it reports what is left', report.pending === 3, String(report.pending));
 ok('the empty directory is gone too', !fs.existsSync(emptyRoot));
+// Settling a root is a success. The inspection taken before the pending loop still said
+// `empty` (reclaimable), so the sweep used to remove the directory a second time and report
+// ENOENT as a failure on the very pass that worked.
+ok('settling a root is not also reported as a failed reclaim',
+    report.failed === 0 && report.errors.length === 0,
+    JSON.stringify({ failed: report.failed, errors: report.errors }));
 ok('the settled records really left the ledger',
     !listPendingCleanup().some((entry) => entry.root === emptyRoot || entry.root === goneRoot));
 ok('the data-bearing root and its record stay',
