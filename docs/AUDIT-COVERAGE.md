@@ -903,3 +903,13 @@ niubash-payload：inspectNiubashTree 只查元数据（挂载路径，字节在�
 provision-shells：curl 的 URL 放裸 `--` 之后（防 `-K...` 被当选项），validatePin 把 --pin 当不可信输入（segment 拒分隔符/`..`/盘符；relative 用解析到探针基准证明 extractTo 在版本目录内；webUrl 要求显式 `https://`，因为 `new URL(https:relative)` 会把 relative 当主机）；安装为 staging 内写完回执再两次 rename，失败回滚；成功后先 reclaimShellSiblings（**以回执文件为归属证据**，名字不算），再删 pin 不再指名的旧版本。
 
 观察未改：reclaimNiubashSiblings 文档称返回 newest first，实现按 readdir 顺序、.stage- 后缀是随机串，无时间排序。
+
+## cli/ 第二批（第 85–88 轮）
+
+已读无缺陷：panel(293)、report(252)、usage(28)、shape(33)、disk(51)。
+
+panel：GET/HEAD only（405 + Allow）、decodeURIComponent 包 try、NUL 直接 400、路径两道包含检查（词法 + 双方 realpath）再要求普通文件、响应全带 no-store 与 nosniff、解析失败 422 不遮蔽既有报告、/ → 302 到 panel.html。报告路径与符号链接逃逸都被拒。
+
+report：readRowConfig 走 resolveConfig 与挂载同源校验；workerReport 不 spawn，只复用 resolveWorker；ladderFor 复用 policy.js 的 ladderLevels 以免档位编号漂移；退出码「产出报告即 0，配置不可用才 1」。
+
+注释滞后于实现两处（记录未改）：host-smoke 的 DEFAULT_DEADLINE_MS=30000 而注释论证「二十秒」；panel 的 404 分支注释称「缺失与越界都回不存在」，实现却按 .. 区分 403/404。
