@@ -306,7 +306,10 @@ fn inspect_hex(args: InspectArgs, include_path: bool) -> Result<Value> {
     } else {
         json!([{"path":path,"view":"hex","offset":start,"text":text}])
     };
-    let mut value = json!({"status":"completed","phase":"verify","changed":0,"matched":matched,"skipped":start,"failed":0,"complete":end == total,"truncated":end < total,"nextOffset":end.div_ceil(16)+1,"omitted":total.saturating_sub(end),"bytesTotal":total,"revision":facts.revision,"bytes":facts.bytes,"lineCount":facts.line_count,"items":items});
+    // `status` is read before `complete`: a window cut by the byte cap or the row limit is not a
+    // finished read, and saying so only in `truncated` left the caller to notice it.
+    let mut value = json!({"status":if end < total { "partial_completion" } else { "completed" },
+        "phase":"verify","changed":0,"matched":matched,"skipped":start,"failed":0,"complete":end == total,"truncated":end < total,"nextOffset":end.div_ceil(16)+1,"omitted":total.saturating_sub(end),"bytesTotal":total,"revision":facts.revision,"bytes":facts.bytes,"lineCount":facts.line_count,"items":items});
     if end < total {
         value["truncatedBy"] = json!(truncated_by);
     }
