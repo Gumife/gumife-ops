@@ -175,6 +175,20 @@ setup `cargo test -p ops-files` passes all 33 tests.
 
 Still verify payload changes end-to-end through `test/local/`: those cases spawn the packaged
 binary, so they exercise the exe that actually ships, not just the library under test.
+**The gate does not compile Rust.** `verify.ps1`'s "repository gates" are JS-side only, so it
+stays green while `native/` fails to build. A change under `native/` therefore needs one extra
+command nobody's checklist owned before 2026-12-24:
+
+```
+set TEMP=E:\deepseek-workspace\.scratch\tmp
+set "SDK=E:\VS\sdk-libs\Windows Kits\10"
+set "LIB=%SDK%\Lib\10.0.26100.0\um\x64;%SDK%\Lib\10.0.22621.0\ucrt\x64;%LIB%"
+cd native && cargo check -p <crate> --locked    # 2 s; then `cargo test -p <crate> --locked`
+```
+
+`cargo check` needs the same `LIB` but not a full `VsDevCmd`; `cargo test` does need the linker,
+so call `vcvars64.bat` first when tests are the point. The library is built either way — what the
+check buys is that a committed Rust edit cannot land unverified.
 
 ## 回退
 
