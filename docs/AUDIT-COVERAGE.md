@@ -947,3 +947,14 @@ report：readRowConfig 走 resolveConfig 与挂载同源校验；workerReport �
 ## kernel/result-cleanup-registry.js 全读（第 108–114 轮，350 行）
 
 无缺陷。记录文件名按传入 root 的**原写法**取 sha256，读写两侧都用记录自身的 root 字段，所以「同一根不同写法会写丢」的怀疑不成立（仅当调用方拿另一种写法去完成清理才会失效）。原子落盘（0o600 → fsync → rename），改名前对 EPERM/EBUSY/EACCES 做 100/200/400ms 重试（Windows 刚写文件的短暂占用，#352），超限即报失败；sleepSync 用 Atomics.wait 保持接口同步。completeCleanupRoot 按**效果**返回 `!existsSync` 而非意图：「沙箱或锁定的台账可能拒绝删除，算作已结清会让报告说谎」。privateDirectory 在 Windows 只判「目录且非链接」，因为那边目录的 POSIX 权限位与 uid 无意义，真实边界是每用户 ACL（由原生校验器负责）。parseRecord 对每个字段做版本、类型与长度收敛，相对路径一律当外部文件忽略。
+
+## kernel/ 第一二批（第 128–135 轮）
+
+已读无缺陷：`tool-usage.js`、`result-cleanup-registry.js`、`result-cache-gc.js`、`result-storage.js`(222)、`result-lifecycle.js`(222)。
+
+- `result-cache-gc`：**1 处缺陷已修**（`20995477`）——pending 循环已 rmdir 的空根仍被 `inspected` 当作可回收候选，对被自己删掉的目录报 `ENOENT`，于是成功那一趟记 `failed: 1`。修法：`selected` 加 `fs.existsSync(inspection.root)`。
+- 测试教训（`4d578b37`）：首次断言写在 `apply:false` 的用例里恒真，变异验证（撤掉修复）显示结果不变；改为 `apply:true` 自建空根后，撤掉修复即 FAIL 并打印那条 ENOENT。旧提交 `deb05709` 的说明作废。
+- `result-storage`：缓存根只取自沙箱授权（`windowsCacheLocation(confined.argv)`），绝不为拿缓存而降级 full-access 请求；授权或根变化时忘掉位置、warn、本次无缓存（旧行为是抛错，把「没有缓存」变成读失败）；根在任何使用前写入持久台账，重建后重新登记。
+- `result-lifecycle`：`registerResultCleanup` 按 cache key 幂等（`Map.set`），故每调用一次不会累积闭包；同 id 新会话先等前一个 `closing`；清理并发固定 4（F224，原本 N 个根 × 5 s 会拖住宿主退出）；放弃的 deferred 只移出内存队列、**记录留给运维**。
+
+观察（记录未改）：`classifyCleanupFailure` 用正则匹配错误消息文本归因，与仓库别处「从消息里读含义是猜测」的原则相反；`note` 同时存原文，改一句文案只会退化成 `other`。
