@@ -25,6 +25,10 @@
 | `cli/cache-reclaim.js` | 412 | 先 rename 后 rm、拒符号链接、apply 需离线确认、每项带 ownership 证据 |
 | `cli/provision-shells.js` | 777 | 下载后校验 sha256（:504-509）；`--` 终止选项解析（:127）；`validatePin` 拒非 http(s)（:304-306）；只经携带 receipt 的完整树 rename 替换（:512） |
 | `cli/pending-scratch.js` | 365 | 只按回执回收，从不扫临时目录；路径须已规范化、恰在临时根下一层、名字带本模块前缀、是真目录；改名后再删，删失败把回执改到 aside 名；本轮把测量移到归属校验之后（见「已修」） |
+
+| `cli/niubash-payload.js` | 416 | 解包器自成一体会拒绝一切不该出现的东西：逐头校验和、只收 `0/1/5` 三种成员（无符号链接、无设备、无 PAX）、成员名过 `safeNiubashMember`（拒绝反斜杠/冒号/控制字符/绝对路径/空段/`.`/`..`/尾随点与空格/Windows 设备名）、大小写不敏感的重复成员检测、gzip `maxOutputLength` 80 MB 挡压缩炸弹；解包前先用编译进包的尺寸与 sha256 拒掉未固定字节；整树完整性按文件数与目录集双向核对 |
+| `cli/niubash-payload.js`（续） | — | `stageNiubashArchive` 在 `mkdtemp` 兄弟目录里建、`verifyNiubashTree` 通过后才换树：先把旧树改名成 `.previous-<uuid>`，换失败就改名回来，成功后才删旧树；删旧树失败只 `console.error`，不让一次成功安装报成失败。`inspectNiubashTree` 只读元数据（注释说明了为何重算哈希不增加保护：同一账号本可改这个模块），`verifyNiubashTree` 才逐字节重算并拒绝清单外成员，允许 pnpm 硬链接与旧版残留的 faces 软别名 |
+| `cli/doctor.js` | 517 | 只读诊断面，唯一的子进程是 `git status --porcelain=v2`（5 s 超时）。每个检查外面套 `guard`，检查自身抛错记成 `fail` 并写明「这是 doctor 的 bug」；`--quick` 跳过 cache/disk/preset；退出码只看 `fail` 数，JSON 与文本同一判据。`presetCheck` 只可能返回 `ok/skip/warn`（记录被截断或手改时报 `warn` 而不是拿 `?` 冒充答案），因此不会把门变红；`gateCheck` 只有文件不可读才 `fail` |
 | `cli/bash-runtime.js` | 132 | 纯分发：`remove` 走 `removeManagedBash`（预览为默认，`--yes` 才删且只删自管版本）；`clean-cache` 的 apply 要求 `--yes --all-hosts-stopped`，否则抛错且不改缓存；spill 清扫需 `--sweep --yes` 且 `--dry-run` 优先 |
 | `cli/uninstall.js` | 276 | 删除范围硬编码 `<DSH_HOME>/dsh-ops` 与 `~/.fastctx`；dryRun 为默认 |
 | `kernel/call-budget.js` | 214 | abort 三处竞态都堵（:15、:53-66、:71）；release 幂等；lane 在 active=0 且队列空时删除 |
@@ -118,7 +122,7 @@
 | `presets/` | 9 | 1 053 |
 | `panel/` | 7 | 1 064 |
 | `shells/` | 29 | 4 483 |
-| `cli/` | 11 | 2 079 |
+| `cli/` | 10 | 1 142 |
 | `discovery/` | 10 | 645 |
 | `adapter/` | 8 | 500 |
 | `components/` | 16 | 708 |
