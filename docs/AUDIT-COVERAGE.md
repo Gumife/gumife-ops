@@ -43,6 +43,8 @@
 | `publication/scope-owner.js` | 158 | 共享文件运行时按 `refs` 归零才 `stop`；`identity` 用 JSON 串比对，`required` 不参与身份；owner 卸载后其后代重试一次换新源而不是整个发布失败 |
 | `publication/providers.js` | 160 | 按名取最高优先级（同优先级后者胜）；`publish` 先置空 `dispose` 再 `remove`（可重入）；`ready()` 用 `current === dispose` 处理等待期间被替换 |
 | `publication/presentation.js` | 93 | `hasPtcSection` 以 `text.trim()` 判空（0.3.0 每步渲染，空串等于没有）；`revisionMemo` 只缓存已完成的探测，避免嵌套 await 自锁 |
+| `execution/resident-health.js` | 175 | 修掉的缺陷：`pendingPool` 全仓 4 处引用全是写（声明、两处清零、一处置 true），从无读取——注释承诺的「延后冲洗」并不存在；连带只被它使用的 `moved` 一起删除，注释改写为真实边界（窗口内变化由关闭窗口的下一帧写出，完全空闲的通道保留旧数字直到再次使用）。`DSH_OPS_RESIDENT_HEALTH=off` 或测试进程直接不落盘；空池强制立即写（退休正是运维要找的信号） |
+| `execution/resident.js` | 274 | 无缺陷。retire 先把 `dead` 置真再 terminate，所以自然退出才计 `deaths`、主动退休会计入 `idleCloses`/`restartLimit`；`settle` 先清 timer 再 resolve，`drain` 只把非空行交给 pending；缓冲超 4MB 截最后 1MB 的隐患被 `JSON.parse` + `record(value)` 形状校验挡住（坏行计失败而不是被当成答案）。记下政策选择：worker 自报 `TIMEOUT`（:255）会 retire 该 worker 但随后把 `consecutiveFailures` 归零——工具超时不算 worker 故障，杀它是因为超时后内部状态不可信 |
 | `publication/deferred.js` | 73 | `teardownDeferred` 用 `ctx.tools` 必备访问器探测（`ctx.get` 对缺失服务返回 undefined，永远测不出拆卸，注释附实测）；栈帧放 `note` 前是因为台账截 120 字符 |
 | `publication/native.js` | 240 | 共享文件源被拒只报一次同类原因并继续其余 API；每个 `execute` 前查 `entries.get(agent)===entry`、`cover`、`exec.agent`、presentation、`matchesDefinition` 五重；`agent/created` 里 `await entry.ready` 是因为宿主串行派发，reject 会中断后续监听器 |
 | `publication/result-admission.js` | 70 | `ops_result` 的 TOCTOU 栅栏：按 `exec.token` 记活跃 `run_code`，`authorize` 在异步探测后用 `revision`+父链+双信号复核，最后返回 `current` 闭包供调用方做最终校验；`system-prompt/change` 一变即作废 |
@@ -79,7 +81,7 @@
 | 目录 | 文件 | 行数 |
 |---|---|---|
 | `publication/` | 2 | 1 068（`ptc.js` 只读了 40-175、218-232、259-330 约 300 行——准入与四类拒绝路径完整，装配与 rotate 段未读；`publication-ledger.js` 只读关键段） |
-| `execution/` | 22 | 2 806 |
+| `execution/` | 20 | 2 357 |
 | `projections/` | 23 | 1 774 |
 | `ptc/` | 11 | 1 484 |
 | `client/` | 9 | 1 193 |
