@@ -379,6 +379,16 @@
 
 一处记录（非缺陷）：`owned` 有 4096 上限而 `live` 没有。漏掉 release 的根会一直留在 `live` 里，方向是安全的（GC 更不敢动它），量级由会话数决定；`owned` 被截断只影响关机清扫的覆盖面。
 
+## 第 64 轮：错误码表的性质（实测）
+
+`kernel/errors.js`（84 行）读完。三件事都实测，不是读注释得来的：
+
+1. **`ERROR_CODES` 就是 `Object.keys(ERROR_POLICIES)`**，所以「有码无策略」在构造上不可能存在，不需要额外守卫。
+2. **44 个码里只有 11 个带专属引导语**（`outcome.js` 的 `FALLBACK_GUIDANCE`）。其余 33 个走「worker 自带的 nextAction → effectState 为 unknown 时的复查提示 → 通用句」三级兜底。这不是缺口：多数码（`IO_ERROR`、`EXIT_CODE`、`CROSS_DEVICE` 等）实际由 worker 附带 nextAction 返回，专属句只在 worker 没给建议时才需要。
+3. **`lib/` 内除 `errors.js` 外没有任何一处再写这些码的字符串**（逐个码在全部 287 个文件里统计，44 个全部为 0 次）。也就是说 JS 侧只是**消费** Rust 产出的码，这张表是**与 Rust 的契约**，不是一组 JS 常量。这也解释了为什么补码要「扫 Rust」而不是「看 JS 哪里用」。
+
+**一次自我纠正**：本轮先试过用正则扫 `native/crates/ops-protocol/src/lib.rs` 里出现的标识符来比对，得到「只有 14 个码出现在该文件」。这个判据不成立——它只说明那个文件里**提到**了哪些词，不代表 Rust 在哪产出码（多个 crate 都可能产出，且不少码经 `status_of(complete)` 派生）。该结论已作废，不作为依据。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
