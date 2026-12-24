@@ -457,6 +457,19 @@
 
 一处口径记录：`applyComponent` 先 `resolveConfig(rawConfig)` 再 `resolveConfig(updatedConfig(rawConfig))`——**先验原始、后迁移**，所以畸形或未知键在迁移之前就失败，不会被迁移逻辑顺手洗掉。
 
+## 第 74 轮：`niubash/` 四个文件（348 行）
+
+**全部读完，无缺陷。** 一条注释中的强声称经核实为真：`faces.js` 说 face 列表摘要「混进 prepared-runtime 的键」，实际 `NIUBASH_PREPARED_VERSION = sha256(manifestSha + facesSha)`（`cli/niubash-payload.js:28-29`），而 `niubashPreparedRoot()` 正是用它做目录名——列表一变，旧树自然不会被复用。
+
+四处值得记的边界：
+
+- **准备产物必须在工作区之外**（`runtime.js:193-196`）：present 路径与 `realpath` 两侧都判，且只对受限模式生效——`danger-full-access` 不做 confinement，也就没有工作区标签可泄露（#870）。
+- **只让「发布重命名」退避**（`publishNiubashVersion`）：Windows 扫描器可短暂持有新可执行文件，所以这里最多退避 10 秒；准备与命令本身从不重试。并发准备者用目录 rename 决胜，输的一方直接用赢家的树。
+- **一份就够、且说出来**（`prepared-cache.js`）：首个成功准备会退役同父目录下的其他版本（约 400 MB/份），包括另一个 pin 的完整版本——这是有意的取舍，但退役名字会返回给调用方播报，`dsh-ops cache reclaim` 也列得出来。另一 pin 正在建的 `.stage-` 不碰（两个宿主准备不同 pin 时不能互吃半成品）。
+- **`.retired-` 只原地删、不再改名**（`:22-25`）：注释写明原因——另一个进程正在删同一棵树时再改名，会让一棵树分成两个名字，而 `rmSync` 带 `force` 会对已经找不到的那一半报成功。
+
+`seal.js`（38）是 0.5.0–0.5.2 封印载荷的兼容清理，命令执行路径从不调用它；`icacls.exe` 是固定参数、`stdio: 'ignore'`、无 shell。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
