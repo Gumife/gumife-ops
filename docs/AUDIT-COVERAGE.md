@@ -149,6 +149,14 @@
 
 本节此前写「已通读约 62%」，更早几轮还报过 76%、81%——**那些数字是错的**。原因有二：当时的未覆盖表只有 9 行加一句「其余 11 个目录 3 822 行」，加起来对不上全仓总量；`lib/` 根级 26 个文件（5 782 行，含 `client.js` 1 466、`bash-ipc.js` 805、`session-shells.js` 558）从未进过任何一张表。现按 `find lib -name '*.js' | xargs wc -l` 逐目录实测重算：**全仓 38 712 行，已整目录关账 18 441 行 = 47.6%**；另有约 4 500 行属「读过关键段未逐行读完」，不计入。抓到这处错误的起因是核对台账时那张表与总数对不上账，不是主动复查。
 
+## 第 37 轮：settings/ 前半（4 文件 491 行）
+
+- **`runtime-actions.js`（185）无缺陷。** 预览与执行之间靠**指纹重算**闭合：`preview()` 把它读到的全部事实做 sha256，`plan()` 发一个 10 分钟 TTL 的一次性 UUID（上限 16 个，顺带清过期），`executePlan()` 执行前重新 `preview()` 并要求 `available` 且指纹相等——预览之后机器状态变了就报 `stale` 要求重新预览，而不是按旧事实动手。`busy` 单飞、`plans.clear()`、`AbortSignal.any([caller, lifetime])` 三处一起保证不会并发改同一份运行时。
+- **一处曾被我怀疑、核实后不成立**：`executePlan` 里 `remove-bash` 与 install 分支都先置 `attempted = true`，`upgrade-pwsh` 分支不置；若 `upgradeHostPwsh` 在子进程启动后抛错，会经外层 catch 报 `effectState: 'none'`，也就是「什么都没发生」。读 `shells/pwsh-upgrade.js:96-102` 确认该函数**没有抛出口**——runner 的异常被它自己捕获并返回 `effectState: 'unknown'`。所以那处不对称不会把「可能已改」说成「无影响」，不改。
+- **`companion.js`（169）无缺陷。** 缓存键包含全部会影响答案的输入（sweep、模块来源、home、`DSH_PROFILE`、`DSH_PROFILE_DIR`），注释记着 L32：此前只按时间缓存，第一分钟内所有调用方都拿到第一个调用方的答案。`mountingRoot` 两侧都 `realpathSync` 后比较，所以经符号链接父目录（macOS `/var`、部分 Linux home）抵达的 profile 也能匹配；`selfRoot` 用本 fork 自己的包名（L25：此前取的是上游包名，realpath 校验恒不成立、等于死代码）。
+- **`config-guard.js`（107）无缺陷。** 被验证拒绝的 row 会被宿主整行卸载（标签消失、工具全没、只剩宿主侧无人读的错误，#1049），这个模块负责让后果可见：一条 `layer: 'config'` 的台账行，加一条每会话一次的 step-tail 通知。通知是否已送达是**回读会话表面**判断的（`configNoticeLanded` 扫 `session.surface.nodes` 找 `kind: 'dsh-ops:step-tail'` 且 contributor 匹配），不是记自己返回过——注释记了原因：批次可能在准入前被撤回，用返回值加锁会让整个会话静默；表面读不到时按「未送达」处理，宁可说两遍。
+- **`legacy.js`（62）无缺陷。** 判断「随包发布的是合并单行布局」要求 patch 里 `- id:` 与 `name:` **同时**是本包 specifier：只有 `- id:` 时 Loader 不会挂载任何东西，而取上游包名会让所有退役行误判为仍活跃。`mergedBundle()` 把读取失败缓存成 `false`（守护在读取失败时保持惰性），`mounting` 窗口由 `beginMergedRow`/`endMergedRow` 开合。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
