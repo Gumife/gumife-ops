@@ -16,6 +16,7 @@ class FakeHandle extends EventEmitter {
         this.terminated = false;
         this.ignoresTerminate = options.ignoresTerminate === true;
         this.survivesKill = options.survivesKill === true;
+        this.throwsOnTerminate = options.throwsOnTerminate === true;
         this.killed = 0;
         this.reply = options.reply;
         this.silent = options.silent === true;
@@ -34,6 +35,8 @@ class FakeHandle extends EventEmitter {
     }
     terminate() {
         this.terminated = true;
+        if (this.throwsOnTerminate)
+            throw new Error("terminate is unavailable on this handle");
         if (!this.ignoresTerminate)
             this.finish();
     }
@@ -148,6 +151,17 @@ test("a process that survives the kill states how long it waited and what the bu
     assert.equal(terminate.ok, false);
     assert.match(terminate.error, /did not settle within \d+ ms \(budget 5000 ms\), even after a kill/);
     assert.equal(terminate.escalated, true);
+});
+
+test("a terminate that throws is still a leak, so the kill runs and the record says so", async () => {
+    const handle = new FakeHandle({ reply: COMPLETED, throwsOnTerminate: true });
+    const record = await runHostSmoke(baseOptions(() => handle));
+    const terminate = stateOf(record, "terminate");
+    assert.equal(terminate.ok, true, JSON.stringify(record.steps));
+    assert.equal(terminate.escalated, true, "a throwing terminate is the same leak as an ignored one");
+    assert.equal(terminate.afterError, true, "the record has to say why the kill was needed");
+    assert.match(terminate.error, /terminate is unavailable on this handle/);
+    assert.equal(handle.killed, 1);
 });
 
 test("a reply that is not JSON fails the frame step with a slice of the line", async () => {
