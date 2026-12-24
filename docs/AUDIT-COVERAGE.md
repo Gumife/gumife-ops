@@ -885,3 +885,9 @@ ptc.js 现状：360–905 已审无缺陷，1–359 未读。
 已读无缺陷：monitored(83)、spawn-trace(65)、provenance(65)、capability-cache(115)、wsl-paths(71)、call-effects(35)、settlement(55)、next-step(25)。
 
 要点：batch 进宿主作业、有界等待后仍在 running/stopping 就保留记录（删掉会让宿主作业列表看不到活任务）；provenance 的 accepted_for 使版本变更后门禁自动变红，buildReceipt 只替换构建测得的事实；capability-cache 按插入顺序淘汰且写入侧保留「从没问过」的 undefined；wsl-paths 只转换有文档的路径槽位，grep 文本不改写。
+
+## execution/ 第三批（第 89–90 轮）
+
+已读无缺陷：resident-health(169)、spill(122)。
+
+resident-health：开头记录两天内三处静默失败（能力判定被读成否而永久关掉 shell 通道、帧超时溢出、spawn 方法 detached），计数器只为让「你现在在慢路径上」这句话有来源；帧每 5 s 至多写一次盘，空池例外立即写；resetHealth 同时清写窗口（否则重置后的首次变更被节流吞掉）。spill：按 ASCII/4 + 宽字符估算 token，reference 已存在则不复制第二份，按渲染后文本而非 JSON 判阈值，nextOffset 与 nextIndex 均重算以对齐回执实际交付的行。
