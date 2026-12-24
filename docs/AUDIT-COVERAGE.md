@@ -939,3 +939,7 @@ report：readRowConfig 走 resolveConfig 与挂载同源校验；workerReport �
 ### cli/ 面审结（22 个文件全读）
 
 **修掉 1 处缺陷**：`doctor.js` 的 `capabilitiesCheck` 的 bash 守卫（`7c6cd407`）。其余 21 个文件无缺陷。
+
+### kernel/result-cache-gc.js（622 行，全读，第 106–113 轮）
+
+无缺陷。要点：策略是纯函数 `reclaimDecision`（宽限期、是否本进程自有、`writersStopped`、预算裁决），因此可脱盘测试；**`data` 状态的根永不自动回收**，只由会话授权清除或延迟重试处理，聚合预算只把它标成 blocked；`foreign` 记录（旧构建把沙箱授权目录登记成缓存根）只计数、不清扫、不在这里丢记录，真正遗忘走独立的 `forgetLegacyCleanupRoots`（24h 年龄下限，运行中会话不受影响）；`pendingRecordState` 把 `empty` 也算无欠账，修掉「数据删了但目录还在」永远卡住 `pending` 的形态；`reclaimSelected` 记录失败后继续而非整趟放弃（L27）；`report.errors.push(...)` 是追加而非赋值（曾把 pending 阶段已推入的拒绝抹掉）；`retained = inspected.length - removed`。
