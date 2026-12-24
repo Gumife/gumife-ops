@@ -311,6 +311,23 @@
 
 13 文件 1731 行全部读完（`missing-api.js` 175 行在早前轮次已审）。整块无缺陷，只有上面一条观察项。
 
+## 第 49 轮：disk/ownership.js（221 行）
+
+`disk/` 是无策略的**数据登记表**：每类资源声明 id、类别、owner、`action`（`report-only` / `never-touch` / `explicit-command`）、`cleanupEntry`、以及 `blocked.reason + blocked.evidence`。模块本身不创建、不删除、不改名任何东西，这条边界写在头注释里。
+
+### 两处值得记的设计
+
+1. **描述文字本身是策略输入。** R5（session 临时目录）的注释保留了 2026-12-16 的实测：54 个目录装了 62 个文件，全是本插件写的 `spill-*.json`，没有一个是文件工具的用户写入。结论是保留 `never-touch`，但**描述不能把这些产物写成「用户/模型的工作」**——因为将来申请回收的入口会读这段文字。也就是说这里改措辞等于改判断，不是文档润色。
+2. **R6 的归属判定与采集器同规则**：工作目录落在 `~/.dsh` 内就返回空（不报告），并且绝不把相对工作目录当成路径。这与 `panel/config.js` 的拒绝是同一条规则的两个执行点。
+
+### 修掉一处不可达代码
+
+`resolve` 的 R6 分支在 `if (insideHome) return [];` 与 `return [目标路径];` 之后还有一行 `return [];`——两个分支都已返回，第三行永远执行不到。删掉，不改变任何行为（控制流上不可达，非推断）。全量 1269 通过、门禁 PASS。
+
+### 登记表的完整性
+
+共 15 条：R1–R9、R9b、R10–R14。`action` 分布为：`never-touch` 3 条（审计库、会话临时目录、ACL 备份）、`explicit-command` 3 条（bash-ipc、已装 shell、结果 spill）、其余 `report-only`。**没有任何一条是自动回收的**——`blocked.reason` 逐条给出了理由（无孤儿登记、权威绑定、审计记录、用户内容、owner 进程未知、按年龄）。R13（仓库门禁脚手架）仅在 `disk.status.includeRepository` 开启时纳入，因为它不属于用户安装的一部分。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
