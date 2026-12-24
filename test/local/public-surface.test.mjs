@@ -60,7 +60,11 @@ import { test } from 'node:test';
  * same number, and telling them apart needs a second exported constant that callers can pass. */
 // 974 -> 975: lib/presets/preset-sync.js exports `derivedDrift`, the check script's only way to
 // see a hand edit under an intact header. Named here because it is the surface the test guards.
-const BUDGET = 975;
+// 975 -> 976: `lib/client/detail.js` exports `namesBundle`. Two other client surfaces decided
+// "is the companion installed" with a substring test on the package id, so a fork whose id merely
+// contained it read as present. Sharing the boundary matcher removes the duplicate rather than
+// adding a capability.
+const BUDGET = 976;
 const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 const DECLARATION = /^export\s+(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_$]+)/gm;
 
