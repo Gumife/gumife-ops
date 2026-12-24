@@ -88,6 +88,44 @@ JS 与 Rust 改动**需重启 DSH 才在运行中的插件里生效**；Rust 侧
 - 测试：`test/local/continuation-limit.test.mjs` 3 条新用例；变异验证 6 pass/2 fail ↔ 8 pass/0 fail。
 - 生效：JS 层，需重启 DSH。
 
+## 撤回：`ops_grep` 没有「空页」缺陷
+
+2026-12-25 复核（重启后实测）结论：**此前记的「content 模式 `matched=N` 却 0 条、状态 completed」是我读错了字段，不是缺陷。**
+
+- content 模式的结果装在 **`groups`**（`[{path, matches:[{line,text,...}]}]`），不是 `items`；我按 `items` 取长度，恒为 0。
+- 顶层 `status` 我读成了 `data.status`（那是 `phase` 之类的字符串），于是把 `error` 当成了 `completed`。
+- 真实返回：`matched=114`、`groups` 18 组、`nextOffset=100`、`truncatedBy=row-limit`、`status=error` + `code=RESULT_PARTIAL`。行数被 `limit` 截断，扫描不完整，所以报 error——**行为正确，且有明确 nextAction**。
+
+教训与之前同一类：**先确认字段归属，再解释数值**。「0 条」不是观察结果，是我取错了 key。
+
+## 复核时发现的两个真实问题（都未修）
+
+### A. 建议文案漏了 `excluded`，给出无法奏效的指引
+
+`paging.rs:284-289` 的定制分支要求所有 skip 原因都属于 `oversized | invalid-encoding`。只要同时有 `excluded`（按策略不扫的名字），就掉到 `:302` 的通用分支，输出「Narrow path to a smaller readable subdirectory」——而该行下方 290-291 的注释自己就写明「缩小路径无法恢复被跳过的文件」。
+
+实测对照（同一查询）：
+
+| 目录 | skipReasons | 输出建议 |
+|---|---|---|
+| `lib/components` | `{invalid-encoding:15}` | 定制：说明编码/超大，缩小路径无用 |
+| `lib` | `{excluded:1, invalid-encoding:15}` | 通用：**缩小路径**（无法奏效） |
+
+### B. 目录里只要有一个非 UTF-8 文件，整次搜索就 `status=error`
+
+`search.rs:781` 把 `invalid-encoding` 以 `gap=true` 记账，`scan.complete()` 因此为假 → 信封 `status=error` / `RESULT_PARTIAL`，即使全部匹配都已返回。
+
+实测（`lib/components`，匹配串不存在）：
+
+| 参数 | skipReasons | 信封状态 |
+|---|---|---|
+| 默认（全类型） | `{invalid-encoding:15}` | **error**（scanned 93） |
+| `glob=["**/*.js"]` | `{pattern:77}` | completed（scanned 93） |
+
+那 15 个是非 UTF-8 的二进制资产。影响：**对含图片/字体的目录做搜索，永远得到「观察不完整」的判定**，agent 会误以为结果不可信而反复换查询（这一夜我自己就反复过）。
+
+是否改 B 属于设计取舍：把「无法作为文本搜索的文件」算作覆盖缺口，是保守且可辩护的；但代价是常见目录几乎恒为 error。改动需重打 worker 载荷（`dsh-ops-worker.exe`）+ 更新 `provenance.json` 的 sha256 + 重启。**未动，等用户决定。**
+
 ## 仍未解决
 
-`ops_grep` 的 content 模式空页（`matched=114` 却 0 条、`nextOffset=100`）。已排除：大小写敏感、字符串屏蔽、超长行、输出预算裁剪（返回里 `truncatedBy=row-limit` 且带 nextAction，说明是行数上限而非隐藏）。`nextOffset=100` 与 0 行同现，形状与缺陷 1 一样是「窗口开过了匹配区」，但 grep 的信封没有 `lineCount`/`total`，续读走的是 token 分支（`continuation.js:66`），未经同一守卫。**机制未定位，不猜。**
+上述 A、B 未修（均需 Rust 侧改动与重新发布载荷）。其余无已知未定位缺陷。
