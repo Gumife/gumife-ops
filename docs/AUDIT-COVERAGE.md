@@ -1104,3 +1104,17 @@ resident-bash.js：解释器启动崩溃按二进制记忆 10 分钟；手写 in
 **推断（未证实）**：失败结果的四个数字互相约束——`omitted = total − (skipped + consumed)`，实测 `omitted=0, consumed=0, skipped=offset−1=179`，则 `total` 必为 0；而 `facts` 里 `lineCount` 仍是 290。`inspect_large` 有 `let total = facts.line_count.unwrap_or(0) as usize;`，若行数在该路径下未知，`total=0` 会让 `bounded()` 的 `finished = !cut && 0+0 >= 0` 直接为真，产出「空且完成」的页。
 
 已排除：`inspect_large` 的 `while lines.len() < limit` 循环、`inspect_prepared` 的 `skip().take()`、`bounded()` 的预算与截断分支——三者逐行看过，都不会因 `limit` 大到足以读到末行而清空页面。**`line_count` 何时为 `None` 未验证，故不改代码。**
+
+### 关键补充：失败结果自身字段矛盾（第 243 轮）
+
+同一请求（`file_output.rs`，123 行，`offset=1, limit=123`）返回的字段：
+
+```
+{ items: 0, total: 123, skipped: 0, omitted: 0, complete: true, lineCount: 123 }
+```
+
+按任何一致的语义，`omitted` 都必须是 `total − 已交付 = 123`，而它报 **0**——**字段之间自相矛盾**。这一点不依赖对代码路径的猜测，是确定的缺陷：调用方看到的是「总共 123 行、跳过 0、未交付 0、已完成」，却拿到 0 行。
+
+同时它说明结果**不是** `bounded()` 直接产出的：`bounded` 会算出 `omitted = 123`。所以某处把 `total` 以 0 参与判定（得出 `complete: true`），随后又被 `facts` 或包装层改写成 123。JS 侧没有对应的合成逻辑（全仓 `omitted` 只出现在 TUI/摘要展示中），因此仍在 native 侧，**具体行未定位**。
+
+结论：`limit >= 行数` → 空页且字段自相矛盾，可复现、影响所有“读到文件尾”的调用。修它需要改 native 侧并重打 worker 载荷。
