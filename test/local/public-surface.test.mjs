@@ -54,8 +54,10 @@ import { test } from 'node:test';
 /** Raised by five in 2026-12 for `lib/result-budget.js` (one module now owns the inline budget,
  * the tail size and the per-stream cap that used to be three unrelated constants), and by two for
  * `lib/disk-config.js` (the disk schema moved out of the ownership registry so the kernel stops
- * importing a feature). Both are moves, not new surface. */
-const BUDGET = 968;
+ * importing a feature). Both are moves, not new surface. Raised by one for
+ * `DEFAULT_OUTPUT_BUDGET_BYTES`: the worker's default page budget and its hard ceiling were the
+ * same number, and telling them apart needs a second exported constant that callers can pass. */
+const BUDGET = 969;
 const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 const DECLARATION = /^export\s+(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_$]+)/gm;
 

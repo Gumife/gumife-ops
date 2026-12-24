@@ -147,6 +147,19 @@ fn credential_name(target: &str) -> bool {
         .is_match(target)
 }
 impl Request {
+    /// The budget output assembly must respect.
+    ///
+    /// A request that never went through envelope decoding carries 0 here — the field is
+    /// `serde(skip)` — and 0 would make every page emit nothing. Treat 0 as "unspecified" and
+    /// fall back to the ceiling, which is what every caller got before the budget was threaded
+    /// down into the search pager.
+    pub fn page_budget(&self) -> usize {
+        if self.output_budget == 0 {
+            crate::envelope::MAX_OUTPUT_BYTES
+        } else {
+            self.output_budget
+        }
+    }
     /// The workspace root as a path, for rendering a relative display path.
     pub fn root_path(&self) -> std::path::PathBuf {
         std::path::PathBuf::from(&self.root)
@@ -248,6 +261,7 @@ pub struct Request {
     pub output_sink: Option<std::rc::Rc<capture::OutputSink>>,
     #[serde(skip)]
     pub output_budget: usize,
+    // ^ set from the decoded envelope's budget; 0 means "no transport told us".
     /// Trusted envelope metadata; never accepted from the tool argument/request data plane.
     #[serde(skip)]
     pub storage: Option<storage::StorageContext>,

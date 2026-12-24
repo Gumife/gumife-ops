@@ -128,21 +128,36 @@ pub struct Page {
     pub offset: usize,
     limit: usize,
     bytes: usize,
+    /// The caller's output budget; the page stops at this, not at the protocol ceiling.
+    budget: usize,
     pub output_cut: bool,
     partial_item: bool,
     capture: Option<std::rc::Rc<ops_protocol::capture::OutputSink>>,
 }
 impl Page {
+    /// Test-only constructor: production passes the caller's budget through `new_with_budget`.
+    #[cfg(test)]
     pub fn new(
         offset: usize,
         limit: usize,
         capture: Option<std::rc::Rc<ops_protocol::capture::OutputSink>>,
+    ) -> Self {
+        Self::new_with_budget(offset, limit, capture, MAX_OUTPUT_BYTES)
+    }
+    /// The page stops at the caller's budget rather than the protocol ceiling, so a small budget
+    /// narrows the page instead of tripping the envelope's own `max_bytes` check on the way out.
+    pub fn new_with_budget(
+        offset: usize,
+        limit: usize,
+        capture: Option<std::rc::Rc<ops_protocol::capture::OutputSink>>,
+        budget: usize,
     ) -> Self {
         Self {
             items: Vec::new(),
             offset,
             limit,
             bytes: 0,
+            budget,
             output_cut: false,
             partial_item: false,
             capture,
@@ -163,7 +178,7 @@ impl Page {
         if self.output_cut {
             return Ok(());
         }
-        let remaining = MAX_OUTPUT_BYTES.saturating_sub(8192 + self.bytes);
+        let remaining = self.budget.saturating_sub(8192 + self.bytes);
         let size = ops_protocol::capture::json_size(&item) + 1;
         if size <= remaining {
             // `matchByte` 存在的意义是把 hex 窗口瞄准读者看不见的命中；行完整就已经看得见，

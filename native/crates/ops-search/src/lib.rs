@@ -510,7 +510,7 @@ where
         let next = text.replace(&args.pattern, &args.replacement);
         items.push(json!({"path":file,"replacements":count,"revision":revision,"revisionAfter":format!("{:x}", Sha256::digest(next.as_bytes())),"bytesBefore":original.len(),"bytesAfter":next.len(),"lineCountBefore":text.lines().count(),"lineCount":next.lines().count()}));
     }
-    if serde_json::to_vec(&items)?.len() > MAX_OUTPUT_BYTES / 2 {
+    if serde_json::to_vec(&items)?.len() > request.page_budget() / 2 {
         return Err(Failure::new(
             "OUTPUT_LIMIT",
             "Replacement receipts exceed the bounded output budget; narrow path/glob. No files changed.",
@@ -577,7 +577,7 @@ where
     output["changed"] = json!(changed);
     output["skipped"] = json!(skipped);
     // Do not let optional skipped path names defeat the serialized receipt budget.
-    output["skippedPaths"] = if serde_json::to_vec(&output)?.len() < MAX_OUTPUT_BYTES / 2 {
+    output["skippedPaths"] = if serde_json::to_vec(&output)?.len() < request.page_budget() / 2 {
         json!(skipped_paths)
     } else {
         json!([])
