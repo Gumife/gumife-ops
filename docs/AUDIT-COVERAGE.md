@@ -1238,3 +1238,16 @@ const f = await tools.ops_grep({ path: dir, pattern: 'nextOffset', outputMode: '
 ```
 
 **排除项（都有实测反例，别重复试）**：大小写（`NameStore` 54 处正常）、字符串屏蔽（只在字符串常量里的短语能返回）、超长行（`div_ceil(16)+1` 能返回）、`total` 传 0（实测 123）、native 读取逻辑（Rust 测试通过）。
+
+### 空页缺陷：已排除三层，剩 capture 分支（第 250 轮，最终定位状态）
+
+| 层 | 结论 | 证据 |
+|---|---|---|
+| 运行载荷是否为本源码构建 | **是** | `dsh-ops-worker.exe` 的 sha256 = `9b63fa14…`，与 `provenance.json` 逐字相同 |
+| Rust 读取逻辑（`inspect_prepared`） | **正确** | 新加了测试：3 行文件、`limit=3` 返回 3 行、`omitted=0`、`complete=true`，`cargo test -p ops-files` 33 passed |
+| JS 渲染/压缩层（`projections/native/ranges.js`） | **不会造成** | 它要求 `items.length === expected` 才压缩，否则返回 `undefined` 退化渲染，不会把非空页变空 |
+| JS 参数传递（`execution/files.js`） | **不改写** | `offset/limit` 原样进 worker 信封 |
+
+**剩下的唯一已知差异**：我的 Rust 测试传 `capture = None`，真实调用带 `capture = Some((sink, whole_file))`。`bounded()` 的 capture 分支是**唯一**会重新取 `items` 的地方（`source["items"] = items` → `sink.push(&source)` → 再把 items 从 source 里取回）。若 sink 因预算拒绝，`items` 可能被清空，而 `omitted` 仍按 `consumed=0` 算得 0 —— 与实测的四字段完全吻合。
+
+**下一步（下个会话，一到两小时可定性）**：给 `bounded()` 写一个带 `OutputSink` 的单元测试，`whole_file=true` 且预算不足，断言 `items` 不应为空、`omitted` 不应为 0。这不需要重打载荷就能验证，因为它是同一个二进制里的行为。
