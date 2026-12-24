@@ -568,6 +568,89 @@
 
 | `shells/tool.js` 的 `emptyOperandRemoval` 只在包装词**不带参数**时找到命令词，`sudo -u root rm -rf ""`、`env FOO=1 rm -rf ""` 会漏检 | `:112-117` | 未改。该函数注释自称「a guard against the accident, not a shell parser」，漏检只丢一层额外保护（宿主 sandbox 与用户自身判断仍在），而放宽扫描（跳过 `-x` 与 `K=V`）会把 `sudo -u rm` 这类把用户名当命令词的写法误判成 `rm`，用真实的误拒换一个罕见的漏检，不划算 |
 | `shells/spill-ledger.js` 的 `load()` 用 `this.loaded` 做**一次性**记忆化，而 `rewrite()` 只写内存态：两个 DSH 宿主共用同一个 `DSH_HOME` 时，后启动者一旦触发压实（条目超上限、`forget`、`noteFailures`），会把另一个宿主在它 `load()` 之后追加的行整体抹掉 | `:126-129`、`:259-277` | 未改。后果是保留台账出现盲区、对应的 spill 文件不再被清理（磁盘缓慢增长），不涉及用户文件被误删——删除由 `spill-retention` 二次校验目录与文件形状后才执行。不改的理由：加「读回合并」只能收窄窗口而关不上（读与 `rename` 之间仍是竞态），真正的修法是跨进程锁或单一写入者，属架构决策；在审计末尾引入锁语义风险大于收益 |
+## 第 171–200 轮：平台索引三腿与构建链
+
+### 三个平台 crate 的共同纪律与其平台特性
+
+三者模块头都写了同一组不变量：**遍历绝不跟随符号链接、绝不读文件内容、绝不把截断报成完整**。差异在于「事件可能丢失」的表达：
+
+| | Windows（USN/MFT） | Linux（inotify） | macOS（FSEvents） |
+|---|---|---|---|
+| 可信前提 | `CursorStore` 的游标仍通过 `validate_cursor` | 在冷遍历**之前**启动的 watcher 并排空事件 | 历史重放到达 `HistoryDone` |
+| 失效信号 | 日志 id 变化、被回卷、游标来自未来 | `ENOSPC`/`ENFILE`/`EMFILE`、队列溢出、树结构变化 | 七个 `RescanReason`，含 **id 回绕**（另两条没有） |
+| 空目录语义 | MFT 只读到一部分是**错误**，不是截断集合 | `truncated` 仅在深度上限处确有内容时置位 | 同 Linux |
+
+三处值得留档的判断：**索引库绝不顺手创建 USN 日志**（No journal → `Unsupported`）；Linux 的 `Phase::Live` 用 `pub(crate)` 构造，使「未追赶的源声称 Ready」在 crate 外不可表示；macOS 的重名判定必须按 `(根索引, 相对路径)` 分组，否则 `/Users/a/data` 与 `/Volumes/backup/data` 会静默丢一个。
+
+### 构建链（`bin/` 与 `scripts/`）
+
+- `native-runtime.mjs` 用文件头校验目标架构（PE `0x8664/0xaa64`、ELF `e_machine` 62/183、Mach-O cputype），拒绝被误标成外地目标的宿主二进制。
+- `build-client.mjs` 烘包前用 `new Function(text)` 只编译不执行：**一个解析不了的包比一个陈旧的包更糟**（页面白屏而逐模块检查仍全绿）。
+- `check-types.mjs` 只查一个方向（`.d.ts` 不得承诺未导出的名字），并把「为什么不查反向」量化：797/898 个导出无声明、清理曾手删 655 行、全量标注会报 327 个假命中。
+- `mutate-gates.mjs` 是唯一能证明门禁有效的东西，但**不在 `verify.ps1` 的三门之内**，需显式运行；它自己也有过「锚点缺失导致条目消失、整体仍退出 0」的历史 bug（export-budget，2026-12-15），现已把该情形归为 `harness-error`。
+
+### 本轮修掉的（均有测试或实测）
+
+| 提交 | 内容 |
+|---|---|
+| `8b498c8f` | `ops-results` 的 `put` 把成功操作报成 `partial_completion`，触发 JS 侧「观测不完整」分支；改为 `status_of(true)`，并让非 `page` 的 `result` 动作在过渡期接受两种状态 |
+| `0bbe261a` | `layout` 的页级预算此前**只有文档与两个不可达的错误变体**（`PageBudgetExceeded`/`PayloadBudgetExceeded`）；实现后一个 40 文件共享同一条 40 项名字链的页被拒绝 |
+| `99ff591e` | `ops-win-index` 的 unsafe 守卫测试**硬编码文件列表且漏掉 `links.rs`**，对自己声称要守的事永不失败；改为目录扫描并断言恰好 `{links.rs, sys.rs}` |
+| `6659bd11` | 纠正我自己写错的文档：门禁**确实**跑 `cargo check --workspace --all-targets`（不链接），仅在 `cargo` 不在 PATH 时跳过 |
+
+### 覆盖度（实测口径）
+
+| 面 | 已读 | 总计 |
+|---|---|---|
+| `lib/`（JS） | 286 文件 | 287（余 1 为构建产物 `client.js`） |
+| `native/`（Rust） | 约 40 文件主体 | 190 文件 51 802 行 |
+| `bin/` + `scripts/` | 11 文件 | 3 278 行 |
+| `test/local/` | 未逐文件读 | 约 263 个 `.test.mjs`，26 081 行 |
+
+已读不等于逐行读完：`native/` 的记录为「读完全部实现行」或「读到表 N 行」两种，`docs`/`test` 只做模式扫描与抽查。
+
+## Rust 已读记录（可由 build-rust.mjs 机械重建）
+
+每一行都写明**读了哪些行**与**文件实际行数**。`partial` 表示只读到所列范围。
+
+| 文件 | 行数 | 状态 | 依据 |
+|---|---|---|---|
+| `crates/ops-documents/src/archive.rs` | 201 | read | read all 201 lines: ZIP preflight, ambiguity rejections, overlap check, bounded decompression |
+| `crates/ops-documents/src/decode.rs` | 189 | partial | read 1-45 of 189: strict decode without replacement, byte-capped hashing reader |
+| `crates/ops-documents/src/docx.rs` | 477 | partial | read 1-135 of 477: allowlist package validation, macro rejection, exactly-one-main rules |
+| `crates/ops-documents/src/parse.rs` | 97 | partial | read 1-50 of 97: streaming CSV state machine, 1 MiB record cap, unclosed quote error |
+| `crates/ops-documents/src/pdf_container.rs` | 392 | partial | read 1-135 of 392: single xref, no recovery, resolve cycle chain, stream Length identity probe |
+| `crates/ops-documents/src/pdf_pages.rs` | 180 | read | read all 180 lines: bounded tree walk, Count agreement, decoded versus processed accounting |
+| `crates/ops-documents/src/pdf_syntax.rs` | 361 | partial | read 1-135 of 361: node budget, token and string caps, NUL as whitespace |
+| `crates/ops-documents/src/pdf_text.rs` | 321 | partial | read 1-45 of 321: nine-font allowlist, no embedded or ToUnicode, shared deadline |
+| `crates/ops-documents/src/pdf.rs` | 171 | read | read the implementation through line 135 of 171: double authorize, size caps, three completeness flags, truncatedBy mapping |
+| `crates/ops-documents/src/xml.rs` | 208 | partial | read 1-135 of 208: no DTD or entities, encoding cross-check, 30 s/128 depth/64 attrs/512 ns caps |
+| `crates/ops-files/src/file_output.rs` | 123 | read | read all 123 lines: escaped-byte accounting, ENVELOPE_MARGIN, incomplete-line cursor rule |
+| `crates/ops-files/src/file_path.rs` | 239 | partial | read 1-180 of 239: checked, checked_leaf, read_file, regular, validate_name |
+| `crates/ops-files/src/file_publication.rs` | 387 | read | read the implementation through line 297 of 387: platform create_sibling (Windows private DACL, macOS CLONE_ACL), update lock, lock_unsupported, discard_sibling; tests from 298 |
+| `crates/ops-files/src/file.rs` | 1199 | read | read the implementation through line 893 of 1199: atomic_write eight steps, symlink re-check before rename, lock_for_update, UUID-shaped debris sweep; the remainder is tests |
+| `crates/ops-files/src/paths.rs` | 396 | read | read all 396 lines: cross-platform path grammar, denials, case-insensitive overlap, traversal with reparse refusal, copy/remove rules |
+| `crates/ops-index/src/index/path.rs` | 189 | partial | read 20-145: MAX_PATH_HOPS and CycleDetected, tombstone and detached detection, is_presentable requiring the chain to reach the root |
+| `crates/ops-index/src/index/volume.rs` | 862 | partial | read 1-727 of 862: four invariants, record-id generation rechecks, placeholder parents, tombstone rules |
+| `crates/ops-index/src/lib.rs` | 101 | read | read all 101 lines: module map, deliberate deviations from the reference design, two-layer presentability |
+| `crates/ops-index/src/snapshot/format.rs` | 685 | read | read all 682 implementation lines of 685: 76-byte header with two CRCs, section bounds without overflow, capacity capped at 4096, eleven coded errors |
+| `crates/ops-index/src/snapshot/store.rs` | 373 | read | read all 330 implementation lines of 373: take(max+1) against growth, generation regression refusal, temp removed on every failure path, 256 MiB cap |
+| `crates/ops-index/src/source.rs` | 430 | read | read the contract through line 90 of 430: FileKey identity requirement, CandidateSet.truncated means not complete, Ready is the only trusting state |
+| `crates/ops-protocol/src/capture.rs` | 152 | read | read all 152 lines: bounded capture, chunked items at UTF-8 boundaries, quota truncation |
+| `crates/ops-protocol/src/envelope.rs` | 173 | read | read all 173 lines: 2 MiB envelope cap, v0 fallback by key presence, requestId validation, encode_result effect preservation |
+| `crates/ops-protocol/src/frame.rs` | 101 | read | read all 101 lines: NDJSON framing, blank keep-alives, timeout_error, requestId tagging |
+| `crates/ops-protocol/src/lib.rs` | 401 | read | read all 401 lines: Failure policy, status_of, Request trust boundary, deny index, cache dir validation |
+| `crates/ops-protocol/src/search.rs` | 54 | read | read all 54 lines: SearchCoverage omits a total when the scan is incomplete, kebab-case TruncatedBy |
+| `crates/ops-protocol/src/storage.rs` | 77 | read | read all 77 lines: storage context validation, exact temp SID family, tool-name grammar, reference shape |
+| `crates/ops-protocol/src/windows_paths.rs` | 32 | read | read all 32 lines: reserved device names, trailing dot or space, forbidden components, COM/LPT superscripts |
+| `crates/ops-results/src/references.rs` | 399 | partial | read 1-315 of 399: put/release/paging, audit ids refused for release, status_of(true) after the fix |
+| `crates/ops-results/src/store.rs` | 288 | partial | read 1-199 of 288: exclusive lock, temporary namespace, validate_id, generation retention, atomic save |
+| `crates/ops-search/src/candidates.rs` | 675 | read | read all 672 implementation lines of 675: three outcomes, walk-ordered revalidation, (dev,ino) identity, directory revalidation, parent-listability split for EACCES |
+| `crates/ops-search/src/glob.rs` | 555 | read | read all 432 implementation lines of 555 (tests from 433): 256/512 alternative budgets, class and brace parsing, greedy star matcher |
+| `crates/ops-search/src/patterns.rs` | 301 | partial | read about 200 of 285 lines: positive and negative pattern split, delegation to glob::segments_match |
+| `crates/ops-search/src/scan.rs` | 858 | partial | read about 500 of 858 lines: EnumBudget, gap versus exclusion, walk/walk_indexed equivalence, apply_batch, visit |
+| `crates/ops-search/src/search.rs` | 1080 | read | read all 138 implementation lines of 1080 (tests from 139): index gating, cursor domain rebinding, glob and grep paging, excerpt, 16-thread preload with byte and time budgets |
+
 ## 未覆盖（诚实清单）
 
 **覆盖率的权威口径在工作区 `E:/deepseek-workspace/ops-coverage/`**：`manifest.csv` 是 `lib/` 287 个 `.js` 文件的完整映射，`check.mjs` 强制「文件集一致 + 状态值闭集 + partial 带区间」并打印统计。实测读数：read 197 文件 24 547 行、partial 3 文件 1 192 行、unread 87 文件 12 998 行，审计覆盖 **66.4%**。
