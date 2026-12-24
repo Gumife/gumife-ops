@@ -126,6 +126,10 @@
 | `panel/fold.js` 371 | 两个计数字典用 `Object.create(null)`：注释写明 `__proto__` 作键在普通对象上是访问器，计数会写进原型链而丢失。替换行处理是重点——先把被替换行的 `conversation`/`trace` 从 Set 里删掉**释放槽位**，再接纳替换行，同时回退 `toolErrors` 与 `droppedChars`，所以满载时替换不会丢一行；`replacementTargets` 只保留被后续替换点名的结果详情，即使它已不在可见视图内。`fitDocument` 按 `Math.max(1, ceil((size-cap)/256))` 批量删最旧行，metrics 与 usage 合计永不丢弃，裁过就置 `limits.trimmed`；`degraded` 收进 capped、两处截断与任何 malformed |
 | `discovery/providers.js` 90 | 外部提供方必须用独占的非保留名（拒 `ops_` 前缀与 `run_code`），且 description/parameters/output.schema/output.render/execute/authorize/search 缺一不可；描述符注册时 `structuredClone` 快照，改 provider 必须换新 token；同作用域同名只允许一个；`dispose` 幂等、从数组摘除并 `abort` 该 provider 所有在飞调用；`providerDiscoverable` **故意同步**——只有字面 `true` 才暴露条目，实现误返回 Promise 时消费其结果（不让它变成 unhandled rejection）但判定仍为 `false` |
 
+| `adapter/dsh/host.js` 162 | 模块源只解析一次并缓存（一个进程里宿主的模块树不会变）。`chooseModuleSource` 只在裸解析结果落在本包根或被 profile 层 hoist 时才改指宿主副本，其余一律用裸结果；`sameModule` 用 `realpathSync.native` 比较，拼写差异不会导致加载两份。**本轮修**：`hostModuleUrl` 原来只用 `createRequire(process.argv[1])`，而已发布的 `bin/dsh` 是符号链接，锚在链接上会走链接自己的目录；`.scratch` 实验证实——宿主副本若在 `lib/node_modules`，`bin/dsh` 锚点抛 `MODULE_NOT_FOUND`，`lib/bin.js` 锚点解析成功。现改为先试原入口、失败再试 `hostEntryAnchor`，能解析时行为完全不变 |
+| `adapter/dsh/host-floor.js` 106 | 下限从本包 `package.json` 的 `engines.dsh` 读，不复制到代码；只取第一个 `>=x.y.z` 作为下限，无下限则不检查；版本号解析用严格 semver 正则，解析不了的版本按「无法证明低于下限」放行（读数不明时放行，与「不猜」一致）；`precedes` 完整实现 semver 优先级：数字标识符按数值比，数字低于字母数字，前缀相同则短的更低 |
+| `adapter/dsh/host-capabilities.js` 141 | 宿主形状读取的**唯一**入口：`hostShape` 探 `executable`/`get`/`getAll` 三个函数是否存在，其余模块一律经它判断，0.2.x→0.3.0 的三处升级事故就是各自直读造成的。`matchesDefinition` 有两处方向相反的兜底且都是故意的：`toolSet === undefined` 或宿主无 `executable` 时返回 `true`（没工具集就无从证明不一致，且作用域/选择/退休检查已经决定这次调用），而 `executable()` 抛错时返回 `false`（能调却调坏了，属异常，宁可拒绝）。`projectedNames` 不拿 `getAll()` 冒充 `schemas()`——entries 与 bindings 是两个问题 |
+
 ## 未覆盖（诚实清单）
 
 按行数降序。**这些文件没有逐行读过**，只参与了下节的模式扫描。
@@ -141,7 +145,7 @@
 | `panel/` | 0 | 0 |
 | `shells/` | 29 | 4 483 |
 | `discovery/` | 0 | 0 |
-| `adapter/` | 8 | 500 |
+| `adapter/` | 5 | 147 |
 | `components/` | 16 | 708 |
 | `capabilities/` | 11 | 423 |
 | `tui/` | 4 | 415 |
