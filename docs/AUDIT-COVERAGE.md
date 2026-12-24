@@ -239,6 +239,19 @@
 
 **路径更正**：`kernel/child-env.js` 不存在，清洗环境的是 `delivery-gate/child-env.js`。`kernel/` 实际只剩 `outcome.js`（1 行，纯类型占位，此前已确认由 `.d.ts` 以 `import type` 引用）。
 
+## 第 45 轮：ptc/batching-guidance.js（692 行）
+
+读完整，**无缺陷**。它是唯一会主动改写模型行为的文本来源，值得记的是它如何避免说错话：
+
+1. **文本扫描器手写而非正则硬凑**。readProgram 产出两个视图：code（去注释、保留字符串）与 bare（连字符串内容一并涂白），并自行处理模板 ${} 递归与正则字面量。判断派发点时在 code 上匹配、再用 bare 同位置必须是 tools 过滤——因为 code 里字符串内容仍在，消息文本里的假调用会被误认；而正则字面量体内可含引号与斜杠，不识别会把整行当成字符串吞掉（F181）。
+2. **正则与除法的区分靠「值可否从此开始」**，关键字集合刻意小：漏一个名字只损失一次正则识别（即今天的行为），多一个不该在的名字会把真代码涂白。正则字面量不允许跨行，这条边界正是 total / count 不被当成正则的原因。
+3. **三类判定互不遮蔽、各自只说话一次**。CATEGORY_PRIORITY 只决定同一次违规先说哪个；createProgramLatch 用 WeakMap 按**会话**（不是 agent 句柄）存锁，避免 detach/re-attach 后重新武装再讲一遍。observe() 只预留，commit() 才关锁——否则一次投递失败会让该类永久沉默。
+4. **重启后的去重靠回读会话表面**：deliveredCategoriesInSurface 扫 dsh-ops:step-tail 事件并按 NOTICE_HEADS 的分类开头句识别，读不到时报「都没讲过」（最多重复一次，比猜着沉默好）。
+5. **bypassNotice 按作用域真实公布面生成**：凡点名 ops_* 的地方都过 fileWorkHint(available)；作用域里没有 ops_edit_file 时，连「load 它」都不说（#1045 第 3 条）。surface 为 undefined 时保留出厂句子而不猜子集。
+6. **sandboxModeNote 说出当前档位**：出厂课文教三种档，多讲会让 danger-full-access 会话被引导去申请更大的档，也会让 read-only 会话以为写入无需申请。
+
+两处记录（未改）：loadBatchingGuidance 的 warned 是模块级一次性，第二个不同位置的加载失败不会再报（按注释是有意的）；DISPATCH 的单词边界会把 client.tools.read( 这类链式调用也算作派发点，方向是多算——多算只会少报一次 shape 提醒，不会误报。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
