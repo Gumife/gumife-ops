@@ -822,3 +822,7 @@ ptc.js 现状：360–905 已审无缺陷，1–359 未读。
 
 **状态：已提出，等用户点头再改**（属产品代码，按规矩先列改前改后）。若决定不改，则本项作为「有意接受」保留。
 
+
+## 第 7 处修复：结果存储失败不再静默（execution/，提交 8a7d086d）
+
+`resultStorage` 对所有预期不可用（准入被拒、authority 变化、无沙箱、只读）都 `return undefined` 不抛，因此它抛出的必是真错误。`execution/jobs.js:130` 与 `execution/files.js:226` 的 `.catch(() => undefined)` 把真错误折叠成「不可用」：result 工具侧仍报 EXECUTOR_UNAVAILABLE，其他工具则静默降级为无结果存储绑定、无任何痕迹。改为 warn 后按原样降级，行为不变、可见性补齐。test:local 1272 pass / 0 fail / 3 skipped。
