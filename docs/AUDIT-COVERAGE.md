@@ -470,6 +470,18 @@
 
 `seal.js`（38）是 0.5.0–0.5.2 封印载荷的兼容清理，命令执行路径从不调用它；`icacls.exe` 是固定参数、`stdio: 'ignore'`、无 shell。
 
+## 第 77–78 轮：review/ 关账与 preset 漂移判据
+
+**`review/` 四文件 226 行读完，无缺陷。** `merge.js` 的只读合并探针是这批里最讲究的一处：临时 bare 仓库 + `objects/info/alternates` 指向源对象库（只读、不复制），`isolatedGitEnv` 丢掉全部继承的 `GIT_*` 并把 SYSTEM/GLOBAL 配置指到空文件，`--template` 空目录配 `core.hooksPath` 空目录使钩子无从执行，`core.attributesFile` 指向空文件使自定义合并驱动失效，`merge-tree --write-tree --name-only -z --no-messages` 输出可切分。判定端也不轻信：两个 OID 必须精确，`cat-file -e` 缺失即报「本地不可用、未尝试 fetch」，退出码只接受 0/1，**退出码 0 却报告有冲突文件**这种自相矛盾直接判 unknown，文件数与路径长度都有上限；`finally` 无条件删除临时目录。
+
+`snapshot.js` 的 `partial` 是全声明式的：任一 CI unknown、任一截断标志、有 checkout 时合并探测失败，都会整体降为 `partial`；`renderSnapshot` 超 64 KiB 时把每个 PR 压成 `{number, headSha, url, omitted}` 并自降状态，`cli.js` 的退出码同时要求 `completed` 与字节达标。
+
+**`presets/preset-sync.js`（233 行，台账此前误记为 204）**：`derivedDrift` 的存在理由写得很直白——`checkDrift` 只回答「记录的源摘要是否仍等于安装的源摘要」，**看不见生成正文被手改**：头部哈希不动、下面的字节变了，一份被篡改的正文曾按 `match` 报出（实测 2026-12-24）。改成「重新生成整份文件再逐字节比较」覆盖两半，并把结果细分为 `stale-version`（正文一致、头部记的版本旧）与 `local-edit`（正文不一致），因为两者要给的处置相反。
+
+一处记录（未改）：`rebrandPreset` 的 `IDENTITY` 只匹配 8 空格缩进的 `id|name|description|order` 四键。宿主若在同一缩进新增第五个身份键，循环会在那行停下，替换块插在其前，可能留下重复键。属构建期脚本、且宿主预置当前只有这四键，风险取决于上游改动，不在本仓可验证范围。
+
+**一处自我纠正**：上一轮我在汇报里写了「read 250 / unread 37」，那个数字**没有实测**，是按之前进度推算的。重建后实测为 read **243** / unread **44**（其中含新登记的 `review/` 四文件）。数字只报实测。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
