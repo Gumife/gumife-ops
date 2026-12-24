@@ -78,3 +78,16 @@ JS 与 Rust 改动**需重启 DSH 才在运行中的插件里生效**；Rust 侧
 - 「native 越界空页」——错误，Rust 读取逻辑测试通过；
 - 「`total` 被传成 0」——错误，实测 `total=123`；
 - 「`ops_inspect_local_file` 偏移 >230 返回空」——错误，与偏移无关，与是否触及末行有关。
+
+## 第 7 个缺陷（第 255 轮，已修）：续读越过末行
+
+- 位置：`lib/projections/ptc/continuation.js:79-97`（守卫加在 `:96` 之后）
+- 现象：123 行文件 `limit=123` 返回 0 行 + `complete:true` + `omitted:0`；290 行文件 `offset=180,limit=111` 同样空。
+- 根因：worker 报 `nextOffset = offset + limit`，页尾正好压在末行时该值比 `lineCount` 大 1；投影层不校验就请求第二页，越过末行返回空页。不是 Rust 越界，不是预算裁剪，不是 capture 分支。
+- 修复：`inspect_local_file` 且 `data.lineCount` 已知且 `cursor > lineCount` 时不产生续读。
+- 测试：`test/local/continuation-limit.test.mjs` 3 条新用例；变异验证 6 pass/2 fail ↔ 8 pass/0 fail。
+- 生效：JS 层，需重启 DSH。
+
+## 仍未解决
+
+`ops_grep` 的 content 模式空页（`matched=114` 却 0 条、`nextOffset=100`）。已排除：大小写敏感、字符串屏蔽、超长行、输出预算裁剪（返回里 `truncatedBy=row-limit` 且带 nextAction，说明是行数上限而非隐藏）。`nextOffset=100` 与 0 行同现，形状与缺陷 1 一样是「窗口开过了匹配区」，但 grep 的信封没有 `lineCount`/`total`，续读走的是 token 分支（`continuation.js:66`），未经同一守卫。**机制未定位，不猜。**
