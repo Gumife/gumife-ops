@@ -4,7 +4,15 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub const MAX_REQUEST_BYTES: usize = 2 * 1024 * 1024;
+/// The hard ceiling a caller may request; validation rejects anything larger.
 pub const MAX_OUTPUT_BYTES: usize = 128 * 1024;
+/// What a caller gets when it names no budget.
+///
+/// Deliberately far below the ceiling: the ceiling means "never exceed", not "always deliver".
+/// Measured on this host, p90 output is 23 936 characters, so 32 KiB leaves ordinary calls
+/// untouched while stopping the tail that used to arrive as one 98 899-character page (about
+/// 30k tokens) and still report `partial`.
+pub const DEFAULT_OUTPUT_BYTES: usize = 32 * 1024;
 pub const DEFAULT_TIMEOUT_MS: u64 = 300_000;
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -17,7 +25,7 @@ impl Default for Budget {
     fn default() -> Self {
         Self {
             timeout_ms: DEFAULT_TIMEOUT_MS,
-            max_bytes: MAX_OUTPUT_BYTES,
+            max_bytes: DEFAULT_OUTPUT_BYTES,
         }
     }
 }

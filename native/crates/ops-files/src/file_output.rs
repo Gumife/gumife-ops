@@ -27,6 +27,9 @@ pub(super) fn size(value: &Value) -> usize {
 /// Each candidate includes its actual escaped path and truncation metadata before
 /// text receives any room. No fixed estimate for a path/header can overflow this cap.
 #[allow(clippy::too_many_arguments)]
+/** Bytes kept free so the page never lands exactly on the envelope's rejection edge. */
+const ENVELOPE_MARGIN: usize = 1024;
+
 pub(super) fn bounded(
     items: Vec<Value>,
     total: usize,
@@ -64,7 +67,11 @@ pub(super) fn bounded(
         }
         sink.source(source);
     }
-    let mut room = budget.saturating_sub(size(&value) + 1); // trailing worker newline
+    // The envelope refuses a payload one byte over `budget`, and `size` here is an estimate of
+    // those same bytes. Filling to the exact edge leaves the two estimators to disagree on the
+    // last character, so reserve a margin rather than spend it: the page keeps a boundary it
+    // cannot miscalculate, at the cost of a kilobyte the caller never notices.
+    let mut room = budget.saturating_sub(size(&value) + ENVELOPE_MARGIN);
     let mut kept = Vec::new();
     let mut stopped = false;
     let mut incomplete_line = false;
@@ -97,6 +104,11 @@ pub(super) fn bounded(
         sink.clipped();
     }
     let cut = truncated || stopped;
+    // A page the budget cut is not a completed read, and `status` is what the caller reads first:
+    // leaving it at "completed" tells the model the file ended when the page did.
+    if cut {
+        value["status"] = json!("partial_completion");
+    }
     value["complete"] = json!(!cut && offset.saturating_add(consumed) >= total);
     value["truncated"] = json!(cut);
     value["omitted"] = json!(total.saturating_sub(offset.saturating_add(consumed)));

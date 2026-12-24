@@ -212,7 +212,7 @@ fn inspect(request: &Request) -> Result<Value> {
     let args: InspectArgs = serde_json::from_value(request.args.clone())?;
     inspect_args(
         args,
-        MAX_OUTPUT_BYTES,
+        request.page_budget(),
         false,
         request.output_sink.as_deref().map(|sink| (sink, false)),
     )

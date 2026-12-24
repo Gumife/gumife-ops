@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import path from 'node:path';
-import { MAX_WORKER_TIMEOUT_MS, WORKER_OUTPUT_BYTES, workerEnvelope } from '../../lib/execution/protocol.js';
+import { DEFAULT_OUTPUT_BUDGET_BYTES, MAX_WORKER_TIMEOUT_MS, WORKER_OUTPUT_BYTES, workerEnvelope } from '../../lib/execution/protocol.js';
 import { PREVIEW_ITEMS, SPILL_THRESHOLD_CHARS, shouldSpill, spillResult } from '../../lib/execution/spill.js';
 import { describeBatchOverlap, withBatchOverlapAdvice } from '../../lib/execution/batch-advice.js';
 import { inside, sameAuthority } from '../../lib/authority-paths.js';
@@ -26,7 +26,7 @@ test('an envelope budget is the clamped timeout and the fixed byte ceiling, neve
     for (let index = 0; index < 500; index += 1) {
         const requested = index < 3 ? [1, 2147483647, MAX_WORKER_TIMEOUT_MS][index] : pick(random, [1, 2, 999, 30000, 599999, 600000, 600001, 2147483647, 123.7]);
         const envelope = workerEnvelope(pick(random, components), { op: 'stat' }, requested);
-        assert.equal(envelope.budget.maxBytes, WORKER_OUTPUT_BYTES, 'the byte ceiling is fixed at the worker ceiling');
+        assert.equal(envelope.budget.maxBytes, DEFAULT_OUTPUT_BUDGET_BYTES, 'the default budget sits below the ceiling, never at it');
         assert.ok(envelope.budget.timeoutMs >= 1, 'a budget is at least one millisecond');
         assert.ok(envelope.budget.timeoutMs <= MAX_WORKER_TIMEOUT_MS, 'a budget never exceeds the operator ceiling');
         assert.equal(envelope.budget.timeoutMs, Math.min(Math.max(1, Math.trunc(requested)), MAX_WORKER_TIMEOUT_MS), 'budget is clamp(trunc(request))');

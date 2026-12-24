@@ -622,7 +622,7 @@ fn glob_with(request: &Request, source: Option<&dyn FsDataSource>) -> Result<Val
         files.sort_by_key(|(_, modified, _, _)| std::cmp::Reverse(*modified));
     }
     let total = files.len();
-    let mut page = Page::new(cursor.offset, args.limit, request.output_sink.clone());
+    let mut page = Page::new_with_budget(cursor.offset, args.limit, request.output_sink.clone(), request.page_budget());
     for (ordinal, (file, modified, bytes, directory)) in files.into_iter().enumerate() {
         if page.wants(ordinal) {
             page.push(
@@ -749,7 +749,7 @@ fn grep_with(request: &Request, source: Option<&dyn FsDataSource>) -> Result<Val
     // A single read-ahead pass over a small tree wins; a large tree pays for the pass and gets
     // a prefix, so when that pass gives up the walk reads each directory's matches instead.
     scan.read_ahead = !preload_matches(&mut scan, &root, &args, request)?;
-    let mut page = Page::new(cursor.offset, args.limit, request.output_sink.clone());
+    let mut page = Page::new_with_budget(cursor.offset, args.limit, request.output_sink.clone(), request.page_budget());
     let mut file_count = 0;
     let mut match_count = 0;
     let mut observed = 0usize;
