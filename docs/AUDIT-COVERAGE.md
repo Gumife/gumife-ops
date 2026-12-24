@@ -32,6 +32,10 @@
 | `shells/json-digest.js` | 141 | 0 字节读即 break（:82）；`O_NOFOLLOW`（:74）；读后复检 size/mtime/ctime/ino/dev（:87-88） |
 | `publication/replacements.js` | 668 | retire 顺序正确；`canShadow` 防同作用域抢注；重注册守卫（:1044）；绝不缓存宿主未接纳的租约 |
 | `delivery-gate/gate.js` | 1 160（整目录） | 与上游 0.4.4 对照确认等价 |
+| `publication/registrar.js` | 445 | `viewMemo` 以底层 service 而非 proxy 身份作 key，`internal/dispatch` 前置换 epoch；`execute` 的 `finally` 摘掉两个 listener 并 `active.delete`；`close`/`revoke` 均幂等；清理失败聚合成 `AggregateError`（:185-189） |
+| `publication/reentry.js` | 299 | 只有宿主 append 拒绝才进重试队列，索引退避 25/100/400/1000ms；`publicationOwnerLive` 同时看 `uid !== null` 与 `state !== UNLOADING`；被取消/失败的lease 绝不被当作已落地 |
+| `publication/changes.js` | 63 | 作用域归因三态（host/local/undefined）；任一空列表即视为全局（保守）；按 args 数组 WeakMap 记忆 |
+| `publication/change-batch.js` | 63 | 一次 tick 只跑一趟；`rotate` 取最强意图；`dispose` 后不再接新通知 |
 
 ## 已定向证伪（结论：均非缺陷）
 
@@ -42,6 +46,7 @@
 | 22 处模块级 Map/Set 会无界增长 | 键都是有界维度（root、root\|identity、reason:session），6 处有显式淘汰 |
 | 磁盘写满时 spill 失败会让调用失败 | 不会，返回原值；worker 已把结果裁到预算内 |
 | 单引号/track 用 `==` 比错值 | 全仓仅 `panel/types.js` 一处 `== null`，是有意的空值惯用法 |
+| `registrar` 每次调用都 `caller.addEventListener('abort')` 却不摘，长寿命信号会累积监听器 | 不成立：`finally`（:268-270）同时摘 `caller` 与 `controller` 两个监听器，并 `active.delete`。轮换中 `rotate` 抢先时 `cancellation` 保持 pending，无监听器残留 |
 | 为统计序列化整个结果太贵 | 98 K `stringify` 0.11 ms；2 MB 参数哈希 1.13+1.66 ms，占比 < 10% |
 
 ## 已修（本轮及此前，均有测试）
@@ -56,7 +61,7 @@
 
 | 目录 | 文件 | 行数 |
 |---|---|---|
-| `publication/` | 16 | 2 886 |
+| `publication/` | 12 | 2 028（含 `ptc.js` 905 只读了发布/释放段，`publication-ledger.js` 163 只读了路径解析段） |
 | `execution/` | 22 | 2 806 |
 | `projections/` | 23 | 1 774 |
 | `ptc/` | 11 | 1 484 |
