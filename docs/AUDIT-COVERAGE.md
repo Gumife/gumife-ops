@@ -247,3 +247,13 @@ node --test test/local/dsh-home.test.mjs
 - **`projections/native/read-dedup.js` 199 行，无缺陷。** 去重的判据是**证据**而非相似度：只有当同一段内容确实出现在上一次 LLM 请求里（`stream` 钩子前后各取一次 `requestProof` 并取交集）才替换，`entries`/`records` 里存的只是候选，未经 `finalized` 与 `tools/result` 双重核对不会生效。任何可能使其失真的情况都是 `forget`：非只读工具、`sandbox/mode` 变更、同一 session id 对应多个 owner、session 或 generation 变化、重复 `callId`、`messageId`/`callId`/内容不一致、中断、非终止 finish、任何异常。它从不跳过文件权威与 IO，只替换模型看到的那份内容
 - 记录未改：`states` 的淘汰取 `keys().next().value`（插入序），而 `current()` 只在 generation 变化时才重插，所以一个反复复用同一 generation 的长寿会话会停在原位，被之后 16 个新 agent 挤掉。后果仅是它的去重证据丢失（下次读同一文件重新显示全文），不影响正确性
 - 另一处已确认属于有意设计：`stream` 钩子在 `options.purpose` 存在时直接放行，注入型/子代理请求不参与去重
+## 第 34 轮：projections 小文件，以及一次自我纠正
+
+- **纠正上一轮的报告**：我曾称 `native/render.js`「整篇读完」，实际只读到第 90 行——91–180 落在一次被压缩的输出里。本轮已补读 91–258。结论不变，但当时那句「258 行读完」是不准确的，记在这里，免得后人拿它当覆盖凭据
+- 借补读证伪了自己的一个怀疑：`renderNativeInner` 的文档分支（`:206`）与 `read_files`、`inspect_local_file` 等一样，最终都落到 `:235` 的 `capNativeText(lines.join('\n'), ...)`，且按工具类型给不同的恢复指引；`result` 工具在 `:214` 单独 return 时也自带截断。**每条返回路径只被截断一次**，不存在「DOCX 渲染绕开 64 KiB 预算」
+- `ptc/schema.js` 27 行：`outcomeSchema` 用 `oneOf` 三分支，且分支严格——`additionalProperties: false` 意味着 partial 分支若不声明 `coverage`/`continuation`/`nextAction`，worker 真产出这些键时宿主会直接判非法。rejected 分支把 `data.required` 清空并补 `error` 属性，因为「拒绝也可以带着已算出的计数」
+- `native/line-encoding.js` 11 行：先转义反斜杠再转义控制字符，`U+0085/U+2028/U+2029` 手工输出 `\uXXXX`——JSON.stringify 不转义这三个，而它们会在日志与终端里断行。引号保持字面值，因为该行并不包在 JSON 字符串里
+- `native/contract.js` 18 行：工具定义的地基。`output.render` 把 `renderNative` 包成 `[{type:'text'}]`，`presentationMeta` 直接透传，`isConcurrencySafe` 只在能力表声明时才加（不给未声明的工具凭空发许可）
+- `canonical-output.js` 37 行：把原生定义接成 PTC 契约的唯一适配器。`nativeValue` 在无数据的失败上回退为整个 outcome（原始 receipt 不存在时重放可序列化的事实），`nativeResult` 在 `isError` 时原样返回；`projectContent`/`finalizeContent` 都先经 `nativeResult` 拆包，保持执行身份与内容不变
+- `native/result-render.js` 38 行：存储行的再分页。逐行累加并在 60 KiB 处停下（不是截断行，是**不加入**下一行，保证「每条显示出来的存储行都是完整的」），并区分 `displayComplete`（本页行是否显示全）与 `pageComplete`（存储分页是否到底）与源执行完整性三者
+- `native/read-evidence.js` 43 行：去重的证据判定。要求「恰好一条 `messageId` 相同的 tool 消息」且 `toolCallId`、`source.callId`、内容字节逐一相等，还要求它之前的 assistant 消息里**恰好一条**同名 `tool-call` 且参数 JSON 精确相等——任一条件不满足即不算证据
