@@ -990,3 +990,12 @@ resident-bash.js：解释器启动崩溃按二进制记忆 10 分钟；手写 in
 两者相差约 200 个文件：它们被记为 read，但证据只是「台账提过一次」，多数来自只读 10–90 行的定向核查。**可核对的口径是 js-ranges 的 84/287。**
 
 规则（此后一律照此说）：报覆盖率只引 `js-ranges.csv` 的行数与区间；`manifest.csv` 只用于「是否被提及」，不得单独作为覆盖证据。
+
+### 第 236 轮：结构级扫描的文件不计入已读
+
+以下文件只做了「函数签名 + 文档首句」的结构扫描并精读了关键函数，**不计入 js-ranges 的已读**，因为结构扫描不等于逐行读：
+
+- `cli/provision-shells.js`(781)：精读 `validatePin` 1–330，其余为装配；0 缺陷。
+- `cli/cache-reclaim.js`(702)：结构 + 文件头安全性质；0 缺陷。
+- `ptc/batching-guidance.js`(692)：精读 95–520（形状判据与词法扫描器）；0 缺陷。
+- `presets/ops-ptc/register.js`(465)：**死代码**（`REGISTER_RETIRED_PRESETS=false`，`lib/index.js:116` 有守卫），已补防误启用守卫测试。
