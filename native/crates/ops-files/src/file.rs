@@ -1196,4 +1196,51 @@ mod tests {
         }
         std::fs::remove_dir_all(&root).ok();
     }
+
+    /// A window that ends on the last line must still deliver those lines.
+    ///
+    /// Measured 2026-12-25 against the shim: `offset=1, limit=<line count>` returns
+    /// zero items while reporting `omitted: 0` and `complete: true`, so a caller who
+    /// pages to the end of a file silently gets an empty page. The continuation advice
+    /// widens `limit` to the remaining line count, which lands exactly here.
+    #[test]
+    #[ignore = "known defect: a window ending on the last line returns an empty page"]
+    fn a_window_that_ends_on_the_last_line_returns_every_remaining_row() {
+        let root = std::fs::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(format!(
+            "dsh-ops-eof-window-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("lines.txt");
+        std::fs::write(&path, "alpha\nbeta\ngamma\n").unwrap();
+        let display = path.to_str().unwrap().to_string();
+        let bytes = std::fs::read(&path).unwrap();
+        let value = inspect_prepared(
+            InspectArgs {
+                path: display.clone(),
+                offset: 1,
+                limit: 3,
+                encoding: "utf-8".into(),
+                view: "text".into(),
+            },
+            PreparedInspection { path: std::path::PathBuf::from(&display), bytes },
+            MAX_OUTPUT_BYTES,
+            false,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            value["items"].as_array().unwrap().len(),
+            3,
+            "a window ending on the last line returned no rows: {value}"
+        );
+        assert_eq!(value["omitted"], json!(0));
+        std::fs::remove_dir_all(&root).ok();
+    }
 }
