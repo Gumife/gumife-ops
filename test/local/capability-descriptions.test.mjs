@@ -13,11 +13,14 @@ test('no description names another tool by a mode-specific alias', () => {
     assert.deepEqual(offenders, [], 'name the tool by its role (the batch tool), not by one mode\'s alias');
 });
 
-test('the batch and result descriptions agree that a detailsRef is not pageable', () => {
+test('the batch and result descriptions agree that a detailsRef is pageable', () => {
+    // The worker pages a job audit: Store::validate_id accepts a j- prefix around a full UUID and
+    // results::run reads the job, refusing only release. Both descriptions used to claim the
+    // opposite, which sent callers away from rows that answer them.
     const batch = descriptions().find((entry) => entry.name === 'batch').text;
     const result = descriptions().find((entry) => entry.name === 'result').text;
-    assert.match(batch, /cannot page it/);
-    assert.equal(/Page detailsRef/.test(batch), false, 'the job id is not a paging target');
-    assert.match(result, /detailsRef is a job id, not a pageable reference/);
-    assert.equal(/paging detailsRef/.test(result), false, 'nothing can page a job id');
+    assert.match(batch, /the result tool pages with action="page"/);
+    assert.equal(/cannot page/.test(batch), false, 'a job audit is a paging target');
+    assert.match(result, /detailsRef is a job audit id and pages like any reference/);
+    assert.equal(/not a pageable reference/.test(result), false, 'a job audit is pageable');
 });
