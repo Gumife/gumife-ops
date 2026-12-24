@@ -931,3 +931,11 @@ report：readRowConfig 走 resolveConfig 与挂载同源校验；workerReport �
 其余无缺陷：`guard()` 让每个检查独立失败并把自身异常标成「doctor 的 bug」；`--quick` 只省 cache/disk 两次走盘并把 preset 排除（诊断不是判词）；`smokeCheck` 分五种情形并区分 spawn/frame 失败的含义；`expectedRefusal` fail-closed（少字段的行一律算错，不从消息文本猜语义）；`presetCheck` 拒绝以 `?` 冒充来源报 ok；`diskSummary` 区分「撞条目上限」与「深度/不可读漏条目」，两者都标 lower bound（记着 315 MB 读成 467 MB 的事故）；`renderDoctor` 对被人手改的 JSON 逐项降级而不是逐字符打印；`doctorExitCode` 只有 fail 影响退出码。
 
 装饰性问题一处（未改）：`/** What did the delivery gate say last? */` 孤立悬在 `presetCheck` 之前，是搬迁留下的碎片。
+
+## cli/pending-scratch.js 全读（第 99 轮，370 行）——cli/ 面审结
+
+无缺陷。本模块从不按名字扫临时目录：只有「记录点名 + 记录合法 + 路径麦临时根下且仅一级的标准目录 + 名字带本模块前缀」同时成立才可回收；记录名带目录自身摘要（只用 pin 时同 pin 第二次失败会覆盖第一条记录、把第一个目录遗弃在无人再查的地方）；写记录 tmp+rename 原子；记录先 canonical 再落盘，使清扫校验的路径即它将 rename/删除的那个；清扫先判归属再量体积（否则一条指向大树的合法记录会让每次清扫都白走一遍）；目录消失时删记录而非永久保留；删除先 rename 成 .reclaim-<ts> 再递归删，失败则改写记录指向 aside 并删旧记录（否则下一次报假的 gone、且两份记录认领同一目录）。
+
+### cli/ 面审结（22 个文件全读）
+
+**修掉 1 处缺陷**：`doctor.js` con `capabilitiesCheck` 的 bash 守卫（`7c6cd407`）。其余 21 个文件无缺陷。
