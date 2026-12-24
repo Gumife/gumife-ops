@@ -133,6 +133,10 @@
 - 同文件把「输出被截」分成三种形状而不是一种：保尾且能取到尾部（说明前 N 字节缺失）、保头且无 spill 文件（说明中间缺失且字节总数仍可信）、有 spill 文件（拼 `OMISSION` 再接尾部）。含 NUL 的流一律不加说明句——`sanitizeStreamText` 逐字节透传，加一句话会破坏调用方要的字节。结算放在 `finally` 且整段 `try/catch`：保留策略永不让一条命令失败
 - 常驻路径拿不到解释器时 `answer.unsupported` 让流程**继续下沉**到宿主 spawn，而不是把命令报成失败；原因是宿主输出 schema 是封闭的，多一个键会让宿主拒绝整条结果（实测 2026-12-12 "must match exactly one oneOf branch"），所以原因写进 resident 健康快照而非工具返回值
 
+- `shells/tool.js`（399）通篇读完。`resolve()` 全量校验：未知键（含 `sandbox_permissions`/`justification` 时追加「本工具没有逐调用提权」）、`command`/`script_path` 互斥且空串视为缺席（两个真值都给出时拒绝，绝不用其一覆盖另一个）、`workdir` 必须已存在且是目录（因为缺失 cwd 与缺失可执行文件在宿主都映射成 spawn ENOENT，事后无法区分，只能在 spawn 前判）、两个预算各设上限（`graceMs` 无上限过，一个手误值能让卡死的子进程活几小时）
+- 输出 schema 全部用单一 `type` 字符串，注释给了理由：宿主 `assertSupportedJsonSchema` 直接拒绝 type 数组（`json-schema.ts:302-307`），`['integer','null']` 是注册不了的形状；「无事可报」一律靠**省略键**而非 `null`，所以 `exitCode`/`signal` 是可选而不是可空
+- **`emptyOperandRemoval` 的实测边界（判定为「刻意不修」而非缺陷）**：只拒绝字面空操作数。实测 `rm -rf ""`、`rm -rf ''`、`cd x; rm -rf ""`、`sudo rm -rf ""` 全部拒绝；`rm -rf "${stage:-}"`、`rm -rf "$DIR"`、`rm -rf ${stage:-}` 全部放行。最初我判这是漏子（注释举的例子正是 `${stage:-}`），继续推演后否定：变量**已设置**时 `rm -rf "${stage:-}"` 是完全合法的清理命令，守卫无法区分设置与否，扩容只会拦掉正当用法。注释已自述「deliberately shallow… not a shell parser」，拒绝文案引导改用 `${var:?}`，且现有测试第 18 行把 `rm -rf "$VAR"` 明确列为必须放行
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
