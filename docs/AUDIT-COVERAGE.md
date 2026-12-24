@@ -1285,3 +1285,23 @@ const f = await tools.ops_grep({ path: dir, pattern: 'nextOffset', outputMode: '
 - `:198-214` 的「保留前缀」兜底在 `remaining` 极小时 `end` 归零，一个字符也放不进，`push` 永不执行。
 
 **缺陷定性**：预算耗尽时应当返回「已有条目 + 明确的 `truncatedBy: output-budget` 诊断」，而不是「`items: []` + 只有 `truncated: true`」。读者无法从空页区分「没有命中」和「预算不够」。这一点与 `AUDIT-REPORT.md` 里记的 `ops_inspect_local_file` 空页是**两个不同缺陷**，不要混为一谈。
+
+**更正（第 254 轮，实测推翻上一轮的说法）**：
+
+上一轮写「预算耗尽、`paging.rs:181-193` 置 `output_cut`、只说 truncated 不说原因」——**这条错误，撤回**。
+
+实测同一调用返回的信封里字段齐全：
+
+| 字段 | 值 |
+|---|---|
+| `truncatedBy` | `row-limit`（**不是** `output-budget`，说明 `page.output_cut` 为假） |
+| `nextAction` | 「Narrow path to a smaller readable subdirectory and start a fresh query…」 |
+| `coverage.truncatedBy` | `row-limit` |
+| `skipReasons` | `{excluded:1, invalid-encoding:15}` |
+| `matched` / `skipped` / `nextOffset` / `items` | 114 / 0 / 100 / **0** |
+
+因此：①「不给理由」不成立，理由给了且是 `row-limit`；②「输出预算分支」不成立，`output_cut` 没被触发。
+
+**新的、且与缺陷 1 同形的推断（标注为推断）**：`nextOffset = page.offset + items.len() = 100` 且 `items = 0`，反解出 `page.offset = 100`；`matched = 114`。即**页窗从第 100 条起，而该页窗口内一条都没被接纳**。这与 `ops_inspect_local_file` 缺陷里反解出的 `offset = 124 = 1 + 123` 是同一个形状：偏移被推到/推过末尾。
+
+两次独立缺陷都指向同一处**上游调用方把 `offset` 推进过了头**——不是 Rust 读取逻辑、不是预算分支。下一步应当读 `lib/` 里组装 `offset/limit` 的那层（或上层适配器的续读循环），而不是继续在 `paging.rs` 里找。
