@@ -913,3 +913,13 @@ panel：GET/HEAD only（405 + Allow）、decodeURIComponent 包 try、NUL 直接
 report：readRowConfig 走 resolveConfig 与挂载同源校验；workerReport 不 spawn，只复用 resolveWorker；ladderFor 复用 policy.js 的 ladderLevels 以免档位编号漂移；退出码「产出报告即 0，配置不可用才 1」。
 
 注释滞后于实现两处（记录未改）：host-smoke 的 DEFAULT_DEADLINE_MS=30000 而注释论证「二十秒」；panel 的 404 分支注释称「缺失与越界都回不存在」，实现却按 .. 区分 403/404。
+
+## cli/ 第二批（第 91–93 轮）
+
+已读无缺陷：bash-runtime(132)、resident(127)、bin/dsh-ops.mjs 入口与命令分派。
+
+**自我推翻**：此前怀疑「CLI 里 throw 会变成堆栈回溯」——入口 `try { process.exitCode = await main() } catch (e) { console.error('dsh-ops: ' + e.message); process.exitCode = 1 }` 已统一接住，只打印一行。
+
+**降级后的真实问题（记录未改）**：缺确认/缺参数的两种处理给出不同退出码——`result-cache` 与 `bash-runtime clean-cache` 用 `throw`（顶层接住 → 1），其它子命令用 `return 2`。脚本若按「2 = 补参数、1 = 失败」分派，同一类错误会落到不同分支。改它会动已有退出码语义，无需求不擅改。
+
+另有两点确认为既有修复：`uninstall --json` 显式拒绝并返回 1（以前打印散文、退出 0，管道会读成成功）；`resident` 把快照三态（快照/父 shell/一次性）与 `stale` 分开渲染。
