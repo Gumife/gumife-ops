@@ -862,3 +862,14 @@ ptc.js 现状：360–905 已审无缺陷，1–359 未读。
 证据：`node --test test/local/host-smoke.test.mjs` 19 passed / 0 failed（新增 `FakeHandle.throwsOnTerminate` 用例，断言 escalated、afterError、killed === 1）；`node scripts/mutate-gates.mjs --only terminate-without-escalation` → caught；`verify.ps1` PASS 11 checks。提交 b2f90764。
 
 上节「拟改」的文字已过期，保留作为当时的判断记录。
+
+## execution/ 面审进度（第 45–80 轮）
+
+已读无缺陷：`files.js`（1 处缺陷已修，`8a7d086d`）、`resident-client.js`、`resident.js`、`jobs.js`、`parent-smoke.js` 1–165、`wsl-worker.js`、`runtime.js`、`resident-health.js` 全读、`host-smoke.js` 1–84 与 terminate 段。
+
+已交付缺陷：`terminate` 抛错不升级 kill（`b2f90764`），变异体 `terminate-without-escalation` 仍 caught，19 条测试绿，门禁 PASS。
+
+两处未定论、故未改代码：
+
+1. `host-smoke.js` 的 `DEFAULT_DEADLINE_MS = 30000`，紧邻注释论证的是「Twenty seconds」，二者差 10 秒；注释里还记过一次抬高（8 s → 20 s）。无法判定是值后来又被放宽还是注释滞后，改动会影响启动期行为，故不动。
+2. `terminate` 抛错分支现已 kill，但 `TERMINATE_MS` 的注释指出「阻塞事件循环上的定时器不是墙钟」，同一问题可能也影响新增的 `ESCALATE_MS` 等待——未验证。
