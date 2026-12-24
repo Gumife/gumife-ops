@@ -36,6 +36,10 @@
 | `publication/reentry.js` | 299 | 只有宿主 append 拒绝才进重试队列，索引退避 25/100/400/1000ms；`publicationOwnerLive` 同时看 `uid !== null` 与 `state !== UNLOADING`；被取消/失败的lease 绝不被当作已落地 |
 | `publication/changes.js` | 63 | 作用域归因三态（host/local/undefined）；任一空列表即视为全局（保守）；按 args 数组 WeakMap 记忆 |
 | `publication/change-batch.js` | 63 | 一次 tick 只跑一趟；`rotate` 取最强意图；`dispose` 后不再接新通知 |
+| `publication/ownership.js` | 65 | 同一显式作用域内最后挂载者胜，卸载回退上一行；`removeRow` 按 `indexOf` 定位（`splice(-1,1)` 会误删末尾幸存者） |
+| `publication/surface.js` | 43 | `\\`/`\0`/`\1` 转义成对可逆；name 与 identity 以 `\u0001` 分隔、行间以 `\u0000` |
+| `publication/identity.js` | 33 | 0.2.x 用 captured set + `executable()` 精确证明；0.3.0 退化为「同一未撤回收到的闭包」，并在注释里写明为何仍要拒 |
+| `publication/admission.js` | 25 | 谓词抛错不等于拒绝：一个说不了话的谓词不得遮蔽后面能说话的 grant |
 
 ## 已定向证伪（结论：均非缺陷）
 
@@ -61,7 +65,7 @@
 
 | 目录 | 文件 | 行数 |
 |---|---|---|
-| `publication/` | 12 | 2 028（含 `ptc.js` 905 只读了发布/释放段，`publication-ledger.js` 163 只读了路径解析段） |
+| `publication/` | 8 | 1 862（含 `ptc.js` 905 与 `publication-ledger.js` 163，两个都只读了关键段） |
 | `execution/` | 22 | 2 806 |
 | `projections/` | 23 | 1 774 |
 | `ptc/` | 11 | 1 484 |
