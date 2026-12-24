@@ -785,3 +785,16 @@ ptc.js 现状：360–905 已审无缺陷，1–359 未读。
 未读：`admission.js`、`ownership.js`、`identity.js`、`deferred.js`、`changes.js`、`change-batch.js`、`presentation.js`、`surface.js`、`scope-owner.js`、`registrar.js` 261–445。
 
 工具问题（非代码缺陷）：`ops_inspect_local_file` 在偏移约 >230 时返回空，`ops-batch/lib.rs` 与 `reentry.js` 各遇一次，改用 shell 绕过。
+
+### publication/ 小文件组（第 30–32 轮）
+
+`ownership.js`(65)、`admission.js`(25)、`identity.js`(33)、`surface.js`(17)、`changes.js`(63)、`change-batch.js`(63) 全文读完，无缺陷。要点：
+
+- `removeRow` 先 `indexOf` 再判 `<0`，避免重复删除时 `splice(-1,1)` 误删最后一个幸存者。
+- 归属判定：同一显式 scope 内**最后挂载的行**获胜，卸载回退上一行；`changedBelow` 只通知 scope 链更深的行，避免通知风暴。
+- `admission.js`：谓词抛错只累加 `failed`、不中止遍历，理由是一个说不出话的谓词不得掩盖后面能说话的授权。
+- `identity.js` 记录 0.3.0 故障：宿主删掉捕获集与 `executable()`，注册表按调用方视角回答，导致每个 ops_* 调用都判 `PUBLICATION_IDENTITY_MISMATCH`（`ops_bash` 因不走该路径照常工作）；现退化为 `definition === next`，文件自称「宿主仍支持的最强陈述」。
+- `surface.js`：按名压缩表面串，转义反斜杠与 `\0`/`\1` 分隔符防伪造，身份号取自 WeakMap。
+- `changes.js`：区分 host / local 归属；畸形 host scope 返回 undefined（不匹配任何 agent）；嵌套窗口合并时任一侧为空则整体视为全局。
+- `change-batch.js`：合并 `tools/change` 突发，issue #1104 实测每次挂载 N 个工具造成 88.5% CPU；一个 tick 一次，保留最强意图（rotate 优先），dispose 取消已预订的一趟。
+
