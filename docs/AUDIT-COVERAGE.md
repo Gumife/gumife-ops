@@ -840,3 +840,9 @@ ptc.js 现状：360–905 已审无缺陷，1–359 未读。
 ## execution/jobs.js 全读（第 59–61 轮，240 行）
 
 无缺陷。effectState 全程按 mutates 分流（只读报 none 可安全重放，写报 unknown 去查审计）；admission 在每个异步等待点后重查；沙箱准备后重新 resolve policy 并比对 authority，变了就按新策略重判；workerArgs 与最终 envelope 两处各查 2 MiB；confined 结果做形状校验，拒无隔离执行；deniedBySignature（runner stderr 签名）与 denied()（策略拒绝）刻意分离；recoverableId 只在新任务且未被审计拒绝时给；canonicalAnchor 对不存在的根退回词法路径仅用于比较（M6：以前报成 EXECUTOR_UNAVAILABLE 让模型以为执行器坏了）；结果存储失败已 warn（8a7d086d）。
+
+## execution/host-smoke.js terminate 分支：已定性为缺陷（第 63 轮）
+
+`terminate` 抛错时（约 246–250 行）只记一步失败就 `return`，从不尝试 `kill()`；而紧跟其后的注释写明「一个忽略 terminate 的进程是操作员要为之买单的泄漏，所以在记录泄漏之前先杀掉它」。同一意图应覆盖抛错分支，现状是不对称。
+
+拟改（改前）：catch 内记 step(false, {error}) 后直接 return。改后：记 step 后仍尝试 `handle.kill()`（errors 忽略），成功则再 `await settleOutcome(ESCALATE_MS)`，settled 则记 step(true, {escalated: true, afterError: true})，否则落到统一的「未 settle」记录里带上 `escalated` 与原始 error。风险：只影响 smoke 诊断路径，kill 失败仍被 catch，不改变任何工具行为。需补一个 terminate 抛错但 kill 可用的用例。
