@@ -110,6 +110,8 @@
 | `shells/tool.js` | 399 | 无缺陷。因为走的是裸 `ctx.tools.register` 而不是 `defineTool`，宿主的参数校验不过这套定义，`assertKnownArguments` 自己补上（未声明的键直接报错，`sandbox_permissions`/`justification` 额外说明本工具无逐调用提权）；`command` 与 `script_path` 恰好二选一，空串与 `null` 视为未提供但两个真输入绝不同时接受；`workdir` 在 spawn 前 `stat`——因为缺 cwd 与缺可执行文件在 win32 上都映射成同一个 `ENOENT`，事后无法区分；输出 schema 里所有 `type` 都是单值（宿主拒绝 type 数组），「没有可报的」用省略键表达而非 `null` |
 | `shells/execution.js` | 252 | 无缺陷。三种被截断的形状分开处理：保留尾部（补 head 提示并说明缺了多少字节）、保留头部且无 spill（补 middle 提示）、含 NUL 的二进制（原样透传，只保留 `truncated` 标记不插入句子）；`expire()` 在 spawn 前重查截止时间，因为同步的准备阶段可能把定时器饿过点；`prepareArgv` 与取消做 `Promise.race` 并在 `finally` 摘监听；resident 路径返回 `unsupported` 时**不**伪装成命令失败，而是落到宿主 spawn 原路执行；结算（spill 台账 + 保留计数）放在 `finally` 且独立 `try`，永不改变命令结果 |
 
+| `shells/spill-ledger.js` | 354 | 无缺陷（但有并发局限，见下）。落盘用「临时文件 + `rename`」原子替换，失败时清临时文件并降级为内存态；写失败从不抛进命令结算路径，只报一次；POSIX 上强制 0600、目录 0700，win32 上跳过 chmod（Node 设不了 ACL）；读入时逐行校验（路径必须绝对、字节/pid/时间戳必须有限且非负），畸形行跳过不信任；重复路径后写覆盖、按 `recordedAt` 淘汰到 4096 条，并在「有畸形行/有重复/条数不符」时立即压实 |
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
@@ -147,6 +149,7 @@
 | — 同上，锚点顺序 | `appBootAnchors` 把「本包自身树」放第一位、宿主入口真实路径第二、profile 安装的包最后；注释写明只有第一与最后可能解析到非宿主副本，宿主入口才是权威。`resolveAppBoot` 用 `sameModule` 去重并对「能解析但加载失败或没有 `loadOverlayPatches`」的副本跳过试下一个，所以错误的副本只有在**同时**带那个导出时才会胜出 |
 
 | `shells/tool.js` 的 `emptyOperandRemoval` 只在包装词**不带参数**时找到命令词，`sudo -u root rm -rf ""`、`env FOO=1 rm -rf ""` 会漏检 | `:112-117` | 未改。该函数注释自称「a guard against the accident, not a shell parser」，漏检只丢一层额外保护（宿主 sandbox 与用户自身判断仍在），而放宽扫描（跳过 `-x` 与 `K=V`）会把 `sudo -u rm` 这类把用户名当命令词的写法误判成 `rm`，用真实的误拒换一个罕见的漏检，不划算 |
+| `shells/spill-ledger.js` 的 `load()` 用 `this.loaded` 做**一次性**记忆化，而 `rewrite()` 只写内存态：两个 DSH 宿主共用同一个 `DSH_HOME` 时，后启动者一旦触发压实（条目超上限、`forget`、`noteFailures`），会把另一个宿主在它 `load()` 之后追加的行整体抹掉 | `:126-129`、`:259-277` | 未改。后果是保留台账出现盲区、对应的 spill 文件不再被清理（磁盘缓慢增长），不涉及用户文件被误删——删除由 `spill-retention` 二次校验目录与文件形状后才执行。不改的理由：加「读回合并」只能收窄窗口而关不上（读与 `rename` 之间仍是竞态），真正的修法是跨进程锁或单一写入者，属架构决策；在审计末尾引入锁语义风险大于收益 |
 ## 未覆盖（诚实清单）
 
 按行数降序。**这些文件没有逐行读过**，只参与了下节的模式扫描。
