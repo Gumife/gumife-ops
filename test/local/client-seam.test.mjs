@@ -66,6 +66,9 @@ const pinned = 'C:/Program Files/Git/bin/bash.exe';
 eq('an explicit path reads back', readExecutor({ standard: { bashPath: pinned } }), { engine: 'git', path: pinned });
 eq('disagreeing modes read as mixed', readExecutor({ standard: { bashPath: pinned }, ptc: { bashPath: 'C:/other/bash.exe' } }), { engine: 'mixed', path: '' });
 eq('a legacy niubash pin still reads as niubash', readExecutor({ standard: { bashPath: 'C:/payload/niu.exe' } }), { engine: 'niubash', path: '' });
+// Windows is the only platform that ships niu.exe, and its paths use backslashes: the forward-slash
+// form above passed while every real saved path fell through to "an explicit git bash".
+eq('a niubash pin written with backslashes also reads as niubash', readExecutor({ standard: { bashPath: 'C:\\payload\\niu.exe' } }), { engine: 'niubash', path: '' });
 // Older pages saved the preset body one level down, under `options`; the server merges that
 // envelope and lets a sibling key win, so the page has to read the same shape or it shows
 // defaults (and silently rewrites them) for a preset the operator did configure.
