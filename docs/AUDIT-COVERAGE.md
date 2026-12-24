@@ -495,6 +495,17 @@
 
 不改的理由：加一层 `MODE_PLANS[mode] ?? 空计划` 会把「配置里出现了不存在的模式」这个真实异常变成静默的空发布——正是本仓反复避免的那类退化。宁可让它在开发期响。
 
+## 第 89 轮：credential-policy.js（293 行）
+
+读完全部 293 行，**无缺陷**。它是凭据围栏的唯一判据，四处值得记：
+
+1. **围栏在路径上，不分读写方向**（模块注释第 9-13 行）：读、写、edit/replace/remove 目标、copy/move 目的地全部拒绝，且 `danger-full-access` 下同样生效。键名叫 `denyCredentialReads` 只是历史，注释写明「only its name is read-only」。
+2. **后缀按整段组件、大小写无关匹配**：`~/.ssh` 拦住 `~/.ssh/id_ed25519`，但一个叫 `ssh-notes.txt` 的文件不被误判。另有四个**到处适用**的名字模式（`id_rsa`/`*credentials*.json`/`service-account*.json`/`.env`），不管落在哪个目录都拒。
+3. **两份缓存都带「世界变了」判据**。`canonicalCache`（512 上限、命中时重新插入成 LRU）按祖先链指纹复用 `realpathSync`——指纹是每级 `lstat` 的「链接位+类型+大小」，一旦某级被换成 junction 或符号链接，指纹就变、重新解析，于是「先测这条路径、再把它换成链接」不再能保住旧结论。`rootsCache` 按 [home, DSH_HOME, DENY_ENV] 记忆，指纹覆盖**候选拼写**，所以存储搬家后列表会重算而不是沿用。注释给了代价依据：一次文件调用做过 13 次 `realpathSync`，比整插件的记账加起来还贵。
+4. **拒绝语不泄露路径也不泄露规则**：`credentialRefusal` 接受 `matched` 但刻意不用，注释写「either can reveal a real parent path」；同时明说读写两个方向都被拦，因为只说「denied」会让人以为只有读受限（#204 P4），然后开始重试。
+
+一处记录（非缺陷）：`canonicalCache` 的键是**原始拼写**而非绝对路径，所以同一文件的两种写法各占一条。正确性不受影响（`canonicalUncached` 自己 `resolve`），只多占几条缓存位。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
