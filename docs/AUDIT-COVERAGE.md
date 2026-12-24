@@ -79,6 +79,8 @@
 | `cli/result-cache.js` | 140 | `reclaimApplied` 同时看 `--apply` 与 `--dry-run`（`reclaim --apply --dry-run` 曾真的删过）；`--apply` 缺 `--all-hosts-stopped` 时在 `:119-122` 直接拒绝并退 2，预览不需要该断言；`forget-legacy` 无 `--yes` 退 2 且明说「不删盘上任何东西」；`exitCodeFor` 让 JSON 与文本两种输出共用一个退出码判据 |
 | `cli/resident.js` | 129 | `processAlive` 只把 ESRCH 当死亡，EPERM 说明进程存在但仍算活着；`Object.keys` 用在字符串上会把每个字符当一个通道（注释记下这个真实事故），所以先判 `typeof === 'object'` 且非数组；快照过期时显式标注「pid 已不在，下次调用会刷新」而不是让计数看起来仍新鲜 |
 | `cli/resident-watch.js` | 124 | 本轮修正见「已修」。其余无缺陷：`signature` 用整份 channels 的 JSON 比较变化，`maxTicks`／`signal` 双出口，`sleep` 与 `now` 可注入所以测试不用等时钟，`followResident` 的 SIGINT 监听在 `finally` 摘除 |
+| `cli/report.js` | 252 | 只读报告。`readRowConfig` 把 `--config` 过一遍 `resolveConfig`，所以报告与插件挂载对同一份配置给出同一答案（未知键在这里就像激活时一样失败）；`workerReport` 的 `source` 依次读 `config.binaryPath` → `DSH_OPS_WORKER_BIN` → 包内 `runtime/` → 源码构建；`restrictedReport` 只判静态兼容并明写「不是运行时健康」；`commandLadder` 退出码：产出报告即 0，配置无法兑现才 1，缺档位是报告本身不是失败 |
+| `cli/panel.js` | 293 | 只读 HTTP 服务，也是 cli/ 里唯一绑端口的地方。方法白名单 GET/HEAD（其余 405）；`decodeURIComponent` 之后拒 NUL；`reportPath` 同时做词法包含与 `realpath` 包含再加 `isFile`，所以符号链接穿不出去，且每个请求重新 realpath root（启动时只 stat 一次不构成 TOCTOU）；`panel.html` 只从包内 `renderPanelHtml()` 取，永不取捕获目录里的副本；坏文档跳过并给原因，不让最新报告因此不可用；缺档与越界分别 403/404，都不确认目录外有什么；服务端不写任何东西 |
 | `cli/disk.js`、`cli/smoke.js`、`cli/usage.js`、`cli/shape.js`、`cli/pwsh-upgrade.js` | 204 | 五个命令都是薄壳且行为一致：未知子命令退 2、配置或读取失败退 1、`--json` 与文本共用同一判据。`smoke` 在记录关闭时退 1 并说明原因，`record` 为 null 与缺失同样处理；`usage` 刻意不输出 token/金额列（注释写明本插件没有 token 计量，那样只是把估算伪装成测量）；`pwsh-upgrade` 把 SIGINT 映射成退出码 130 并提示「取消可能撤不回已启动的安装器」 |
 ## 已定向证伪（结论：均非缺陷）
 
@@ -127,7 +129,6 @@
 | `presets/` | 9 | 1 053 |
 | `panel/` | 7 | 1 064 |
 | `shells/` | 29 | 4 483 |
-| `cli/` | 2 | 545 |
 | `discovery/` | 10 | 645 |
 | `adapter/` | 8 | 500 |
 | `components/` | 16 | 708 |
