@@ -854,3 +854,11 @@ ptc.js 现状：360–905 已审无缺陷，1–359 未读。
 我的修复在同一函数里加了**第二处**同样的判断，于是 `countAnchor` 得 2，变异体报 ambiguous——这是「代码改了、变异锚点要跟着改」，不是「修复不该做」。撤回没有必要。
 
 下一轮正确做法：把 kill 尝试抽成一个局部函数（如 `killQuietly()`），两处调用它，锚点行恢复唯一；变异体无需改动即可继续生效，并覆盖抛错分支。同时保留 `FakeHandle.throwsOnTerminate` 用例。
+
+### 已实施（第 66–67 轮，替代上节的「拟改」）
+
+实现不是复制一份 kill 逻辑，而是抽出 `killQuietly()`，两支共用：这样 `if (typeof handle.kill === "function") {` 在文件里仍只出现一次，`mutate-gates` 的 `terminate-without-escalation` 锚点无需改动，且变异现在同时覆盖「忽略 terminate」与「terminate 抛错」两支。
+
+证据：`node --test test/local/host-smoke.test.mjs` 19 passed / 0 failed（新增 `FakeHandle.throwsOnTerminate` 用例，断言 escalated、afterError、killed === 1）；`node scripts/mutate-gates.mjs --only terminate-without-escalation` → caught；`verify.ps1` PASS 11 checks。提交 b2f90764。
+
+上节「拟改」的文字已过期，保留作为当时的判断记录。
