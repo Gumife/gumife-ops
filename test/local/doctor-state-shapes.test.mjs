@@ -55,3 +55,11 @@ test('well-formed records still report the answer and the numbers', () => {
     assert.match(check(report, 'resident').detail, /bash parent shell \(24 frames, 0 fallbacks\)/u);
     box.cleanup();
 });
+
+test('a capability entry whose bash flag is neither true nor false is named, not called healthy', () => {
+    const box = fixture({ 'capabilities.json': { 'sha-abc': { bash: 'many', serve: true, at: '2026-12-26T00:00:00.000Z' } } });
+    const capabilities = check(box.run(), 'capabilities');
+    assert.equal(capabilities.state, 'warn');
+    assert.match(capabilities.detail, /predate the bash channel/u);
+    box.cleanup();
+});
