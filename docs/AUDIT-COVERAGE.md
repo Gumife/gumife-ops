@@ -136,6 +136,9 @@
 | `consumer/mount.js` 90 | 外壳槽位的执行器没解析出来时 `bashUnavailable` 置真并传给替换层的 `keepOfficial`，于是**不会**隐藏它本该替代的官方工具（#962，否则模型被告知去用的对手工具根本跑不了）；Bash 指引的额外段落 `withExtra` 在「正常」和「不可用」两条分支上各拼一次且只拼一次；拒绝类行为（长 sleep、程序暂停）独立于 `promptPolicy` 挂载——关掉路由文字不该顺手把五秒等待重新放行 |
 | `consumer/replacements.js` 38 + `gates.js` 9 + `types.js` 1 | 隐藏官方工具需同时满足配置项、开关、且**没有 pwsh7 链接**（`!pwsh7Link`）——没有可替代的 Bash 就不隐藏 PowerShell；`ptcFileTargets` 只在对手真能被服务时（PTC 常驻 API，或可被 loader 选中的 API）才隐藏官方工具，隐藏理由与「能不能真的用上」绑定 |
 
+| `presets/ops-ptc/register.js` 465 | 全模块失效即警告、绝不让预置拖垮插件行：片段缺失/不可读/畸形、宿主包解析不到、`agentPresets` 服务缺席，各给一条具名诊断。`restoreTarget` 把「保存的选择恰好是 ops-ptc」判为上一次强制的残留而回退官方默认——否则卸载后新会话会指向一个已消失的预置。`releaseRegistration` 故意 `await` 写入：拆卸可能发生在设置保存触发的 Loader 对账里，那已经持有 profile 锁，等它就是死锁；改为把 promise 存进 `pendingRestores`，由下一次激活 `settlePendingRestore` 先等它落地再读默认值。`registered` 用 `ctx.fiber ?? ctx` 作激活身份，所以同一激活不会注册两次、remount 会重新注册。`activate` 在 `register` 前与后各查一次 `slot.disposed`，注册失败先 `restoreDefault` 再抛，不留下被强制的默认值 |
+| — 同上，锚点顺序 | `appBootAnchors` 把「本包自身树」放第一位、宿主入口真实路径第二、profile 安装的包最后；注释写明只有第一与最后可能解析到非宿主副本，宿主入口才是权威。`resolveAppBoot` 用 `sameModule` 去重并对「能解析但加载失败或没有 `loadOverlayPatches`」的副本跳过试下一个，所以错误的副本只有在**同时**带那个导出时才会胜出 |
+
 ## 未覆盖（诚实清单）
 
 按行数降序。**这些文件没有逐行读过**，只参与了下节的模式扫描。
