@@ -340,6 +340,19 @@
 
 **`ptc/latch-log.js`（96）无缺陷。** 脱敏是结构性的：只写 `RECORD_KEYS` 里的键，课程正文、提示、参数、路径永不进入，所以文件可原样交出；同进程只轮转一次到 2 MB，之后继续追加但不再轮转。记录未改：`DSH_OPS_LATCH_LOG` 给相对路径时 `path.resolve` 按当前工作目录解析，会写进工作区；这是调试用的环境变量覆盖，和 `tool-index` 要求落在 home 内的严格度不同，但改动无收益。
 
+## 第 59 轮：publication/native.js 与 publication-ledger.js
+
+两文件全部读完，**无行为缺陷**。三条值得记的结论：
+
+- **`native.js` 的拒绝对共享源是逐 API 的**：一个共享源被拒不会拖垮整次发布，只记一次（`reported` 去重同名原因），其余 API 继续尝试，entry 保留已发布的部分。每个 `await` 之后都重查 `stopped || entries.get(agent) !== entry || !cover(agent)`，失效即 `lease.dispose()` 后返回。
+- **`agent/created` 监听器必须 `await ready`**：宿主串行派发该事件，一个被拒绝的监听器会中止本 agent 的创建及排在它后面的所有监听器。所以它在 `cover(agent)` 后 await `entry.ready`，而 `ready` 内部已自带 `catch` → 记录 → 重抛，外层再把结果吞掉避免 unhandled。
+- **`publication-ledger.js` 的红action 是结构性的**：只有 `RECORD_KEYS` 那 15 个键可写入，`layer`/`site` 是短码不是路径，`reason` 只能取 `REASONS` 枚举值，`note` 被裁到 120 字符且必须是字符串（注释：能接受字符串的地方就能带进文件正文）。连写失败三次才关账（旧实现一次失败即永久静默，F273）。
+
+两处记录未改：
+
+1. `native.js:183` 有一行孤儿注释（`One contained reporter for every lifecycle listener in this layer (F171).`）后面紧跟着另一行注释，没有代码属于它——像是删代码时留下的标题。纯注释，不影响行为，未动。
+2. `publication-ledger.js` 的 `closedShape` 只校验了 `durationMs`；`tools`/`published`/`generation` 按原值写入，若调用方传对象会被序列化。内部调用方都传数字，且 sink 从不抛错，属于理论上的宽松而非可利用面。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
@@ -379,6 +392,10 @@
 | `shells/tool.js` 的 `emptyOperandRemoval` 只在包装词**不带参数**时找到命令词，`sudo -u root rm -rf ""`、`env FOO=1 rm -rf ""` 会漏检 | `:112-117` | 未改。该函数注释自称「a guard against the accident, not a shell parser」，漏检只丢一层额外保护（宿主 sandbox 与用户自身判断仍在），而放宽扫描（跳过 `-x` 与 `K=V`）会把 `sudo -u rm` 这类把用户名当命令词的写法误判成 `rm`，用真实的误拒换一个罕见的漏检，不划算 |
 | `shells/spill-ledger.js` 的 `load()` 用 `this.loaded` 做**一次性**记忆化，而 `rewrite()` 只写内存态：两个 DSH 宿主共用同一个 `DSH_HOME` 时，后启动者一旦触发压实（条目超上限、`forget`、`noteFailures`），会把另一个宿主在它 `load()` 之后追加的行整体抹掉 | `:126-129`、`:259-277` | 未改。后果是保留台账出现盲区、对应的 spill 文件不再被清理（磁盘缓慢增长），不涉及用户文件被误删——删除由 `spill-retention` 二次校验目录与文件形状后才执行。不改的理由：加「读回合并」只能收窄窗口而关不上（读与 `rename` 之间仍是竞态），真正的修法是跨进程锁或单一写入者，属架构决策；在审计末尾引入锁语义风险大于收益 |
 ## 未覆盖（诚实清单）
+
+**覆盖率的权威口径在工作区 `E:/deepseek-workspace/ops-coverage/`**：`manifest.csv` 是 `lib/` 287 个 `.js` 文件的完整映射，`check.mjs` 强制「文件集一致 + 状态值闭集 + partial 带区间」并打印统计。实测读数：read 197 文件 24 547 行、partial 3 文件 1 192 行、unread 87 文件 12 998 行，审计覆盖 **66.4%**。
+
+下表的目录级数字保留作历史记录，但不再作为覆盖率依据——它按顶层 `ls` 统计过，且与文件集对不上：脚本比对发现 40 个文件名从未出现在本台账中，其中一部分实际读过。无法区分「读过没记」与「没读」的声明不能当验收依据，因此改为清单制。
 
 按行数降序。**这些文件没有逐行读过**，只参与了下节的模式扫描。
 
