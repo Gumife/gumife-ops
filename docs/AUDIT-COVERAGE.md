@@ -972,7 +972,7 @@ shells/paths.js（522 行全读）无缺陷。要点：`isWslBashLauncher` 认 `
 
 ## shells/ 第一批（第 150–157 轮）
 
-已读无缺陷：`paths.js`(522)、`persistent-bash.js`(260)、`resident-bash.js`(196)。
+按实测范围记录（纠正此前把部分读写成已读的错误）：`spill-ledger.js` 354/354 全读、`tool.js` 399/399 全读，均无缺陷；`paths.js` 1–300/522、`persistent-bash.js` 1–45 与 80–140 与 246–260/260、`resident-bash.js` 与 `execution.js` 仅中段若干处，均为**部分读**、未见缺陷。
 
 paths.js：`BundledCause` 四值域，补救由事实决定而非匹配 detail 文本；`bundledShell` 只在未命中时带 cause；布局顺序只在一处定义；`isSpawnableFile` 用 lstat 且任何错误返回 false。
 
