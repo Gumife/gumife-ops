@@ -444,6 +444,19 @@
 
 两处只能靠文字表达的契约都写进了 description：`batch` 明说「plan 之后用 resume + id 执行，不要改成 run」，`result` 明说「`detailsRef` 是 `j-…` 作业 id，不是 `ref://` 可翻页引用」——这两条 schema 表达不了，而模型猜错会白跑一次调用。
 
+## 第 73 轮：`prompt-injection/` 与 `legacy/`（327 行）
+
+**`prompt-injection/index.js`（158）无缺陷**，四条边界都成立：
+
+- **注入只发生在真用户轮**：`appendTails` 要求 `decision.kind === 'enter'` 且 `decision.messages.length`，所以工具结果批次不触发；注释明确这是**被记录的历史**，不是请求级叠加或每次 LLM 调用的钩子。
+- **段名做十六进制命名空间编码**（`:51`，每字符 4 位），既单射又保持码元序，因此不会与别的生产者的段名相撞。
+- **交接前最后一次 active 检查之后没有 await**（`:118-124`），注释写明「此边界之后的 dispose 撤不回这些消息」——不是遗漏，是刻意的原子边界。
+- **`loadUserMessage()` 在准入时才解析值导入**（`:115`），不在插件加载期解析宿主的值导出。
+
+**`legacy/host.js`（169）无缺陷**，两处隔离写得很细：`safeDispose`/`safeDisposeAll` 只隔离**同步**回调，`:106-110` 因此单独给「拒绝的 promise」加了 catch——否则 worker 关闭失败会变成被丢弃的 rejection（#30）。`lifts` 在 `agent/disposed` 的清理里先 `safeDispose` 再 `delete`，与批量拆卸同款，任一 lift 抛错都不会留下永久受限的 shell 可见性。
+
+一处口径记录：`applyComponent` 先 `resolveConfig(rawConfig)` 再 `resolveConfig(updatedConfig(rawConfig))`——**先验原始、后迁移**，所以畸形或未知键在迁移之前就失败，不会被迁移逻辑顺手洗掉。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
