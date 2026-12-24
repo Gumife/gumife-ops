@@ -104,12 +104,11 @@ pub(super) fn bounded(
         sink.clipped();
     }
     let cut = truncated || stopped;
-    // A page the budget cut is not a completed read, and `status` is what the caller reads first:
-    // leaving it at "completed" tells the model the file ended when the page did.
-    if cut {
-        value["status"] = json!("partial_completion");
-    }
-    value["complete"] = json!(!cut && offset.saturating_add(consumed) >= total);
+    // One fact decides both fields: a page the budget cut, or one that stopped short of the last
+    // row, is not a completed read whatever else the envelope says.
+    let finished = !cut && offset.saturating_add(consumed) >= total;
+    value["status"] = json!(ops_protocol::status_of(finished));
+    value["complete"] = json!(finished);
     value["truncated"] = json!(cut);
     value["omitted"] = json!(total.saturating_sub(offset.saturating_add(consumed)));
     value["nextOffset"] = json!(next_base.saturating_add(consumed));

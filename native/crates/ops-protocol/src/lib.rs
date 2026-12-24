@@ -146,6 +146,16 @@ fn credential_name(target: &str) -> bool {
         })
         .is_match(target)
 }
+/// The one place a paginated result decides its terminal status.
+///
+/// `status` is what a caller reads first and `complete` is what says whether more exists; when
+/// the two were written out separately at each site, five of them disagreed (a page cut by the
+/// row limit, the byte budget, a pending batch or a pageable reference all reported
+/// `completed`). Both now come from the same fact. `ops-batch` keeps its own `planned`/`unknown`
+/// because "not run yet" is a different question from "not all of it came back".
+pub fn status_of(complete: bool) -> &'static str {
+    if complete { "completed" } else { "partial_completion" }
+}
 impl Request {
     /// The budget output assembly must respect.
     ///

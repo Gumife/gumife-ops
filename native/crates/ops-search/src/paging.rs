@@ -269,11 +269,10 @@ pub fn finish(
         continuation,
     };
     let cut = !complete || more || page.output_cut;
-    // `status` is what the caller reads first; leaving it at "completed" while `truncated` is true
-    // tells the model the result set ended when the page did.
-    let mut output = json!({"status":if cut { "partial_completion" } else { "completed" },
+    let finished = complete && !more && !page.output_cut;
+    let mut output = json!({"status":ops_protocol::status_of(finished),
         "phase":"verify","changed":0,"matched":observed,
-        "skipped":page.offset,"failed":scan.failed,"complete":complete && !more && !page.output_cut,
+        "skipped":page.offset,"failed":scan.failed,"complete":finished,
         "truncated":cut,"items":page.items,"nextOffset":next});
     if complete {
         output["total"] = json!(item_total);
