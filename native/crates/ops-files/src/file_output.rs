@@ -41,7 +41,10 @@ pub(super) fn bounded(
     budget: usize,
     capture: Option<(&ops_protocol::capture::OutputSink, bool)>,
 ) -> Value {
-    let mut value = json!({"status":"completed","phase":"verify","changed":0,"matched":matched,"skipped":offset,"failed":0,"complete":false,"truncated":false,"omitted":total,"items":[],"total":total,"nextOffset":next_base.saturating_add(items.len()),"nextAction":HEX_RECOVERY});
+    // No `nextAction` in the skeleton: it is 176 characters, and reserving it here shrank `room`
+    // on every call — including the ones that removed it again at the end. It is added back below
+    // only when the page actually clipped a line.
+    let mut value = json!({"status":"completed","phase":"verify","changed":0,"matched":matched,"skipped":offset,"failed":0,"complete":false,"truncated":false,"omitted":total,"items":[],"total":total,"nextOffset":next_base.saturating_add(items.len())});
     value
         .as_object_mut()
         .expect("result object")
@@ -113,11 +116,8 @@ pub(super) fn bounded(
     value["omitted"] = json!(total.saturating_sub(offset.saturating_add(consumed)));
     value["nextOffset"] = json!(next_base.saturating_add(consumed));
     value["items"] = json!(kept);
-    if !incomplete_line {
-        value
-            .as_object_mut()
-            .expect("result object")
-            .remove("nextAction");
+    if incomplete_line {
+        value["nextAction"] = json!(HEX_RECOVERY);
     }
     value
 }
