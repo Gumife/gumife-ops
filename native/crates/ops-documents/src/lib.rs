@@ -251,7 +251,7 @@ fn observe(
     } else {
         "none"
     };
-    let mut output = json!({"status":if failure.is_some() {"partial"} else {"completed"},"phase":"verify","changed":0,"effectState":"none",
+    let mut output = json!({"status":ops_protocol::status_of(failure.is_none()),"phase":"verify","changed":0,"effectState":"none",
         "path":path,"format":format,"encoding":encoding.name(),"header":args.header,"columns":columns,"columnCount":width.unwrap_or(0),
         "bytes":before.len(),"bytesRead":input.bytes_read(),"rowsObserved":rows,"skipped":(args.offset-1).min(rows),
         "scanComplete":scan_complete,"pageComplete":page_observed,"complete":scan_complete && !more,"truncated":more,

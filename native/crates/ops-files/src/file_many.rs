@@ -121,7 +121,7 @@ pub(super) fn read_files(request: &Request) -> Result<Value> {
     if let Some(sink) = sink {
         let full = source_complete && observed_count == total;
         let mut source = value.clone();
-        source["status"] = json!(if full { "completed" } else { "partial" });
+        source["status"] = json!(ops_protocol::status_of(full));
         source["complete"] = json!(full);
         source["truncated"] = json!(!full);
         source["matched"] = json!(observed_count - source_failed);
@@ -135,7 +135,7 @@ pub(super) fn read_files(request: &Request) -> Result<Value> {
     }
     let returned = items.len();
     complete &= returned == total;
-    value["status"] = json!(if complete { "completed" } else { "partial" });
+    value["status"] = json!(ops_protocol::status_of(complete));
     value["complete"] = json!(complete);
     value["truncated"] = json!(truncated || returned < total);
     value["matched"] = json!(returned - failed);

@@ -112,7 +112,7 @@ pub fn read(request: &Request) -> Result<Value> {
     } else {
         "none"
     };
-    let mut output = json!({"status":if scan{"completed"}else{"partial"},"phase":"verify","changed":0,"effectState":"none","path":target.display,"format":"pdf",
+    let mut output = json!({"status":ops_protocol::status_of(scan),"phase":"verify","changed":0,"effectState":"none","path":target.display,"format":"pdf",
         "scope":"page-text-layer-content-order","excludedContent":["rendered layout and reading order","images and OCR","annotations and form fields","attachments and document metadata","structure-tree alternate text"],
         "bytes":before.len(),"decodedBytes":streams.decoded,"processedBytes":streams.processed,"pagesObserved":observed,"skipped":(args.offset-1).min(observed),
         "scanComplete":scan,"pageComplete":page_complete(failure.as_ref(),observed,args.offset,args.limit),"complete":scan&&!more,"truncated":more,"truncatedBy":cause,"nextOffset":next,"items":[]});
