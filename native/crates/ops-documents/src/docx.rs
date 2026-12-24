@@ -425,7 +425,7 @@ pub fn read(request: &Request) -> Result<Value> {
     } else {
         "none"
     };
-    let mut output = json!({"status":if scan {"completed"} else {"partial"},"phase":"verify","changed":0,"effectState":"none","path":target.display,"format":"docx","scope":"main-body-paragraphs",
+    let mut output = json!({"status":ops_protocol::status_of(scan),"phase":"verify","changed":0,"effectState":"none","path":target.display,"format":"docx","scope":"main-body-paragraphs",
         "excludedContent":["formatting and rendered layout","headers and footers","footnotes and endnotes","comments","package metadata"],
         "bytes":before.len(),"blocksObserved":page.observed,"skipped":(args.offset-1).min(page.observed),"scanComplete":scan,"pageComplete":page_complete(failure.as_ref(), page.observed, args.offset, args.limit),
         "complete":scan&&!more,"truncated":more,"truncatedBy":cause,"nextOffset":next,"items":[]});

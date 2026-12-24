@@ -130,7 +130,9 @@ test('a nested table is refused, and the complete paragraphs are kept', { skip: 
     const inner = `<w:tbl><w:tr><w:tc>${paragraph('nested')}</w:tc></w:tr></w:tbl>`;
     const body = paragraph('kept one') + `<w:tbl><w:tr><w:tc>${paragraph('outer')}${inner}</w:tc></w:tr></w:tbl>`;
     const answer = write('nested-table', body);
-    assert.ok(['partial', 'error'].includes(answer.status), `status ${answer.status}`);
+    // `partial_completion` is the only partial spelling the worker emits now; `error` is the other
+    // shape this branch can take when the reader rejects the file outright.
+    assert.ok(['partial_completion', 'error'].includes(answer.status), `status ${answer.status}`);
     assert.equal(answer.error?.code, 'UNSUPPORTED_DOCUMENT', JSON.stringify(answer.error).slice(0, 200));
     assert.equal(answer.complete, false, "an unobserved suffix is not complete");
     assert.deepEqual((answer.items ?? []).map(item => item.text), ['kept one', 'outer']);

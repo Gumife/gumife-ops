@@ -40,7 +40,7 @@ fn expired_scan_deadline_has_no_total_revision_or_complete_claim() {
             started: Instant::now() - Duration::from_secs(31),
         };
         let output = observe(&request, &args, "csv", Encoding::Utf8, ',', source).unwrap();
-        assert_eq!(output["status"], "partial");
+        assert_eq!(output["status"], "partial_completion");
         assert_eq!(output["error"]["code"], "DEADLINE_EXCEEDED");
         assert_eq!(output["scanComplete"], false);
         assert_eq!(output["rowsObserved"], 0);
