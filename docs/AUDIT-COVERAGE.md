@@ -24,6 +24,8 @@
 |---|---|---|
 | `cli/cache-reclaim.js` | 412 | 先 rename 后 rm、拒符号链接、apply 需离线确认、每项带 ownership 证据 |
 | `cli/provision-shells.js` | 777 | 下载后校验 sha256（:504-509）；`--` 终止选项解析（:127）；`validatePin` 拒非 http(s)（:304-306）；只经携带 receipt 的完整树 rename 替换（:512） |
+| `cli/pending-scratch.js` | 365 | 只按回执回收，从不扫临时目录；路径须已规范化、恰在临时根下一层、名字带本模块前缀、是真目录；改名后再删，删失败把回执改到 aside 名；本轮把测量移到归属校验之后（见「已修」） |
+| `cli/bash-runtime.js` | 132 | 纯分发：`remove` 走 `removeManagedBash`（预览为默认，`--yes` 才删且只删自管版本）；`clean-cache` 的 apply 要求 `--yes --all-hosts-stopped`，否则抛错且不改缓存；spill 清扫需 `--sweep --yes` 且 `--dry-run` 优先 |
 | `cli/uninstall.js` | 276 | 删除范围硬编码 `<DSH_HOME>/dsh-ops` 与 `~/.fastctx`；dryRun 为默认 |
 | `kernel/call-budget.js` | 214 | abort 三处竞态都堵（:15、:53-66、:71）；release 幂等；lane 在 active=0 且队列空时删除 |
 | `kernel/tool-usage.js` | 268 | status 归一、`repeatDigest` 取 32 位 sha256 前缀、分页字段 |
@@ -86,6 +88,7 @@
 
 - `990e4321` 五个模块的 `DSH_HOME` 读取统一走 `dshHome()`（空串曾变成相对路径）
 - `b6841db0` `publication/ptc.js` 的 `releaseFile` 两段 try 分离（revoke 抛错曾跳过 dispose，文件 API 永久不可用）
+- `cli/pending-scratch.js` 把目录测量移到归属校验之后：原先 `planPendingSweep` 先 `directoryBytes(record.scratch)` 再判断路径归不归自己，一条形状合法但指向大目录的回执会让每次清扫都递归走一遍必然被拒绝的树。现在未通过校验的条目 `measuredBytes`/`files` 记 0，新增断言 26/27（根外目录判 unverified、且不被测量）
 - `execution/call-effects.js` 补 `dryRun` 分支：`write_file`／`edit_file`／`replace` 的 worker 都接受 `#[serde(default)] dry_run`（wire 名 `dryRun`），dry run 不写盘，但此前一律按写处理，失败时把「什么都没改」报成 `effectState: unknown`，让模型去复查一件从未发生的事。连带三条测试：三个工具 `dryRun:true` 判不写、`dryRun:false` 判写、snake_case 与无 dry-run 的工具保持判写
 - 此前 48 条见 `git log`，含凭据缓存祖先链指纹、锚点 `stat` 校验、分页预算统一契约、`repeatDigest`、错误码补齐 38→44 等
 
@@ -115,7 +118,7 @@
 | `presets/` | 9 | 1 053 |
 | `panel/` | 7 | 1 064 |
 | `shells/` | 29 | 4 483 |
-| `cli/` | 13 | 3 241 |
+| `cli/` | 11 | 2 079 |
 | `discovery/` | 10 | 645 |
 | `adapter/` | 8 | 500 |
 | `components/` | 16 | 708 |
