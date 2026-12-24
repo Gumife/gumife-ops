@@ -758,3 +758,8 @@ node --test test/local/dsh-home.test.mjs
 无缺陷。要点：attach 每个 await 后重查 owns/entries 归属，被取代的租约立即 dispose；detach 用 attempt 收集全部清理错误后抛 AggregateError，且刻意不重置 latch（按 session 记账）；生命周期监听器全部经 containListener 兜底，因为 agent/created 在宿主串行分发里抛错会饿死后续监听器；latch 仅消息生成后提交，投递失败保留 re-arm；文件类 API 改「选中即租」以恢复「还不存在」语义（0.3.0 忽略 when 曾致 GRANT_UNAVAILABLE）；retired 先于 detach 登记，防迟到 attach 复活。
 
 未读：ptc.js 1–359 与 790–905；publication/ 其余 13 文件。
+### ptc.js 790–905 补齐（第 13–15 轮）
+
+无缺陷。step/end 是 load/release 唯一生效点，台账区分 unload 与 release；教学只在进入持久历史（step-tail 的 user/message）后才算完成，取消的请求留给下一批重教；sandbox/mode 变化清空 pending 并撤掉不再被许可的索引工具；renderGuidance 只渲染 source 为 ops 的目录项（用户目录可被任何能写 DSH home 的东西影响，不得以权威口吻进系统提示）；关闭时 allSettled 逐 agent detach 后汇总 AggregateError。
+
+ptc.js 现状：360–905 已审无缺陷，1–359 未读。
