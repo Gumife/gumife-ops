@@ -895,3 +895,11 @@ resident-health：开头记录两天内三处静默失败（能力判定被读�
 ## cli/doctor.js 全读（第 91–92 轮）
 
 无缺陷。guard() 把每条检查的异常变成 fail 记录（文本点明是 doctor 自身 bug）；--quick 只跳过两次目录盘点并移出 preset，理由是「每轮门禁不该多一行永不 warn 的输出」；renderDoctor 对被改坏的报告明确声明「不声称任何状态」，并修过「字符串被按字符遍历打印两遍 undefined」的 bug；doctorExitCode 只让 fail 影响退出码，warn 不失败脚本。
+
+### cli/ 第二批：niubash-payload(416) 与 provision-shells(781) 全读，无缺陷
+
+niubash-payload：inspectNiubashTree 只查元数据（挂载路径，字节在进入本机时就已信任），verifyNiubashTree 才全量重算；解包器拒绝路径分隔符、Windows 设备名、`..`、ADS 冒号；解压前验归档 sha256，逐成员对冻结清单验 hash，数量完全一致才算完整；pnpm 硬链接接受、符号链接拒绝；reclaimNiubashSiblings 每次删除先 rename 成 aside 再删，失败可重试，决策永远带被审成员自己的名字。
+
+provision-shells：curl 的 URL 放裸 `--` 之后（防 `-K...` 被当选项），validatePin 把 --pin 当不可信输入（segment 拒分隔符/`..`/盘符；relative 用解析到探针基准证明 extractTo 在版本目录内；webUrl 要求显式 `https://`，因为 `new URL(https:relative)` 会把 relative 当主机）；安装为 staging 内写完回执再两次 rename，失败回滚；成功后先 reclaimShellSiblings（**以回执文件为归属证据**，名字不算），再删 pin 不再指名的旧版本。
+
+观察未改：reclaimNiubashSiblings 文档称返回 newest first，实现按 readdir 顺序、.stage- 后缀是随机串，无时间排序。
