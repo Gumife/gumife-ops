@@ -84,6 +84,28 @@ stat 文件索引（ino）     11.8 μs
 
 缓存命中率高低与要不要校验无关：上面两处漏掉，都是因为当时觉得「命中率很高、不值得每次 stat」。
 
+### E. 动手前先查「有没有」
+
+这个仓库的完成度高于直觉判断。同一晚有三次「想加一个功能」，查下去发现本地已经实现：
+
+| 想加的 | 实际位置 |
+|---|---|
+| `includeHidden`（`.github` 这类点目录要不要列出） | `native/crates/ops-search/src/scan.rs:150`、`search.rs:57`，带测试 |
+| `minGapMs`（验收节流，且失败后不节流） | `lib/components/delivery-gate/index.js:197` 的 `!failureMoved && …` |
+| 未加载工具的引导文案 | `lib/ptc/missing-api.js`，175 行，还多做了官方名替换（`read`→`inspect_local_file`） |
+
+三次都是同一个错：**在一个目录里搜不到，就断定没有**。核心实现分散在 `lib/`、`native/crates/`、
+`lib/adapter/dsh/` 三处，只搜其中一处得到的「没有」不构成证据。
+
+查的顺序：
+
+1. 按**行为关键词**全仓搜（Rust 实现不会被只搜 `lib/` 的 grep 命中）
+2. 按**官方名与同义词**再搜一遍（`read` vs `inspect_local_file`，`ls` vs `glob`）
+3. 查 `docs/CHANGELOG.md`——跑起来的每个能力在那里都有一行
+4. 都查不到，再谈要不要做
+
+代价对比：查一轮是几分钟；重复实现是长期维护负担，外加两套判定互相打架。
+
 ## 变异锚点
 
 - 锚点按**词**匹配（`scripts/anchor-match.mjs`）：缩进、行尾空格、CRLF 不会挪动它；内容一改就失效，这是正确信号。
