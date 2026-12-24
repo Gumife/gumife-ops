@@ -748,3 +748,8 @@ node --test test/local/dsh-home.test.mjs
 - `canonical-output.js` 37 行：把原生定义接成 PTC 契约的唯一适配器。`nativeValue` 在无数据的失败上回退为整个 outcome（原始 receipt 不存在时重放可序列化的事实），`nativeResult` 在 `isError` 时原样返回；`projectContent`/`finalizeContent` 都先经 `nativeResult` 拆包，保持执行身份与内容不变
 - `native/result-render.js` 38 行：存储行的再分页。逐行累加并在 60 KiB 处停下（不是截断行，是**不加入**下一行，保证「每条显示出来的存储行都是完整的」），并区分 `displayComplete`（本页行是否显示全）与 `pageComplete`（存储分页是否到底）与源执行完整性三者
 - `native/read-evidence.js` 43 行：去重的证据判定。要求「恰好一条 `messageId` 相同的 tool 消息」且 `toolCallId`、`source.callId`、内容字节逐一相等，还要求它之前的 assistant 消息里**恰好一条**同名 `tool-call` 且参数 JSON 精确相等——任一条件不满足即不算证据
+## publication/ 面审进度（第 1–6 轮）
+
+已读无缺陷：`publication-ledger.js` 头部（结构化脱敏、20 个枚举 reason、2 MiB 轮转、DSH_HOME 空串兜底）；`ptc.js` 360–580（releaseFile 两段独立 try、acquiring 在 finally 清理、unpublish 与 publish 对称含 disposers splice、attach 每次 await 后重查归属、step-tail 不 latch 且 re-teach 有计数上限）；`providers.js` 两处 cleanup catch 均 warn 后重抛原错。
+
+未读：`ptc.js` 1–359 与 580–905、`replacements.js` 668 行、`registrar.js` 445 行、`reentry.js` 299 行、`native.js` 240 行，以及 publication/ 其余 10 个文件。
