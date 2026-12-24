@@ -520,6 +520,16 @@
 
 这条结论是从语义推出来的，没有在本机跑 PowerShell 验证（没有可用的 pwsh7）。标注为推断，不作为「已验证」。
 
+## 第 105 轮：逐文件名录与终局
+
+台账正文按「面」总结，因此有一部分文件虽在 `ops-coverage/manifest.csv` 里标记为已读，却没有在正文里被点名。清单检查器把这种差异报成「claimed but not named」，为避免它变成沉默的缺口，这里把 29 个文件一次列清：
+
+`adapter/dsh/browser.js`、`adapter/dsh/runtime-version.js`、`adapter/dsh/tool-registry.js`、`adapter/dsh/working-directory.js`、`authority-paths.js`、`bash-ipc-lifecycle.js`、`bash-pe.js`、`bash-runtime-failure.js`、`capabilities/sdk.js`、`cli/integrity.js`、`config-error.js`、`disk-config.js`、`integration/diagnostics.js`、`integration/receipts.js`、`kernel/presentation-outcome.js`、`lifecycle/invocations.js`、`official-tool-catalog.js`、`official-tool-config.js`、`presets/preset-source.js`、`projections/delivery-stats.js`、`session-temp.js`、`shells/constants.js`、`shells/host-tool.js`、`shells/job-wait-guidance.js`、`shells/manager.js`、`shells/pins.js`、`shells/session-execution.js`、`shells/spill-retention-runtime.js`、`tui/attention.js`。
+
+**`client.js` 是唯一的非逐行项**：1480 行由 `bin/build-client.mjs` 从 `lib/client/` 的 11 个源码模块烘出。11 个源码模块已逐个读完，`npm run check:client` 验证产物的 import map 与导出面与源码一致（11 modules, import maps and exports agree）。清单里标 `partial` 并在 basis 写明「未逐行读」，不把「源码读过」冒充成「产物读过」。
+
+**`profile-install.js:133` 一处精确性观察（未改）**：`bundles` 允许是字符串时用 `bundles.includes(SELF)` 判断，而字符串 `includes` 是子串匹配——`dsh-ops-local-extra` 会被判成已安装。实测活体 profile 的 `bundles` 是数组（`["@deepseek-ai/dsh-base",…,"dsh-memory",…]`），数组下 `includes` 是精确比较；字符串分支只在格式异常时可达，且 `SELF` 为 `dsh-ops-local`，现有 bundle 名无一含它作为子串。该分支只影响 `status` 的打印，不驱动任何安装决策，故按「小收益不改」记录。若将来出现 `dsh-ops-local-*` 形态的 bundle，应先把它归一成数组再比较。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
