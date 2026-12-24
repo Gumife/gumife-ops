@@ -40,6 +40,10 @@
 | `publication/surface.js` | 43 | `\\`/`\0`/`\1` 转义成对可逆；name 与 identity 以 `\u0001` 分隔、行间以 `\u0000` |
 | `publication/identity.js` | 33 | 0.2.x 用 captured set + `executable()` 精确证明；0.3.0 退化为「同一未撤回收到的闭包」，并在注释里写明为何仍要拒 |
 | `publication/admission.js` | 25 | 谓词抛错不等于拒绝：一个说不了话的谓词不得遮蔽后面能说话的 grant |
+| `publication/scope-owner.js` | 158 | 共享文件运行时按 `refs` 归零才 `stop`；`identity` 用 JSON 串比对，`required` 不参与身份；owner 卸载后其后代重试一次换新源而不是整个发布失败 |
+| `publication/providers.js` | 160 | 按名取最高优先级（同优先级后者胜）；`publish` 先置空 `dispose` 再 `remove`（可重入）；`ready()` 用 `current === dispose` 处理等待期间被替换 |
+| `publication/presentation.js` | 93 | `hasPtcSection` 以 `text.trim()` 判空（0.3.0 每步渲染，空串等于没有）；`revisionMemo` 只缓存已完成的探测，避免嵌套 await 自锁 |
+| `publication/deferred.js` | 73 | `teardownDeferred` 用 `ctx.tools` 必备访问器探测（`ctx.get` 对缺失服务返回 undefined，永远测不出拆卸，注释附实测）；栈帧放 `note` 前是因为台账截 120 字符 |
 
 ## 已定向证伪（结论：均非缺陷）
 
@@ -59,13 +63,20 @@
 - `b6841db0` `publication/ptc.js` 的 `releaseFile` 两段 try 分离（revoke 抛错曾跳过 dispose，文件 API 永久不可用）
 - 此前 48 条见 `git log`，含凭据缓存祖先链指纹、锚点 `stat` 校验、分页预算统一契约、`repeatDigest`、错误码补齐 38→44 等
 
+## 发现但未改（附理由）
+
+| 事实 | 证据 | 为什么不改 |
+|---|---|---|
+| `publication/providers.js` 的 `revisions`（WeakMap）、`globalRevision`、`selections` 三者在 `lib/` 内只写不读 | `grep -rn 'globalRevision\|\.revisions\|selections' lib/` 除 providers.js 自身外零命中；`nativeProviders` 全部以 2 个参数调用，`respectSelections` 恒为 `false` | 真正的遮蔽在 `official-tool-hiding.js`（`tools.restrict` + `nativeProviders` 取自有 definition），与 `selections` 无关。清掉要连带改 `.d.ts` 导出面，功能收益为零，按「小收益不许伤稳定性」不动 |
+| `scope-owner.js` 在 `attempt>0` 且新源 `ready` 期间被关掉的路径上直接 `throw`，漏掉 `release()`，`refs` 多留 1 | `:95-101` | 该源已 `closed` 并已被 `stop()` 从 `runtimes` 摘除，不留任何资源；且这条路径本身就是「重试一次仍失败」的终止点 |
+
 ## 未覆盖（诚实清单）
 
 按行数降序。**这些文件没有逐行读过**，只参与了下节的模式扫描。
 
 | 目录 | 文件 | 行数 |
 |---|---|---|
-| `publication/` | 8 | 1 862（含 `ptc.js` 905 与 `publication-ledger.js` 163，两个都只读了关键段） |
+| `publication/` | 4 | 1 378（`ptc.js` 905 与 `publication-ledger.js` 163 只读了关键段，`native.js` 240、`result-admission.js` 70 未开） |
 | `execution/` | 22 | 2 806 |
 | `projections/` | 23 | 1 774 |
 | `ptc/` | 11 | 1 484 |
