@@ -43,6 +43,7 @@ pub(crate) fn parse_mtime(
     page: &[u8],
     file_offset: usize,
     entry: &FileEntry,
+    budget: &mut wire::PageBudget,
 ) -> Result<Option<i64>> {
     if entry.extra_info_offset == 0 {
         return Ok(None);
@@ -54,6 +55,7 @@ pub(crate) fn parse_mtime(
         FILE_ENTRY_LEN,
         "FILE_LAYOUT_ENTRY.ExtraInfoOffset",
     )?;
+    budget.step("FILE_LAYOUT_INFO_ENTRY")?;
     let declared = entry.extra_info_length as usize;
     let available = if declared == 0 {
         INFO_ENTRY_LEGACY_LEN
@@ -79,6 +81,7 @@ pub(crate) fn parse_size(
     file_offset: usize,
     entry: &FileEntry,
     is_dir: bool,
+    budget: &mut wire::PageBudget,
 ) -> Result<Option<u64>> {
     if entry.first_stream_offset == 0 {
         return Ok(None);
@@ -93,6 +96,7 @@ pub(crate) fn parse_size(
     )?;
     loop {
         let stream = StreamEntry::parse(page, stream_offset)?;
+        budget.step("STREAM_LAYOUT_ENTRY")?;
         if !stream.identifier_length.is_multiple_of(2) {
             return Err(Error::OddUtf16Length {
                 what: "STREAM_LAYOUT_ENTRY.StreamIdentifierLength",
@@ -106,6 +110,7 @@ pub(crate) fn parse_size(
             stream.identifier_length as usize,
             "STREAM_LAYOUT_ENTRY.StreamIdentifier",
         )?;
+        budget.charge("STREAM_LAYOUT_ENTRY.StreamIdentifier", identifier.len())?;
         if !is_dir && size.is_none() && is_unnamed_data_identifier(identifier) {
             size = Some(stream.end_of_file.max(0) as u64);
         }

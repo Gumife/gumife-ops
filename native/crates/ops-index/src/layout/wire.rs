@@ -289,6 +289,46 @@ pub(crate) fn follow_offset(
     Ok(abs)
 }
 
+/// Page-wide decoding allowance shared by every structure one page decodes.
+///
+/// Both allowances equal the page length. A file, name, stream or info entry
+/// costs one step, and every name or stream-identifier byte costs one payload
+/// byte, so a well-formed page stays far below them: each structure occupies at
+/// least its own header bytes and every payload byte is stored once. The
+/// allowance exists for the one shape that breaks both premises - several file
+/// entries pointing at the same satellite chain - which would otherwise decode
+/// a small page into quadratic work and allocation.
+pub(crate) struct PageBudget {
+    steps: usize,
+    payload: usize,
+    limit: usize,
+}
+
+impl PageBudget {
+    /// Grants one step and one payload byte per byte of the page.
+    pub(crate) fn new(page_len: usize) -> Self {
+        Self { steps: page_len, payload: page_len, limit: page_len }
+    }
+
+    /// Charges one decoded structure against the page's step allowance.
+    pub(crate) fn step(&mut self, what: &'static str) -> Result<()> {
+        if self.steps == 0 {
+            return Err(Error::PageBudgetExceeded { what, limit: self.limit });
+        }
+        self.steps -= 1;
+        Ok(())
+    }
+
+    /// Charges name or stream-identifier payload bytes against the allowance.
+    pub(crate) fn charge(&mut self, what: &'static str, bytes: usize) -> Result<()> {
+        if bytes > self.payload {
+            return Err(Error::PayloadBudgetExceeded { what, limit: self.limit });
+        }
+        self.payload -= bytes;
+        Ok(())
+    }
+}
+
 /// Borrows `need` bytes at `offset`.
 ///
 /// A zero-length read is always fine and never looks at `offset`; otherwise an

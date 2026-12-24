@@ -48,6 +48,9 @@ pub fn walk_layout_buffer(page: &[u8]) -> Result<Vec<LayoutFile>> {
         return Ok(Vec::new());
     }
     let mut files = Vec::with_capacity(header.entry_count.min(MAX_ENTRY_CAPACITY) as usize);
+    // One allowance for the whole page: structures cost steps, name and
+    // stream-identifier bytes cost payload. See `wire::PageBudget`.
+    let mut budget = wire::PageBudget::new(page.len());
     let mut file_offset = wire::follow_offset(
         page,
         0,
@@ -57,7 +60,7 @@ pub fn walk_layout_buffer(page: &[u8]) -> Result<Vec<LayoutFile>> {
     )?;
     loop {
         let entry = FileEntry::parse(page, file_offset)?;
-        files.push(parse_file(page, file_offset, &entry)?);
+        files.push(parse_file(page, file_offset, &entry, &mut budget)?);
         if entry.next_file_offset == 0 {
             break;
         }
@@ -74,12 +77,18 @@ pub fn walk_layout_buffer(page: &[u8]) -> Result<Vec<LayoutFile>> {
 
 /// Decodes one file entry and its three satellite chains, in chain order:
 /// names, extra info, streams.
-fn parse_file(page: &[u8], file_offset: usize, entry: &FileEntry) -> Result<LayoutFile> {
+fn parse_file(
+    page: &[u8],
+    file_offset: usize,
+    entry: &FileEntry,
+    budget: &mut wire::PageBudget,
+) -> Result<LayoutFile> {
+    budget.step("FILE_LAYOUT_ENTRY")?;
     let attributes = entry.attributes;
     let is_dir = attributes & FILE_ATTRIBUTE_DIRECTORY != 0;
-    let names = names::parse_names(page, file_offset, entry.first_name_offset)?;
-    let mtime_ft = streams::parse_mtime(page, file_offset, entry)?;
-    let size = streams::parse_size(page, file_offset, entry, is_dir)?;
+    let names = names::parse_names(page, file_offset, entry.first_name_offset, budget)?;
+    let mtime_ft = streams::parse_mtime(page, file_offset, entry, budget)?;
+    let size = streams::parse_size(page, file_offset, entry, is_dir, budget)?;
     Ok(LayoutFile {
         reference: RecordId::new(entry.file_reference),
         attributes,
