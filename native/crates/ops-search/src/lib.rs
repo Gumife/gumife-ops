@@ -518,7 +518,7 @@ where
     }
     if args.dry_run {
         return Ok(
-            json!({"status":if truncated { "partial_completion" } else { "completed" },"phase":"observe","changed":0,"matched":total,"skipped":skipped,"failed":0,"complete":!truncated,"truncated":truncated,"omitted":0,"dryRun":true,"items":items,"skippedPaths":skipped_paths}),
+            json!({"status":ops_protocol::status_of(!truncated),"phase":"observe","changed":0,"matched":total,"skipped":skipped,"failed":0,"complete":!truncated,"truncated":truncated,"omitted":0,"dryRun":true,"items":items,"skippedPaths":skipped_paths}),
         );
     }
     for item in &items {
