@@ -98,3 +98,24 @@ test('a planned dry run is a completed call, not a failure', () => {
     assert.equal(summary.failed, 1, 'the real failure still counts');
     assert.equal(summary.statuses.planned, 1, 'its own status stays visible');
 });
+
+test('a row written before `ok` existed is read from its own status', () => {
+    // Only `status` is present, which is what the ledger held before the flags were added. The
+    // summary derived failure from the missing flag and put a finished call in the fail column,
+    // contradicting this module's own rule that `completed` is a success.
+    const legacy = summarizeUsage([
+        { api: 'grep', status: 'completed', ms: 3 },
+        { api: 'grep', status: 'partial_completion', ms: 1 },
+        { api: 'grep', status: 'rejected', ms: 1 },
+    ]).apis[0];
+    assert.equal(legacy.ok, 1, 'a completed row with no `ok` flag is a success');
+    assert.equal(legacy.partial, 1, 'partial_completion still reads as partial');
+    assert.equal(legacy.failed, 1, 'a rejected row is still a failure');
+    assert.equal(legacy.calls, 3);
+});
+
+test('an explicit failed flag still wins over a completed status', () => {
+    const summary = summarizeUsage([{ api: 'x', status: 'completed', ok: true, failed: true }]).apis[0];
+    assert.equal(summary.failed, 1, 'the stored flag is not second-guessed');
+});
+
