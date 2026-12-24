@@ -55,6 +55,14 @@ test('nothing is recorded until tracing is asked for, and then one line per fram
         assert.match(record.head, /API_TOKEN=<masked>/u, 'a credential assignment is masked');
         assert.doesNotMatch(record.head, /abc123/u, 'the masked value must not survive anywhere in the line');
         assert.match(record.head, /curl -H/u, 'the rest of the command stays readable');
+        // A quoted value may contain spaces, so it cannot be masked by a `\S+` word: the tail
+        // past the first space used to reach the file while the assertion above still passed.
+        const quoted = 'deploy PASSWORD="correct horse battery" --api-key "second value"';
+        await bash.run({ argv: [binary, '-c', quoted], cwd: root, env: {}, timeoutMs: 2000 });
+        const second = JSON.parse(readFileSync(trace, 'utf8').trim().split(/\n/u)[1]);
+        assert.equal(second.head.includes('horse'), false, 'a quoted assignment keeps no tail past its first word');
+        assert.equal(second.head.includes('second'), false, 'a quoted flag value keeps no tail either');
+        assert.match(second.head, /deploy PASSWORD=<masked>/u, 'the name survives so the line still identifies itself');
     }
     finally {
         bash.close();
