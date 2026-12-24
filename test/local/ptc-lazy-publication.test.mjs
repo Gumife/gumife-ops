@@ -107,3 +107,37 @@ test('the schema advertises unload and a revocable cost', () => {
     assert.deepEqual(SDK_PARAMETERS.required, ['tools']);
     assert.match(SDK_OUTPUT.properties.costChars.description, /unload: true gives them back/u);
 });
+
+// A release hands the lease back, and the revoke that precedes it can throw: registrar.js
+// finish() raises the cleanup failures it collected. One try around both calls would skip
+// the dispose exactly then, and releaseFile already dropped the map entry, so nothing could
+// ever retry it and the lease count would never reach zero.
+function releaseIssues(text) {
+    const issues = [];
+    const start = text.indexOf('const releaseFile = (entry, api) => {');
+    if (start < 0) {
+        issues.push('no release path for a file lease');
+        return issues;
+    }
+    const body = text.slice(start, text.indexOf('rotateFiles(entry);', start));
+    if (!/held\.lease\.dispose\(\);/u.test(body))
+        issues.push('a release never disposes the lease');
+    // The dispose must sit in its own try: a throw from revoke may not reach it.
+    if (!/try \{[^}]*held\.revoke\?\.\(\);[^}]*\}\s*catch \(error\) \{[^}]*\}\s*try \{\s*held\.lease\.dispose\(\);/u.test(body))
+        issues.push('a throw from revoke skips the dispose, so the released lease is never handed back');
+    return issues;
+}
+
+test('a release disposes the lease even when the revoke throws', () => {
+    assert.deepEqual(releaseIssues(ptc), []);
+});
+
+test('the release gate catches the one-try shape it bans', () => {
+    // Reconstruct the shape this replaced: revoke and dispose sharing one try block.
+    const shared = ptc.replace(
+        /try \{\s*held\.revoke\?\.\(\);\s*\}\s*catch \(error\) \{[\s\S]*?\}\s*try \{\s*held\.lease\.dispose\(\);\s*\}/u,
+        'try { held.revoke?.(); held.lease.dispose(); }',
+    );
+    assert.notEqual(shared, ptc, 'the two try blocks must exist to be merged');
+    assert.ok(releaseIssues(shared).length >= 1, 'a shared try must be caught');
+});
