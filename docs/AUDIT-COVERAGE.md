@@ -777,3 +777,11 @@ ptc.js 现状：360–905 已审无缺陷，1–359 未读。
 `replacements.js`（668 行）全读无缺陷。`ptc.js`（905 行）全读无缺陷。`publication-ledger.js` 头部、`providers.js` 两处 cleanup catch 均正确。
 
 未读：`reentry.js` 299、`native.js` 240、`admission.js`、`identity.js`、`deferred.js`、`changes.js`、`change-batch.js`、`ownership.js`、`presentation.js` 等。
+
+## publication/ 面审（第 17–29 轮）
+
+已读无缺陷：`publication-ledger.js`（结构化脱敏、20 枚举 reason、2 MiB 轮转、DSH_HOME 空串兜底）；`ptc.js` 全 905（releaseFile 两段独立 try、acquiring 在 finally 清、detach 汇总 AggregateError、每个 await 后重查归属、latch 只在消息生成后提交、renderGuidance 仅渲染 ops 自有目录项）；`replacements.js` 全 668（拒绝中的操作留队首、按 fiber 记账的保留队列、各祖先独立扫描）；`registrar.js` 1–260（授权是快照、每个 grant 是否决票、everEntitled 区分 REVOKED/UNAVAILABLE、advisor 链可回退、取消分 unknown/none）；`reentry.js` 全 299（ready 空 catch、租约四态、publicationPending 不等于已落地）；`native.js` 全 240（单源被拒不拖垮整体、execute 在异步判定前后各查归属）；`providers.js` 关键段。
+
+未读：`admission.js`、`ownership.js`、`identity.js`、`deferred.js`、`changes.js`、`change-batch.js`、`presentation.js`、`surface.js`、`scope-owner.js`、`registrar.js` 261–445。
+
+工具问题（非代码缺陷）：`ops_inspect_local_file` 在偏移约 >230 时返回空，`ops-batch/lib.rs` 与 `reentry.js` 各遇一次，改用 shell 绕过。
