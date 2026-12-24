@@ -252,6 +252,25 @@
 
 两处记录（未改）：loadBatchingGuidance 的 warned 是模块级一次性，第二个不同位置的加载失败不会再报（按注释是有意的）；DISPATCH 的单词边界会把 client.tools.read( 这类链式调用也算作派发点，方向是多算——多算只会少报一次 shape 提醒，不会误报。
 
+## 第 46 轮：ptc/quote-check.js（256 行）
+
+读完整，**无缺陷**。它只在一种情况下拦人：`todo_write` 的 `content` 里出现引号，且该引号串在整个会话可读表面里找不到。逐条验证了它的放行面：
+
+| 情形 | 结果 |
+|---|---|
+| 没有 todos / 没有引号 / 表面读不到 | `undefined`，不拦 |
+| `decision.kind !== 'accept'` | 不拦 |
+| 工具不是 todo_write | 不拦 |
+| `exec.signal.aborted` | 不拦 |
+| `quoteHookDecision` 内部抛错 | 不拦（整段 try/catch） |
+
+设计上两处取舍值得记：
+
+1. **表面按「片段」比较而非拼成一个大串**。`surfaceSegments` 返回每段文本，`unfoundQuotes` 逐段 `includes`。比较时空白被抹掉，若把两条消息粘成一条，一句引文就能由从未相邻的尾巴与开头拼出来。
+2. **裸名字不算「转述要求」**。`restatedQuote` 对「含分隔符或内嵌大写、无空格、全 ASCII」的串直接放过——引一个路径或键名只是散文在称呼它，要求它出现在历史里会拦住 `update "package.json"` 这种正常写作。而散文（有空格、非 ASCII、或不指称任何东西的裸词）仍然检查，所以编造的 `urgent` 照样被拒。
+
+两处覆盖缺口已记录（未改）：`quoteCheck` 只扫 `todos[].content`，若 `todo_write` 还有 `activeForm` 之类字段就可能漏检——该 schema 属宿主，仓内查不到，无法证伪也不猜测；引号正则以 `[^」\n]` 限定，**跨行引文不受检**，这是为保持判定简单而有意收窄的边界。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
