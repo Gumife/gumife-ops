@@ -92,6 +92,16 @@ try {
     discardPendingRecord(pendingRoot(home), spareRecord);
     const left = readPendingRecords(pendingRoot(home)).records;
     ok('20 dropping the other record does not touch the aside record', left.length === 2 && left.every((entry) => entry.scratch.includes('.reclaim-')), JSON.stringify(left.map((entry) => path.basename(entry.scratch))));
+    // Ownership is decided before the tree is measured. A record naming a directory outside the
+    // temporary root is refused on the cheap checks alone, so a well-formed record pointing at a
+    // large tree cannot make every sweep walk it.
+    const outside = path.join(keep, 'outside-the-root');
+    fs.mkdirSync(outside, { recursive: true });
+    fs.writeFileSync(path.join(outside, 'bulk.bin'), Buffer.alloc(4096, 3));
+    const outsideRecord = recordPendingScratch({ root: pendingRoot(home), kind: 'bash', pinSha256: 'b'.repeat(64), scratch: outside, reason: 'outside the temporary root' });
+    const outsidePlan = planPendingSweep({ home, tmpRoot }).items.find((item) => item.scratch === outsideRecord.scratch);
+    ok('26 a directory outside the temporary root stays unverified', outsidePlan?.decision === 'unverified', JSON.stringify(outsidePlan?.decision));
+    ok('27 an unverified directory is not measured', outsidePlan?.measuredBytes === 0 && outsidePlan?.files === 0, JSON.stringify({ bytes: outsidePlan?.measuredBytes, files: outsidePlan?.files }));
 }
 finally {
     fs.rmSync(keep, { recursive: true, force: true });
