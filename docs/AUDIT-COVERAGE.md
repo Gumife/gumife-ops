@@ -139,6 +139,16 @@
 
 - `projections/ptc/canonical-schema.js:55` 的 `else if (tool === 'grep')` 是不可达分支：`:49` 的 grep 分支已经消费了整条 `if/else if` 链，所以给 `groups` 写的 schema 永远加不进 `properties`。而 `outcome.js:102-111` 真的会在跨文件页上产出 `groups`——模型看到的是一个未声明的键，严格校验的宿主可能整份结果判非法。实测改前 `canonicalOutput('grep').properties` 无 `groups`，改后出现且 `glob` 不受影响。已合并进同一分支并加 `test/local/ptc-grep-groups-schema.test.mjs` 两条断言
 
+## 第 36 轮：projections 关账，以及一次数字更正
+
+- **`projections/` 23 文件 1 775 行逐行读完，除已修的 `canonical-schema.js` 外无缺陷。** 该目录的整体纪律是「只有证据齐全才压缩」：`read-observation.js:13-32` 的 `fileEvidence` 会重新 `lstat` 目标文件并比对 `dev`/`ino`/`size`/`mtimeNs`，`ino === 0n` 或符号链接一律放弃；`ranges.js:7-28` 的 `range()` 要求条目数精确等于 `min(limit, lineCount-offset+1)`、`nextOffset` 与 `complete` 三者互相自证，差一条就退回通用渲染。`unchangedContent` 只在压缩后字节数严格变小时才替换。**这些不是保守，是必需**：去重与压缩若基于相似度，模型会看到一段它从未读过的内容被标成「已读」。
+- **`ptc/tool-info.js:13-17` 与已修的 `canonical-schema.js` 恰好相反，值得并排记。** 前者把「声明了却永远产生不了」的 `data.status: 'not_found'` 与 `available` 布尔删掉，注释理由：死契约会诱使调用方分支到一个永不出现的值；后者则是「实际会产生却从没声明」。两处都是契约与实现不一致，方向相反。
+- **`ptc/next-step.js` 的建议受 `admitted(surface, name)` 门控**：只推荐本步真正可调用的工具；同一工具刚执行完仍算可调用，跨工具推荐则必须查表层。`CHANGE_FIRST` 作为「参数被拒且没有更具体补救」的兜底。
+
+### 更正：已通读比例此前报高了
+
+本节此前写「已通读约 62%」，更早几轮还报过 76%、81%——**那些数字是错的**。原因有二：当时的未覆盖表只有 9 行加一句「其余 11 个目录 3 822 行」，加起来对不上全仓总量；`lib/` 根级 26 个文件（5 782 行，含 `client.js` 1 466、`bash-ipc.js` 805、`session-shells.js` 558）从未进过任何一张表。现按 `find lib -name '*.js' | xargs wc -l` 逐目录实测重算：**全仓 38 712 行，已整目录关账 18 441 行 = 47.6%**；另有约 4 500 行属「读过关键段未逐行读完」，不计入。抓到这处错误的起因是核对台账时那张表与总数对不上账，不是主动复查。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
@@ -183,10 +193,8 @@
 
 | 目录 | 文件 | 行数 | 已读 |
 |---|---|---|---|
-| `shells/` | 33 | 4 907 | 10（`paths`/`output-tail`/`json-digest`/`program-pause-guard`/`persistent-shell`/`failure`/`job-wait-guidance`/`spill-retention`/`manager`/`pwsh-upgrade`） |
 | `publication/` | 17 | 3 566 | 15（`ptc.js` 约 300/896；`publication-ledger.js` 只读关键段） |
 | `kernel/` | 9 | 1 883 | 7 |
-| `projections/` | 23 | 1 774 | 0 |
 | `ptc/` | 13 | 1 731 | 6 |
 | `client/` | 9 | 1 193 | 0 |
 | `delivery-gate/` | 5 | 1 161 | 3 |
@@ -199,10 +207,13 @@
 | `niubash/` | 4 | 348 | 1（`runtime` 关键段） |
 | `review/` | 4 | 226 | 0 |
 | `legacy`/`prompt-injection`/`local`/`lifecycle`/`compat` | 7 | 585 | 0 |
+| `lib/` 根级 26 个文件（`client.js` 1 466、`bash-ipc.js` 805、`session-shells.js` 558、`workspace-preparation.js` 183、`rust.js` 154…） | 26 | 5 782 | 0 |
 
-**已整目录关账**（19 个目录的其余部分）：`execution/` 24、`cli/` 18、`adapter/` 9、`presets/` 9、`consumer/` 7、`panel/` 7、`discovery/` 10、`integration/` 4。
+**已整目录关账**（10 个目录，逐行读完）：`shells/` 33 文件 4 909 行、`cli/` 18 文件 4 452 行、`execution/` 24 文件 3 109 行、`projections/` 23 文件 1 775 行、`presets/` 9 文件 1 082 行、`panel/` 7 文件 1 064 行、`discovery/` 10 文件 645 行、`adapter/` 9 文件 563 行、`integration/` 4 文件 450 行、`consumer/` 7 文件 392 行——合计 **18 441 行**。
 
-未读完合计约 **1.46 万行 / 38 709 行**，即已通读约 **62%**。本表数字为本轮 `find lib/<dir> -name '*.js'` 递归实测，先前按顶层 `ls` 统计的值偏低（`projections/`、`components/`、`presets/` 的代码多在子目录里）。
+**已整目录关账 18 441 行 / 全仓 38 712 行 = 47.6%。** 上表目录里另有约 4 500 行属「读过关键段但没逐行读完」，不计入这个数；`publication/`、`kernel/`、`ptc/` 是最接近关账的三个。
+
+> 更正：本节此前写「已通读约 62%」，更早的几轮还报过 76%、81%。那些数字是错的——当时的表只有 9 行加一句「其余 11 个目录 3 822 行」，加起来对不上 38 709 的全仓总量，也没把 `lib/` 根级 26 个文件（5 782 行）算进去。现表为 `find lib -name '*.js' | xargs wc -l` 的逐目录实测，总数 38 712 与全仓总计一致。
 
 ## 模式扫描（覆盖全部 287 模块）
 
