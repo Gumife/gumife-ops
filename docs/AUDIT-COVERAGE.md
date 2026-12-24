@@ -195,6 +195,16 @@
 
 `client/runtime.js`（105，已读 45）的 `useRuntime` 用 epoch + mounted 双守卫：慢的旧响应永远覆盖不了新的。`client/locales.js`（182，已读 45）是纯文案表。
 
+## 第 41 轮：client/ 收尾 + 一处加固（非已证实缺陷）
+
+`client/runtime.js`（105）、`client/index.js`（82）、`client/styles.js`（95）、`client/locales.js`（45/182，余下为纯文案字面量）读完。
+
+**加固**：`client/index.js` 里 `ctx.get('remote.opsSettings')` 包了 try/catch（理由写在 :12-30：dotted 路径属于注册表查询，服务缺席时可能抛，而设置页不该因此整页消失），但同一位置 `ctx.get('remote.pluginManager')` 没有包。已补齐同样的保护。
+
+**如实标注**：这**不是**已证实的缺陷。宿主包在 `app.asar` 里、不是普通目录，本机读不到，因此无法确定 `ctx.get` 对未知 dotted 路径返回 `undefined` 还是抛错。改变行为只有一种：`remote` 缺席时不再可能整页失败。已重烘产物（12 模块 / 98 361 字节），`check:client` 通过，全量 1269 通过，门禁 PASS。
+
+`runtime.js` 一处小瑕疵记录未改：`preview()` 没有 epoch 守卫（只有 `refresh()` 有），两个快速预览中慢的那次会把界面上的 plan 覆盖成旧的。服务端 `executePlan` 会重新 `preview` 并比对指纹，旧 plan 执行时必被 `stale` 拒绝，所以不会做错事，只是界面可能显示用户最后一次没有请求的预览。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
