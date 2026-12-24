@@ -434,6 +434,16 @@
 - **失败契约在每个工具的 description 里重复一遍**（`Failures return status:error|rejected and error.code; never throw.`，`#44`）。重复而非集中，是因为 description 是模型读的那一份，集中到文档里等于没有。
 - **`documents.js` 的 scope 限制写得比功能还细**：`read_pdf` 明说只覆盖文本层内容序、不含渲染阅读序/图片 OCR/注解表单；`read_table` 明说不做类型推断与公式；`read_docx` 明说排除版式/页眉页脚/批注。这类限制不写清，模型会拿它当通用读取器用。
 
+## 第 72 轮：`capabilities/` 收口（8 文件 407 行）
+
+`arguments.js`（25 行）比预期小得多，**不做任何类型转换**，也不做 snake_case 映射——只做两件事：丢掉 `null`/`undefined`，以及丢掉**可选**字段的空串与空数组。`:16` 那句 `field && !required.has(key)` 是关键：必填字段的空串**不**被丢弃，会原样送到 worker 换来一条真实错误，而不是被静默抹掉后报「缺字段」。类型纠正与未知键拒绝都在 Rust 侧（`unknown field` 错误会列出可接受字段，`ptc/outcome.js` 再据此补一句针对性建议）。
+
+`max_results` 是全 API 里唯一的 snake_case 线上名，读写两侧一致：schema 声明 `max_results`，`discovery/search.js:10` 用白名单 `['query','max_results']` 拒绝未知键，`:14` 转成内部 camelCase 的 `maxResults`，再由 controller 与配置的 `maxResults` 取 `Math.min`。**不是不一致，是刻意的历史命名**；模型若传 `maxResults` 会得到明确报错，不会静默取默认值。
+
+`ptc.js`/`result.js` 的 schema 里,nullability 全部用 `oneOf: [integer, {type:'null'}]`（`expires`、`lineCount`），从不用 type 数组——与宿主 SDK 拒绝 type 数组的规则一致（该规则记在 `shells/tool.js` 注释里）。
+
+两处只能靠文字表达的契约都写进了 description：`batch` 明说「plan 之后用 resume + id 执行，不要改成 run」，`result` 明说「`detailsRef` 是 `j-…` 作业 id，不是 `ref://` 可翻页引用」——这两条 schema 表达不了，而模型猜错会白跑一次调用。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
