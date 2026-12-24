@@ -328,6 +328,18 @@
 
 共 15 条：R1–R9、R9b、R10–R14。`action` 分布为：`never-touch` 3 条（审计库、会话临时目录、ACL 备份）、`explicit-command` 3 条（bash-ipc、已装 shell、结果 spill）、其余 `report-only`。**没有任何一条是自动回收的**——`blocked.reason` 逐条给出了理由（无孤儿登记、权威绑定、审计记录、用户内容、owner 进程未知、按年龄）。R13（仓库门禁脚手架）仅在 `disk.status.includeRepository` 开启时纳入，因为它不属于用户安装的一部分。
 
+## 第 50-51 轮：disk 收尾与 ptc 四个文件
+
+**`disk/measure.js`（290）无缺陷。** 遍历全程 `lstat`、不跟随符号链接，根与每个子项都过 `insideRoot`；预算全程共用（修过「每层重新拿满额度」导致深树 `maxEntries × 深度` 的平方级退化）；条目/深度/跳过三重上限，命中后置 `truncated` 并在报告里声明是下界。
+
+**`disk/status.js`（233）无缺陷。** `reclaimableBytes` 只有 R8 非零；`bashIpcReclaim` 在 `current === null` 时区分「没传 `--config`」与「bash 文件无 MSYS IPC 运行时」两种原因，给的证据不同、补救不同（#466）。渲染层把跳过原因与「样本已截断故原因可能少计」一并打印——JSON 留了计数而文本丢掉，运维就拿到无法归因的总数。
+
+记录未改：`status.js:93` 为每个 target 各传一份 `maxEntries` 而不共用 `budget`，多 target 族最坏 `targets × maxEntries`；target 数是个位数，改它会牵扯每族报告语义。
+
+**`ptc/tool-index.js`（155）无缺陷。** 两个信任域共用一个形状但只有 `ops` 条目能进系统提示；`printable` 拒绝 `Cc`/`Cf`/`Zl`/`Zp`——这些字符能让一条描述渲染出额外的 `- id: name — description` 行、伪造目录结构；id 语法单一（解析、`id:` 查找、`ops_tool_info` 共用）；executor 必须是内置能力；用户文件不得符号链接、`realpath` 必须落在 DSH home 内、不得与内置 id 撞名；内置目录读失败**不软化**（在守护之外），只有用户文件可降级且仅在给了上报通道时。
+
+**`ptc/latch-log.js`（96）无缺陷。** 脱敏是结构性的：只写 `RECORD_KEYS` 里的键，课程正文、提示、参数、路径永不进入，所以文件可原样交出；同进程只轮转一次到 2 MB，之后继续追加但不再轮转。记录未改：`DSH_OPS_LATCH_LOG` 给相对路径时 `path.resolve` 按当前工作目录解析，会写进工作区；这是调试用的环境变量覆盖，和 `tool-index` 要求落在 home 内的严格度不同，但改动无收益。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
