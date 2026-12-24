@@ -25,6 +25,20 @@ test('every file mutation mutates', () => {
         assert.equal(callMutates(tool, {}), true, tool);
 });
 
+test('a dry run computes the replacement and writes nothing', () => {
+    for (const tool of ['write_file', 'edit_file', 'replace'])
+        assert.equal(callMutates(tool, { dryRun: true }), false, tool);
+    assert.equal(callMutates('write_file', { dryRun: false }), true);
+    // The wire name is camelCase; the snake_case spelling is an unknown field to the
+    // worker's `deny_unknown_fields`, so it cannot turn a real write into a dry run.
+    assert.equal(callMutates('write_file', { dry_run: true }), true);
+});
+
+test('a tool without a dry run stays mutating when handed one', () => {
+    for (const tool of ['copy', 'move', 'remove'])
+        assert.equal(callMutates(tool, { dryRun: true }), true, tool);
+});
+
 test('a missing shape is never called safe', () => {
     assert.equal(callMutates('batch', undefined), true);
     assert.equal(callMutates('batch', {}), true);
