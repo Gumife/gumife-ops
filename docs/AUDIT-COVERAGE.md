@@ -1087,3 +1087,20 @@ resident-bash.js：解释器启动崩溃按二进制记忆 10 分钟；手写 in
 所以既不是大小写、也不是字符串屏蔽、也不是超长行。**已排除的假设都有实测反例，机制尚未定位**；`matched` 与页面不一致这一点本身成立（报 8 条却给 0 条且称 completed）。
 
 `ops_inspect_local_file` 的越界空结果则稳定复现（四组边界一致），保留原结论。
+
+### `inspect_local_file` 越界空结果：精确规则与推断根因（第 242 轮）
+
+在 123 行的 `file_output.rs` 上三分边界：
+
+| limit | 结果 |
+|---|---|
+| 120（=总行数−3） | 120 条、`partial`、`omitted:3` ✓ |
+| 122（=总行数−1） | 122 条、`partial`、`omitted:1` ✓ |
+| **123（=总行数）** | **0 条、`completed`、`complete:true`、`omitted:0`** ✗ |
+| 124（=总行数+1） | 同上 ✗ |
+
+规则：**`limit >= 文件行数` 时必空**（offset 无关；先前以为是「偏移>230」是误判）。
+
+**推断（未证实）**：失败结果的四个数字互相约束——`omitted = total − (skipped + consumed)`，实测 `omitted=0, consumed=0, skipped=offset−1=179`，则 `total` 必为 0；而 `facts` 里 `lineCount` 仍是 290。`inspect_large` 有 `let total = facts.line_count.unwrap_or(0) as usize;`，若行数在该路径下未知，`total=0` 会让 `bounded()` 的 `finished = !cut && 0+0 >= 0` 直接为真，产出「空且完成」的页。
+
+已排除：`inspect_large` 的 `while lines.len() < limit` 循环、`inspect_prepared` 的 `skip().take()`、`bounded()` 的预算与截断分支——三者逐行看过，都不会因 `limit` 大到足以读到末行而清空页面。**`line_count` 何时为 `None` 未验证，故不改代码。**
