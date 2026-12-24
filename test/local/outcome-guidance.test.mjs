@@ -19,6 +19,28 @@ function check(name, fn) {
 const generic = 'Correct the request or inspect the manifest.';
 const invalid = (message) => ({ error: { code: 'INVALID_ARGUMENT', message, effectState: 'none', nextAction: generic } });
 
+
+// A successful put stores the rows and returns a handle; the operation finished, and the envelope
+// carries no rows on purpose. Reporting that as RESULT_PARTIAL told the model to refine a request
+// that had already succeeded, while the pageable reference sat unused in the same payload.
+const putReceipt = (status) => ({ status, complete: status === 'completed',
+    id: 'ref://sess/result/11111111-1111-4111-8111-111111111111',
+    reference: { refId: 'ref://sess/result/11111111-1111-4111-8111-111111111111', producerTool: 'result', totalItems: 2, totalBytes: 99, schemaVersion: '1' },
+    total: 2, omitted: 2, nextAction: 'Page this reference; it grants no authority.' });
+check('a completed put is a completed operation, not an incomplete observation', () => {
+    const out = toOutcome('result', { action: 'put' }, putReceipt('completed'), undefined);
+    assert.equal(out.status, 'completed');
+    assert.equal(out.error, undefined);
+});
+check('a put from a worker that still says partial_completion is accepted too', () => {
+    const out = toOutcome('result', { action: 'put' }, putReceipt('partial_completion'), undefined);
+    assert.equal(out.status, 'completed');
+    assert.equal(out.error, undefined);
+});
+check('paging stays governed by action, so a partial page is still partial', () => {
+    const out = toOutcome('result', { action: 'page' }, putReceipt('partial_completion'), undefined);
+    assert.notEqual(out.status, 'completed');
+});
 check('bad regex gets regex advice', () => {
     const out = toOutcome('grep', {}, invalid('grep: regex parse error: ( ^ error: unclosed group'));
     assert.equal(out.error.code, 'INVALID_ARGUMENT');

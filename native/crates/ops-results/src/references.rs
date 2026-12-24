@@ -246,7 +246,7 @@ pub fn run(request: &Request) -> Result<Value> {
         let reference = record.reference(&id)?;
         Cache::open(request)?.save(&id, &record)?;
         return Ok(
-            json!({"status":ops_protocol::status_of(false),"id":reference.ref_id,"reference":reference,"total":record.items.len(),"complete":false,"omitted":record.items.len(),"nextAction":"Page this reference; it grants no authority. Reference pages never spill into another reference."}),
+            json!({"status":ops_protocol::status_of(true),"id":reference.ref_id,"reference":reference,"total":record.items.len(),"complete":true,"omitted":record.items.len(),"nextAction":"Page this reference; it grants no authority. Reference pages never spill into another reference."}),
         );
     }
     if !matches!(args.action.as_str(), "page" | "release")
