@@ -652,6 +652,21 @@
 | `crates/ops-search/src/scan.rs` | 858 | partial | read about 500 of 858 lines: EnumBudget, gap versus exclusion, walk/walk_indexed equivalence, apply_batch, visit |
 | `crates/ops-search/src/search.rs` | 1080 | read | read all 138 implementation lines of 1080 (tests from 139): index gating, cursor domain rebinding, glob and grep paging, excerpt, 16-thread preload with byte and time budgets |
 
+## 剩余未读文件的静态扫描（第 204 轮）
+
+对 154 个未读文件做了「非测试代码里的 panic 族与 unsafe」计数（`#[cfg(test)]` 之后不计，`_tests.rs`/`tests/`/`fixtures.rs` 单列）。生产代码被点名的 28 个文件里，绝大多数是平台 FFI（`windows-metadata`、`ops-win-index/winfs`、`ops-mac-index/ffi`、`darwin-metadata`），`unsafe` 属预期。
+
+真正在生产代码里出现 `unwrap()` 的只有两个文件，逐个看过：
+
+| 位置 | 判断 |
+|---|---|
+| `ops-search/src/paging.rs:57,65` | 上方的 `json!([...])` 字面量保证是数组，本地可证，安全 |
+| `ops-search/src/paging.rs:308` | `nextAction` 在此前的 if/else **两支都赋了字符串**，当前安全；但成立依赖「两支都赋值」这一点，加第三支时容易忘 |
+| `ops-results/src/spill.rs:59,173` | 前置语句已使其为对象 / 外层 `is_object()` 已判，安全 |
+| `ops-results/src/spill.rs:154` | `source.as_object_mut().unwrap()`——**假设结果一定是对象**，无守卫。`needs_spill` 的另一条触发条件 `json_size(&value) + 1 > budget` 对**标量**也成立，一旦有工具返回超预算的裸字符串就会 panic。未证实可达（现有工具结果都是对象），故只记录不改：改它要动 spill 的语义（标量该不该被 spill），不是我该在没有需求时单方面决定的事。 |
+
+`spill.rs:154` 是这次扫描唯一实质性的可疑点，证据等级是「假设无守卫、可达性未证」，不是「已知缺陷」。
+
 ## 未覆盖（诚实清单）
 
 **覆盖率的权威口径在工作区 `E:/deepseek-workspace/ops-coverage/`**：`manifest.csv` 是 `lib/` 287 个 `.js` 文件的完整映射，`check.mjs` 强制「文件集一致 + 状态值闭集 + partial 带区间」并打印统计。实测读数：read 197 文件 24 547 行、partial 3 文件 1 192 行、unread 87 文件 12 998 行，审计覆盖 **66.4%**。
