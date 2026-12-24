@@ -175,20 +175,36 @@ setup `cargo test -p ops-files` passes all 33 tests.
 
 Still verify payload changes end-to-end through `test/local/`: those cases spawn the packaged
 binary, so they exercise the exe that actually ships, not just the library under test.
-**The gate does not compile Rust.** `verify.ps1`'s "repository gates" are JS-side only, so it
-stays green while `native/` fails to build. A change under `native/` therefore needs one extra
-command nobody's checklist owned before 2026-12-24:
+**The gate type-checks Rust but never links it.** `scripts/verify-suite.mjs` runs three gates:
+`suite` (`scripts/test-local.mjs`), `release` (`bin/check-release.mjs`), and `rust-tests`,
+which is `cargo check --workspace --all-targets --offline` from `native/`. So a committed Rust
+edit that does not compile does turn `verify.ps1` red - measured 2026-12-24, the gate printed
+`rust-tests: every test target type-checks`.
+
+Two limits are worth knowing before trusting that line:
+
+- the gate **skips** (`SKIP: cargo is not on PATH`, exit 0) when `cargo` is unavailable, so on a
+  host without the toolchain it says nothing about Rust at all;
+- `check --all-targets` parses and type-checks every test target without linking, because
+  `cargo test` needs a linker and the MSVC environment. That choice is documented in the gate:
+  `cargo test` alone would have missed the case it was written for, a test file that stopped
+  compiling while no gate covered `native/` for five days.
+
+So: a green gate rules out compile errors, not failing tests. After changing Rust, still run the
+crate's tests - they need `TEMP` under the workspace (see "Crate tests run here") plus the linker
+from `vcvars64.bat`:
 
 ```
 set TEMP=E:\deepseek-workspace\.scratch\tmp
 set "SDK=E:\VS\sdk-libs\Windows Kits\10"
 set "LIB=%SDK%\Lib\10.0.26100.0\um\x64;%SDK%\Lib\10.0.22621.0\ucrt\x64;%LIB%"
-cd native && cargo check -p <crate> --locked    # 2 s; then `cargo test -p <crate> --locked`
+cd native && cargo test -p <crate> --locked
 ```
 
-`cargo check` needs the same `LIB` but not a full `VsDevCmd`; `cargo test` does need the linker,
-so call `vcvars64.bat` first when tests are the point. The library is built either way — what the
-check buys is that a committed Rust edit cannot land unverified.
+The gate also short-circuits on an unchanged tree: `treeKey` (path, size, mtime over
+`bin`/`lib`/`scripts`/`test`/`native`) is stamped in `native/target` only after every gate
+passed, so a failed run re-runs and an untouched tree prints that it skipped. `--force` ignores
+the stamp.
 
 ## 回退
 
