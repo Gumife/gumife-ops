@@ -753,3 +753,8 @@ node --test test/local/dsh-home.test.mjs
 已读无缺陷：`publication-ledger.js` 头部（结构化脱敏、20 个枚举 reason、2 MiB 轮转、DSH_HOME 空串兜底）；`ptc.js` 360–580（releaseFile 两段独立 try、acquiring 在 finally 清理、unpublish 与 publish 对称含 disposers splice、attach 每次 await 后重查归属、step-tail 不 latch 且 re-teach 有计数上限）；`providers.js` 两处 cleanup catch 均 warn 后重抛原错。
 
 未读：`ptc.js` 1–359 与 580–905、`replacements.js` 668 行、`registrar.js` 445 行、`reentry.js` 299 行、`native.js` 240 行，以及 publication/ 其余 10 个文件。
+## publication/ptc.js 完整审结（第 7–12 轮，360–790 行）
+
+无缺陷。要点：attach 每个 await 后重查 owns/entries 归属，被取代的租约立即 dispose；detach 用 attempt 收集全部清理错误后抛 AggregateError，且刻意不重置 latch（按 session 记账）；生命周期监听器全部经 containListener 兜底，因为 agent/created 在宿主串行分发里抛错会饿死后续监听器；latch 仅消息生成后提交，投递失败保留 re-arm；文件类 API 改「选中即租」以恢复「还不存在」语义（0.3.0 忽略 when 曾致 GRANT_UNAVAILABLE）；retired 先于 detach 登记，防迟到 attach 复活。
+
+未读：ptc.js 1–359 与 790–905；publication/ 其余 13 文件。
