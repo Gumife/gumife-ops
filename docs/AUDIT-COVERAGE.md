@@ -118,6 +118,9 @@
 | `discovery/controller.js` | 363 | 模型能看见什么的决定点。`permitted()` 同时要求 owns、worker、subprocess 服务与三档已知沙箱模式之一，且「工具会改盘 + read-only」直接不许可（`result` 豁免）；`pending` 只在 `step/end` 且**重新通过** `selectable()` 时才升为 `selected`，中间改沙箱不会让旧选择生效；`sandbox/mode` 与 PTC 呈现切换都会清空 pending 并 `cancel` runtime 与外部调用；`attach` 的每个 `await` 之后都重查 `owns(agent)` 与 `entries.get(agent) !== entry`，共享文件租约在条目变更时立即 `dispose`；`detach` 先删条目再逐项清理，每项独立 try 并聚合成 `AggregateError`；所有监听器经 `containListener` 包装，每个站点各记一条记录 |
 | `panel/collect.js` | 374 | 捕获落盘的唯一出口。每个文件操作都经 `activity.run` 栅栏，停止后连已排队的续写都不再开始；准入即预留 `pendingBytes`，真正写入时再按新 `size` 复查，超限先写一条 `capped` 标记再封准入（`dropedEvents` 计数，不保留后续负载）；`replaceFile` 先写临时名再 rename 到位，临时名带 UUID（两个宿主折叠同一会话时，pid 形状的名字会让后来者改走前一个已移动的文件），失败即删除暂存文件；同一工作区的 viewer 渲染按目标文件共享，第二个折叠等前一个而不是再写一份同样的字节；`final` 折叠后删除 append log，而 `merge` 对已封存会话返回封存 promise 而不是去折一个已不存在的日志 |
 
+| `discovery/` 其余 7 个（`ranking`/`candidates`/`search`/`prompt`/`catalog`/`observations`/`index`，176 行） | 内置与外部提供方在**同一个池**里竞争后才截断，不是先各取几个再合并；`select:` 走精确名，且 `search.parseRequest` 在入口就 `toLowerCase()`，所以 `select:Write_File` 与 `select:write_file` 等价（曾怀疑大小写不一致，证伪）；`candidates` 在比较前先 `migrateRawName`，改名前的旧名仍能选中而不是静默落空；未知参数直接拒（只收 `query`/`max_results`，长度 1–512，`max_results` 1–5 整数）；空结果的消息分三种，「查询里没有 ASCII 词」那条明说元数据是英文，而不是让模型去「refine」一个匹配器从没看过的词；`catalog` 是只读视图、从不建第二份注册表，`state` 由调用方传入的 `callable` 集合判定；`observations` 按 root 分桶，dispose 只删自己那一行（后建的观察不会被前一个的清理误删） |
+| `panel/` 的 `activity`/`render`/`types`（86 行） | `activity` 停止后立刻抛**同一个** Error 实例，`cancelled()` 用身份比较而不是匹配 message；`render` 用 `new URL('./panel.html', import.meta.url)` 解析模板，绝不从 cwd 找，读一次即缓存，读失败交给调用方报——不阻断 JSON 落盘，因为 JSON 才是唯一数据源；`types.foldEvent` 对 seq/time/usage/文本字段逐项校验，非法字段计为 malformed 而**不强转**成文本或 token 总数，`surfaceOp` 还要求 `startSeq ≤ endSeq` |
+
 ## 未覆盖（诚实清单）
 
 按行数降序。**这些文件没有逐行读过**，只参与了下节的模式扫描。
@@ -130,9 +133,9 @@
 | `client/` | 9 | 1 193 |
 | `settings/` | 12 | 1 060 |
 | `presets/` | 9 | 1 053 |
-| `panel/` | 6 | 690 |
+| `panel/` | 3 | 604 |
 | `shells/` | 29 | 4 483 |
-| `discovery/` | 9 | 282 |
+| `discovery/` | 1 | 90 |
 | `adapter/` | 8 | 500 |
 | `components/` | 16 | 708 |
 | `capabilities/` | 11 | 423 |
