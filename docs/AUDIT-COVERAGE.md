@@ -157,6 +157,17 @@
 - **`config-guard.js`（107）无缺陷。** 被验证拒绝的 row 会被宿主整行卸载（标签消失、工具全没、只剩宿主侧无人读的错误，#1049），这个模块负责让后果可见：一条 `layer: 'config'` 的台账行，加一条每会话一次的 step-tail 通知。通知是否已送达是**回读会话表面**判断的（`configNoticeLanded` 扫 `session.surface.nodes` 找 `kind: 'dsh-ops:step-tail'` 且 contributor 匹配），不是记自己返回过——注释记了原因：批次可能在准入前被撤回，用返回值加锁会让整个会话静默；表面读不到时按「未送达」处理，宁可说两遍。
 - **`legacy.js`（62）无缺陷。** 判断「随包发布的是合并单行布局」要求 patch 里 `- id:` 与 `name:` **同时**是本包 specifier：只有 `- id:` 时 Loader 不会挂载任何东西，而取上游包名会让所有退役行误判为仍活跃。`mergedBundle()` 把读取失败缓存成 `false`（守护在读取失败时保持惰性），`mounting` 窗口由 `beginMergedRow`/`endMergedRow` 开合。
 
+## 第 38 轮：settings/ 收尾（9 文件 642 行，目录关账）
+
+- **`merged.js`（363）无缺陷。** 三处防数据丢失值得记：① `split()` 拒绝读入自己的解析产物——`{enabled, config}` 信封是它自己的输出，六个解析器里有五个读不回去（panel/tui 读列表时抛错），第六个（delivery-gate）接受但留下空 body，下次保存会把开关写回、旋钮全丢，所以宁可报错；② `otherState` 对 `{config}`/`{raw}` 信封自递归，重复解析幂等；③ `hostConfig` 往返时先摘掉 `preset` 身份键，而 `customPresets` 又以映射键重建它，两处配合使「地图键即身份」这条约束在往返中不断裂（`customPresets` 见到 body 自带 `preset` 直接报错）。
+- **`merged.js` 的 `unwrapPresetOptions`（:153-189）**：老页面存下的 `options:` 信封按**单个条目**解包，而不是「全有或全无」——旧实现只要有一条不符合 `{options:{...}}` 就整个对象原样下传，于是页面首次保存时（flat 读、显示默认、在旧信封旁写一个兄弟键）整行被拒（#F28，与 #1049 同结果：一行工具都不发布）。同级键被视为最新编辑并压过信封内的旧值，否则翻一个开关会被信封里的值悄悄撤销；`options.options` 双层信封也容忍。
+- **`merged.js` 的 `readMergedConfig`（:349-363）**：把「行能解析」与「行被宿主拒绝」分开返回，绝不用默认值顶替被拒的配置——那等于描述一份没人写过的配置。
+- **`hot-row.js`（67）无缺陷。** 顺序是 `isHot` → `adopt` → `accept`，每一步抛错都走 `giveUp()` 调 `proceed()` 让 Loader 正常重启；只有三步全成才 `return Promise.resolve()` 截断链条以保留当前挂载（cordis 把返回值视为已处理）。logger 失败不改变重载决策。
+- **`runtime-contract.js`（56）无缺陷。** `path` 只能与 `git` 来源同现，与 `niubash` 一起出现直接拒绝而不是忽略；`planId` 断言 36 位 UUID；每个方法的 id 都带本 fork 的包名。
+- **`runtime-host.js`（33）无缺陷。** 只注册本包拥有的描述符（运营准入由宿主网关负责）；子进程 `argv[0]` 必须是绝对路径，`env` 只传 `{DSH_HOME}` 而非继承整个环境。
+- **`schema.js`（35）无缺陷。** `toJSON()` 返回**分离**的树（`JSON.parse(JSON.stringify(...))`），因为宿主会剥离易变元数据，共享结构会被写坏；`~standard.validate` 把 `ConfigError` 转成 `issues` 数组而不是抛出。
+- **`presets.js`（18）/`preset-schema.js`（20）/`file-config.js`（11）/`tui-config.js`（7）** 均为薄适配层：前者的 body 校验委托给 `resolveIntegrationConfig` 并 `structuredClone` 快照；后三者只是把已有解析器接到设置描述符上。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
