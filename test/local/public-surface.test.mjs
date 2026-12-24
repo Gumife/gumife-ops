@@ -51,13 +51,14 @@ import { test } from 'node:test';
 // 951 -> 953: lib/cli/shape.js exports `kindOf` and `counted`. Four reports now have to say what a
 // damaged value is and whether a counter was recorded at all, and the two answers belong in one
 // place rather than copied into each renderer.
-/** Raised by five in 2026-12 for `lib/result-budget.js` (one module now owns the inline budget,
+/** Raised by one for `outcomePaged` (the ledger records whether a page offered more, which the
+ * usage history needs to measure a page ratio). Raised by five in 2026-12 for `lib/result-budget.js` (one module now owns the inline budget,
  * the tail size and the per-stream cap that used to be three unrelated constants), and by two for
  * `lib/disk-config.js` (the disk schema moved out of the ownership registry so the kernel stops
  * importing a feature). Both are moves, not new surface. Raised by one for
  * `DEFAULT_OUTPUT_BUDGET_BYTES`: the worker's default page budget and its hard ceiling were the
  * same number, and telling them apart needs a second exported constant that callers can pass. */
-const BUDGET = 972;
+const BUDGET = 973;
 const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 const DECLARATION = /^export\s+(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_$]+)/gm;
 
