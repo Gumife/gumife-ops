@@ -624,9 +624,9 @@ export const MUTATIONS = [
     {
         id: 'resident-parent-shown-unused',
         what: 'the resident report calls a serving parent shell an unused channel',
-        file: 'lib/cli/resident.js',
-        find: "            : state?.path === 'parent' ? 'parent shell'",
-        replace: "            : state?.path === 'parent' ? 'unused'",
+        file: 'lib/cli/shape.js',
+        find: "path === 'resident' ? 'resident' : path === 'parent' ? 'parent'",
+        replace: "path === 'resident' ? 'resident' : path === 'parent' ? 'unused'",
         command: ['--test', 'test/local/resident-cli.test.mjs'],
         gate: 'a parent shell is not reported as unused',
     },

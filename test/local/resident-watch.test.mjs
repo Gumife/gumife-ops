@@ -93,3 +93,12 @@ test('the real reader reports a snapshot written to disk', async () => {
     }
     finally { rmSync(dir, { recursive: true, force: true }); }
 });
+test('the kept-alive shell and an unused channel are not called one-shots', async () => {
+    const parent = snapshot(4, { path: 'parent' });
+    const unused = { at: '2026-12-09T00:00:00.000Z', pid: 42, channels: { bash: { frames: 0 } } };
+    const { run, lines } = driver([parent, unused]);
+    await run;
+    assert.match(lines[1], /bash parent f4/, 'a parent shell is the fast path, not the slow one');
+    assert.doesNotMatch(lines[1], /ONE-SHOT/, 'calling it one-shot says the fast path is off when it is on');
+    assert.match(lines[2], /bash unused f0/, 'a channel that recorded no path was never used');
+});
