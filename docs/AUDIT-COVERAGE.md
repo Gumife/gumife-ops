@@ -826,3 +826,7 @@ ptc.js 现状：360–905 已审无缺陷，1–359 未读。
 ## 第 7 处修复：结果存储失败不再静默（execution/，提交 8a7d086d）
 
 `resultStorage` 对所有预期不可用（准入被拒、authority 变化、无沙箱、只读）都 `return undefined` 不抛，因此它抛出的必是真错误。`execution/jobs.js:130` 与 `execution/files.js:226` 的 `.catch(() => undefined)` 把真错误折叠成「不可用」：result 工具侧仍报 EXECUTOR_UNAVAILABLE，其他工具则静默降级为无结果存储绑定、无任何痕迹。改为 warn 后按原样降级，行为不变、可见性补齐。test:local 1272 pass / 0 fail / 3 skipped。
+
+## execution/resident-client.js 全读（第 50–54 轮，296 行）
+
+无缺陷。两个曾「静默永久禁用」的历史 bug 已修：探针瞬时失败（EMFILE/超时/非零退出）曾被写成永久结论，使 file 通道在二进制未变时一直失效——现在失败不写任何缓存；空缓存曾被判 miss 从而「复用」没人给过的答案——现在要求缓存条目存在。能力按通道区分（能说帧 != 能跑命令）；spawn 绑定一次，否则分离调用在 service 内抛错让探针静默失败；entry.probing ??= 使每个二进制每进程只探一次（旧行为 N 并发首调 = N 次探针 + N 轮同文件读改写）。池计数随池对象丢弃，故 foldCounters 折叠后再报，否则「六次失败加一次重建」报成零。frame-error/busy/restart-limit 分别决定是否折叠；超时与中止不清降级标记。
