@@ -482,6 +482,19 @@
 
 **一处自我纠正**：上一轮我在汇报里写了「read 250 / unread 37」，那个数字**没有实测**，是按之前进度推算的。重建后实测为 read **243** / unread **44**（其中含新登记的 `review/` 四文件）。数字只报实测。
 
+## 第 79 轮：presets/ 关账，以及一处系统性的模式假设
+
+`registry.js`（54）无缺陷：`joinMode` 的撤销先比对 `state.modes.get(id) !== config` 才删除——旧行的撤销器不会误删新行刚登记的配置；`notify` 把监听器异常吞在这个发射点（注释：观察者的失败由观察者自己报）。
+
+`types.js`（14）与 `defaults.js`（27）是纯数据 + 一次派生：`MODE_IDS`、`MODE_PRESET`、`MODE_PLANS` 各自经 `keepModes`/`withoutRetiredModes` 过滤，本 fork 的 `RETIRED_MODES = ['ops-ptc']` 在这三处与 `row-schema` 的分组过滤里同时生效。
+
+**一处记录（未改）**：`MODE_PLANS[mode]` 是**无保护的查表**，退役 id 会立刻抛 `TypeError`。实测 `residentTools('ops-ptc')` → `Cannot read properties of undefined (reading 'nativeFiles')`；同样形态在 `builtin.js:85` 的 `plan.typedDiscovery` 也成立。今天不可达，因为两个入口都被上游挡住：
+
+- `discovery/index.js:20` 先查 `enabledModes(root).get(mode)?.residentTools`，而只有 `joinMode` 过才会登记，`joinMode` 只在 `builtin.js:82` 被调用；
+- `merged.js` 的 `FEATURES` 取自 `MODE_IDS`（已过滤退役 id），所以退役模式的配置段根本不会被解析出来。
+
+不改的理由：加一层 `MODE_PLANS[mode] ?? 空计划` 会把「配置里出现了不存在的模式」这个真实异常变成静默的空发布——正是本仓反复避免的那类退化。宁可让它在开发期响。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
