@@ -454,5 +454,5 @@ fn compaction_rebuilds_independent_raw_bytes_and_shared_references() {
 #[test]
 #[should_panic(expected = "names cannot contain NUL")]
 fn intern_rejects_embedded_nul_in_every_build_profile() {
-    NameStore::new().intern(b"a b");
+    NameStore::new().intern(b"a\0b");
 }
