@@ -48,6 +48,11 @@
 | `publication/deferred.js` | 73 | `teardownDeferred` 用 `ctx.tools` 必备访问器探测（`ctx.get` 对缺失服务返回 undefined，永远测不出拆卸，注释附实测）；栈帧放 `note` 前是因为台账截 120 字符 |
 | `publication/native.js` | 240 | 共享文件源被拒只报一次同类原因并继续其余 API；每个 `execute` 前查 `entries.get(agent)===entry`、`cover`、`exec.agent`、presentation、`matchesDefinition` 五重；`agent/created` 里 `await entry.ready` 是因为宿主串行派发，reject 会中断后续监听器 |
 | `publication/result-admission.js` | 70 | `ops_result` 的 TOCTOU 栅栏：按 `exec.token` 记活跃 `run_code`，`authorize` 在异步探测后用 `revision`+父链+双信号复核，最后返回 `current` 闭包供调用方做最终校验；`system-prompt/change` 一变即作废 |
+| `execution/files.js` | 367 | 预算梯度与续读契约的落点：`outChars` 按预算裁剪，续读按 `offset` 识别；三个预算常量已收敛到 `lib/result-budget.js` 单一来源 |
+| `execution/transport.js` + `service-spawner.js` | 31 + 20 | 一次性子进程路径：`interrupted`／`lossy`／`exitCode!==0` 任一成立就不解析 JSON；`serviceSpawner` 允许注入替代 spawn，默认落到 `subprocess.spawn` |
+| `execution/host-smoke.js` | 336 | 挂载自检：`spawn → pipes → frame → terminate` 四步各自计时入账，`record.ok` 要求每步为真；`DSH_OPS_SMOKE_FILE=off` 或测试进程直接不落盘；非 win32 记 `skipped` 而不是留空；回复超过 256KB 保留尾部并只认第一个非空行 |
+| `execution/resident-client.js` | 296 | 无缺陷。`foldCounters` 在 `close()` 之前把累计值并入 `carried` 再丢弃 resident，所以 `poolCounters` 不会重复计数；`entry.probing` 不会被污染成 rejected promise——`readCapability`／`probeCapabilities`／`writeCapability`／`binaryFingerprint` 四者都自己吞异常，无抛出口；`stats.restartLimit` 是计数（`resident.js:214` 处 `+= 1`）不是配置上限，否则 `:264` 分支会恒真 |
+| `execution/jobs.js` | 240 | 无缺陷。权威链在每个 `await` 之后重查 `admission()`；`:144` 再次 `policyService.resolve` 并用 `sameAuthority` 比对，变了就按新策略重新判定或报 `authorityChanged`；`requiredModeFor` 用 `canonicalAnchor` 消解符号链接后再判包含；`args.root` 必须是绝对路径；read-only 下只放行 `result.page`；`credentialPath(operationRoot)` 只是廉价早筛，真正的 `deny_roots` 随信封下发由 worker 执行；resident 池仅在未受限时启用（`enabled: confined === undefined`），因为沙箱按调用包装 argv，池化进程无法携带逐调用约束 |
 
 ## 已定向证伪（结论：均非缺陷）
 
@@ -73,6 +78,10 @@
 |---|---|---|
 | `publication/providers.js` 的 `revisions`（WeakMap）、`globalRevision`、`selections` 三者在 `lib/` 内只写不读 | `grep -rn 'globalRevision\|\.revisions\|selections' lib/` 除 providers.js 自身外零命中；`nativeProviders` 全部以 2 个参数调用，`respectSelections` 恒为 `false` | 真正的遮蔽在 `official-tool-hiding.js`（`tools.restrict` + `nativeProviders` 取自有 definition），与 `selections` 无关。清掉要连带改 `.d.ts` 导出面，功能收益为零，按「小收益不许伤稳定性」不动 |
 | `scope-owner.js` 在 `attempt>0` 且新源 `ready` 期间被关掉的路径上直接 `throw`，漏掉 `release()`，`refs` 多留 1 | `:95-101` | 该源已 `closed` 并已被 `stop()` 从 `runtimes` 摘除，不留任何资源；且这条路径本身就是「重试一次仍失败」的终止点 |
+| `execution/host-smoke.js` 在 `terminate()` 抛错时直接 `return`，既不升级到 `kill()`，此后也不再观察 `handle.done` | `:244-250` | 未改。要判定这是不是漏子进程，得知道宿主 `done` 会不会 reject；仓内无该契约（`app.asar` 不是普通目录，bash 进不去），按「禁止猜测」只记录不定性。注意该步失败时 `record.ok` 必为 false，记录本身不会谎报整体通过 |
+| `execution/jobs.js:130` 用 `.catch(() => undefined)` 把 `resultStorage` 的失败吞成 `undefined`，无 `logger.warn` | `:130` | 未改。只有 `result put`／`ref://` 会因此报 `EXECUTOR_UNAVAILABLE`，其余工具照常；属于诊断缺口而非行为错误，改日志无法用测试钉住 |
+| `execution/jobs.js` 的 `runnerFailure` 分支用 `failure()` 而非 `errorResult()`，丢掉 `detailsRef`（与相邻分支不一致） | `:182-184` | 未改。该分支语义是「runner 在执行 worker 之前就失败」，此时 manifest 尚未写入，没有可供 inspect 的作业，丢 `detailsRef` 反而是对的 |
+| `execution/resident-client.js` 在 `needed='bash'` 且缓存里 `bash` 为 `undefined`（二进制未声明该能力）时，`capabilityVerdict` 返回 `unknown`，永不复用缓存，每次 bash 调用都多一次 `--capabilities` 探测 | `:62`、`capability-cache.js:85` | 未改。`unknown` 与 `false` 语义不同（未声明 vs 明确不支持），把 `unknown` 当 `false` 缓存会把「漏报」固化成「不支持」；代价是未声明能力的二进制每次都探一次 |
 
 ## 未覆盖（诚实清单）
 
@@ -81,7 +90,7 @@
 | 目录 | 文件 | 行数 |
 |---|---|---|
 | `publication/` | 2 | 1 068（`ptc.js` 只读了 40-175、218-232、259-330 约 300 行——准入与四类拒绝路径完整，装配与 rotate 段未读；`publication-ledger.js` 只读关键段） |
-| `execution/` | 20 | 2 357 |
+| `execution/` | 16 | 1 367 |
 | `projections/` | 23 | 1 774 |
 | `ptc/` | 11 | 1 484 |
 | `client/` | 9 | 1 193 |
