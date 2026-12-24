@@ -2,7 +2,8 @@ use super::fixtures::{
     FileFixture, InfoFixture, NameFixture, StreamFixture, build_page, build_single, put_u32,
 };
 use super::wire::{
-    FILE_EXTRA_INFO_OFFSET, FILE_NEXT_FILE_OFFSET, NAME_FILE_NAME_LENGTH_OFFSET,
+    FILE_EXTRA_INFO_OFFSET, FILE_FIRST_NAME_OFFSET, FILE_NEXT_FILE_OFFSET,
+    NAME_FILE_NAME_LENGTH_OFFSET,
     STREAM_IDENTIFIER_LENGTH_OFFSET,
 };
 use super::*;
@@ -35,6 +36,69 @@ fn notes() -> FileFixture {
 #[test]
 fn an_empty_buffer_is_an_empty_page() {
     assert_eq!(walk_layout_buffer(&[]).unwrap(), Vec::new());
+}
+
+/// Point every file entry at the first file's name chain.
+///
+/// Forty files sharing one forty-name chain decode that chain forty times: 1 600
+/// name entries and 3 200 payload bytes on a page of about 2 700. Before the
+/// page budget existed this page was accepted and decoded N times over, which is
+/// the amplification `wire::PageBudget` exists to reject.
+#[test]
+fn files_sharing_one_satellite_chain_exceed_the_page_budget() {
+    const SHARED: usize = 40;
+    let parent = reference(PARENT);
+    let chain: Vec<NameFixture> = (0..SHARED)
+        .map(|index| NameFixture::primary_units(parent, vec![u16::from(b'a') + index as u16]))
+        .collect();
+    // The one named file is last, so its chain sits to the right of every entry:
+    // each earlier entry can then name it from its own base.
+    let mut fixtures: Vec<FileFixture> = (1..SHARED as u64)
+        .map(|number| FileFixture::file(reference(number), parent, "leaf.txt").with_names(Vec::new()))
+        .collect();
+    fixtures.push(FileFixture::file(reference(SHARED as u64), parent, "last.txt").with_names(chain));
+    let mut page = build_page(&fixtures);
+    let mut entry = u32::from_le_bytes(page.bytes[4..8].try_into().expect("header offset")) as usize;
+    let mut shared = 0usize;
+    let mut entries = Vec::new();
+    loop {
+        let rel = u32::from_le_bytes(
+            page.bytes[entry + FILE_FIRST_NAME_OFFSET..entry + FILE_FIRST_NAME_OFFSET + 4]
+                .try_into()
+                .expect("name offset"),
+        ) as usize;
+        if rel != 0 {
+            shared = entry + rel;
+        }
+        entries.push(entry);
+        let next = u32::from_le_bytes(
+            page.bytes[entry + FILE_NEXT_FILE_OFFSET..entry + FILE_NEXT_FILE_OFFSET + 4]
+                .try_into()
+                .expect("next offset"),
+        ) as usize;
+        if next == 0 {
+            break;
+        }
+        entry += next;
+    }
+    assert!(shared > 0, "the fixture must carry one name chain");
+    for at in entries {
+        if shared > at {
+            put_u32(
+                &mut page.bytes,
+                at + FILE_FIRST_NAME_OFFSET,
+                u32::try_from(shared - at).expect("relative offset"),
+            );
+        }
+    }
+    let error = walk_layout_buffer(&page.bytes).expect_err("sharing a chain must be rejected");
+    assert!(
+        matches!(
+            error.code(),
+            "INDEX_LAYOUT_PAGE_BUDGET" | "INDEX_LAYOUT_PAYLOAD_BUDGET"
+        ),
+        "expected a page-budget rejection, got {error:?}"
+    );
 }
 
 #[test]

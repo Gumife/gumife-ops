@@ -29,6 +29,7 @@ pub(crate) fn parse_names(
     page: &[u8],
     file_offset: usize,
     first_name_offset: u32,
+    budget: &mut wire::PageBudget,
 ) -> Result<Vec<LayoutName>> {
     if first_name_offset == 0 {
         return Ok(Vec::new());
@@ -43,6 +44,7 @@ pub(crate) fn parse_names(
     )?;
     loop {
         let entry = NameEntry::parse(page, name_offset)?;
+        budget.step("FILE_LAYOUT_NAME_ENTRY")?;
         let name_length = entry.name_length;
         if name_length > MAX_NAME_BYTES {
             return Err(Error::NameTooLong {
@@ -65,6 +67,7 @@ pub(crate) fn parse_names(
             name_length as usize,
             "FILE_LAYOUT_NAME_ENTRY.FileName",
         )?;
+        budget.charge("FILE_LAYOUT_NAME_ENTRY.FileName", raw.len())?;
         let mut name = Vec::with_capacity(raw.len());
         let name_lossy = crate::wtf8::from_utf16_le(raw, &mut name);
         names.push(LayoutName {
