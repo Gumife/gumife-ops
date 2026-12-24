@@ -846,3 +846,11 @@ ptc.js 现状：360–905 已审无缺陷，1–359 未读。
 `terminate` 抛错时（约 246–250 行）只记一步失败就 `return`，从不尝试 `kill()`；而紧跟其后的注释写明「一个忽略 terminate 的进程是操作员要为之买单的泄漏，所以在记录泄漏之前先杀掉它」。同一意图应覆盖抛错分支，现状是不对称。
 
 拟改（改前）：catch 内记 step(false, {error}) 后直接 return。改后：记 step 后仍尝试 `handle.kill()`（errors 忽略），成功则再 `await settleOutcome(ESCALATE_MS)`，settled 则记 step(true, {escalated: true, afterError: true})，否则落到统一的「未 settle」记录里带上 `escalated` 与原始 error。风险：只影响 smoke 诊断路径，kill 失败仍被 catch，不改变任何工具行为。需补一个 terminate 抛错但 kill 可用的用例。
+
+### terminate 守卫真相（第 65 轮）
+
+`terminate-without-escalation` 不是「刻意钉住现状」的守卫，而是 `scripts/mutate-gates.mjs:130` 的**变异体**：它把 `if (typeof handle.kill === "function") {` 换成 `if (false) {`，要求 `test/local/host-smoke.test.mjs` 因此失败，以此证明测试真的守住了「忽略 terminate 就要 kill」。
+
+我的修复在同一函数里加了**第二处**同样的判断，于是 `countAnchor` 得 2，变异体报 ambiguous——这是「代码改了、变异锚点要跟着改」，不是「修复不该做」。撤回没有必要。
+
+下一轮正确做法：把 kill 尝试抽成一个局部函数（如 `killQuietly()`），两处调用它，锚点行恢复唯一；变异体无需改动即可继续生效，并覆盖抛错分支。同时保留 `FakeHandle.throwsOnTerminate` 用例。
