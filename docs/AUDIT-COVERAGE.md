@@ -121,6 +121,11 @@
 | `discovery/` 其余 7 个（`ranking`/`candidates`/`search`/`prompt`/`catalog`/`observations`/`index`，176 行） | 内置与外部提供方在**同一个池**里竞争后才截断，不是先各取几个再合并；`select:` 走精确名，且 `search.parseRequest` 在入口就 `toLowerCase()`，所以 `select:Write_File` 与 `select:write_file` 等价（曾怀疑大小写不一致，证伪）；`candidates` 在比较前先 `migrateRawName`，改名前的旧名仍能选中而不是静默落空；未知参数直接拒（只收 `query`/`max_results`，长度 1–512，`max_results` 1–5 整数）；空结果的消息分三种，「查询里没有 ASCII 词」那条明说元数据是英文，而不是让模型去「refine」一个匹配器从没看过的词；`catalog` 是只读视图、从不建第二份注册表，`state` 由调用方传入的 `callable` 集合判定；`observations` 按 root 分桶，dispose 只删自己那一行（后建的观察不会被前一个的清理误删） |
 | `panel/` 的 `activity`/`render`/`types`（86 行） | `activity` 停止后立刻抛**同一个** Error 实例，`cancelled()` 用身份比较而不是匹配 message；`render` 用 `new URL('./panel.html', import.meta.url)` 解析模板，绝不从 cwd 找，读一次即缓存，读失败交给调用方报——不阻断 JSON 落盘，因为 JSON 才是唯一数据源；`types.foldEvent` 对 seq/time/usage/文本字段逐项校验，非法字段计为 malformed 而**不强转**成文本或 token 总数，`surfaceOp` 还要求 `startSeq ≤ endSeq` |
 
+| `panel/config.js` 77 | 未知键直接抛错并列出可用键；`textLimit` 64–100000、`maxSessionBytes` 64 KiB–256 MiB 必须是安全整数；`safeSessionId` 只接受 `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`——当不了文件名的会话就不捕获；`cwd` 必须绝对路径，且 `within(cwd, dshHome())` 成立时拒绝（工作目录本身在 `~/.dsh` 里就不写）。**注意**：`path.resolve` 不做 `realpath`，一个符号链接指向 `~/.dsh` 的 cwd 不会被这条拦住；未改，因为对可能不存在的目录做 `realpath` 会引入新的失败面 |
+| `panel/events.js` 156 | 纯投影。`clamp` 同时记 `chars`（原长）与 `droppedChars`，读者能区分「本来就短」和「被截了」；`usageReported` 只在四个核心桶**齐全**时为真，缺任一桶整轮计为未上报（宁可少算也不把缺桶当 0）；`replacement` 要求 `startSeq === endSeq && startSeq < seq`；未知事件类型仍落 `base` 保留 `type`，新宿主事件不会从文档里消失 |
+| `panel/fold.js` 371 | 两个计数字典用 `Object.create(null)`：注释写明 `__proto__` 作键在普通对象上是访问器，计数会写进原型链而丢失。替换行处理是重点——先把被替换行的 `conversation`/`trace` 从 Set 里删掉**释放槽位**，再接纳替换行，同时回退 `toolErrors` 与 `droppedChars`，所以满载时替换不会丢一行；`replacementTargets` 只保留被后续替换点名的结果详情，即使它已不在可见视图内。`fitDocument` 按 `Math.max(1, ceil((size-cap)/256))` 批量删最旧行，metrics 与 usage 合计永不丢弃，裁过就置 `limits.trimmed`；`degraded` 收进 capped、两处截断与任何 malformed |
+| `discovery/providers.js` 90 | 外部提供方必须用独占的非保留名（拒 `ops_` 前缀与 `run_code`），且 description/parameters/output.schema/output.render/execute/authorize/search 缺一不可；描述符注册时 `structuredClone` 快照，改 provider 必须换新 token；同作用域同名只允许一个；`dispose` 幂等、从数组摘除并 `abort` 该 provider 所有在飞调用；`providerDiscoverable` **故意同步**——只有字面 `true` 才暴露条目，实现误返回 Promise 时消费其结果（不让它变成 unhandled rejection）但判定仍为 `false` |
+
 ## 未覆盖（诚实清单）
 
 按行数降序。**这些文件没有逐行读过**，只参与了下节的模式扫描。
@@ -133,9 +138,9 @@
 | `client/` | 9 | 1 193 |
 | `settings/` | 12 | 1 060 |
 | `presets/` | 9 | 1 053 |
-| `panel/` | 3 | 604 |
+| `panel/` | 0 | 0 |
 | `shells/` | 29 | 4 483 |
-| `discovery/` | 1 | 90 |
+| `discovery/` | 0 | 0 |
 | `adapter/` | 8 | 500 |
 | `components/` | 16 | 708 |
 | `capabilities/` | 11 | 423 |
