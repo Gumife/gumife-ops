@@ -218,6 +218,27 @@
 - `tui/activity.js`（155）：`event.seq` 单调递增守卫；会话 LRU 用 `delete`+`set` 把命中项移到尾部；`active` 达上限时只标 `limited` 并丢弃新调用，**已开始的仍能结算**；嵌套结果要求 `call.name === data.name` 才认领。
 - `tui/panel.js`（145）：`paginate` 在超长行放不下时用「工具名 · 续」续页，且 `capacity<1` 时不崩；按键处理只认 `f`/`n`/`p`/翻页/`a`，其余（含 Esc 与面板切换方向键）显式交还宿主。
 
+## 第 44 轮：delivery-gate 全目录 + kernel/errors
+
+`delivery-gate/gate.js`（669 行，全仓最长单一决策链）读完整，**无缺陷**。六处设计值得记：
+
+1. **提示注入的唯一实质防线是 `fenceFor`**：脚本输出会被贴进 steer 文本，而那段输出本身可能含一串反引号；固定三反引号的围栏会被它自己截断，剩余部分成为模型读到的指令。围栏长度取「体内最长连续反引号数 + 1」，最少三个。
+2. **WSL 启动器要按两种编码各读一遍**：`System32\bash.exe` 与 `WindowsApps` 别名转交 `wsl.exe`，无发行版时打印一句并退 1，而它输出 UTF-16LE——按 UTF-8 解是替换字符，那句要识别的话永远匹配不上。所以除解码后的流，还留 64 KiB 裸字节按 `utf16le` 再读。识别为宿主缺口后是 **skip** 不是失败。
+3. **`timedOut` 与 `aborted` 拆成两个字段**：曾共用一个 flag，导致调用方的超时分支不可达，也分不清「脚本预算到期」与「turn 消失」。
+4. **三处「不升级到失败」各有依据**：同步 spawn 抛 ENOENT（换下一候选）、异步 `error`（EMFILE/EPERM/启动器 exec 前死掉，脚本没跑）、`acceptanceBroken`（127/超时/取消 = 仪器未判，不许花 steer 预算）。
+5. **收尾三层兜底**：`exit` 后 200 ms 排水再结算；`close` 直接结算；杀树后 3 秒仍未关管道则主动 `destroy` 并用已收内容结算——防止逃出杀灭的孙进程握管让 turn 永远挂着。
+6. **进程隔离**：`detached: !win` 使脚本自成进程组（`process.kill(-pid)` 才能扫整组），`env: scrubbedEnv()` 因为尾巴会进转录。
+
+`child-env.js`（77）**无缺陷**，一处死代码记录：`:55` 的 `if (SECRET_PREFIX.test(key) || SECRET_NAME.test(key))` 不可达——`:48` 与 `:51` 已覆盖这两类键（KEEP 前缀的密钥在 `:48` 就被判 secret，其余 KEEP 键在 `:51` 提前返回）。无害冗余，留着等于顺序改变时的第二道闸。
+
+`verdict-log.js`（158）**无缺陷**：脱敏是结构性的——只写 `RECORD_KEYS`，`session`/`digest`/`scope`/`head`/`tree` 一律裁到 64 字符；`closedShape` 校验 `verdict`/`reason` 必须在枚举内、数值字段必须安全整数；写失败计数在成功时归零，所以是**连续**三次失败才关闭 sink。模块加载期判定 `inTestProcess()`，测试驱动门时默认 sink 惰性，除非调用方显式指定目标。
+
+`config.js`（109）**无缺陷**：`defaultScripts` 按平台排序（Windows 先 `verify.ps1`）；`maxRounds` 默认 2、允许 0（0 = 关掉 re-steer 但保留诊断性运行）；`timeoutMs` 上界 1 小时；`minGapMs` 默认 15 秒防同一 turn 内跑两遍。
+
+`kernel/errors.js`（85）**无缺陷**：44 个码，每个的归类理由写在代码旁。`errorPolicy` 用 `Object.hasOwn` 而非 `in`；效果优先于码——`effectState: 'unknown'` 一律 `unknown`/`never`，与 `EXIT_CODE` 的窄例外不冲突。
+
+**路径更正**：`kernel/child-env.js` 不存在，清洗环境的是 `delivery-gate/child-env.js`。`kernel/` 实际只剩 `outcome.js`（1 行，纯类型占位，此前已确认由 `.d.ts` 以 `import type` 引用）。
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
