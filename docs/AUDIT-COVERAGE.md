@@ -805,3 +805,11 @@ ptc.js 现状：360–905 已审无缺陷，1–359 未读。
 
 `publication/` 剩：`presentation.js` 46–93、`scope-owner.js`(158)、`registrar.js` 261–445，约 360 行。
 
+
+## publication/ 面审完成（第 16–39 轮，17 文件 3540 行）
+
+结论：**未发现缺陷**。覆盖 ptc.js(905) replacements.js(668) registrar.js(445) reentry.js(299) native.js(240) publication-ledger.js(163) providers.js(160) scope-owner.js presentation.js deferred.js identity.js surface.js changes.js change-batch.js admission.js ownership.js 及三个 .d.ts。
+
+该面的共同纪律：每个清理步骤独立兜错再以 AggregateError 汇总（不允许一处异常跳过后续 dispose）；每个 await 之后重查 owns/entries 归属；每条拒绝都带枚举 reason（20 个）与可归因的 site；取消分「已派发(unknown/unknown)」与「未派发(rejected/none)」两态，不把 false 当成功；用户工具目录视为不可信输入并降级而非抛错；系统提示只渲染 source 为 ops 的目录项。
+
+记录的两处非缺陷观察：ops-results/src/spill.rs:154 仍待定（Rust 侧）；size/mtime 未知值排序不对称（Rust 侧）。
