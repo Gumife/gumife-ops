@@ -149,7 +149,20 @@ JS 与 Rust 改动**需重启 DSH 才在运行中的插件里生效**；Rust 侧
 
 变异验证：把 `_ => "unreadable"` 改成 `_ => "budget"`（退回旧行为）→ **101 passed / 1 failed**；恢复 → **102 passed / 0 failed**。
 
-**未部署**：Rust 改动要重打 `dsh-ops-worker.exe` 并更新 `provenance.json` 的 sha256，等用户点头。
+**已部署（2026-12-25）**：用户确认后重打载荷。
+
+| 项 | 值 |
+|---|---|
+| 载荷 | `runtime/win32-x64/dsh-ops-worker.exe`，4,513,280 字节 |
+| sha256 | `9249b0e756e7b06a08b5c76adb743c5301feddb77316978c0f480edf20f359fb` |
+| 构建 | `cargo build --release --locked --bin dsh-ops-worker`，本机 MSVC 14.44 / SDK 10.0.26100 |
+| 测试 | `cargo test -p ops-search` 103 passed / 0 failed / 1 ignored |
+
+**换载荷的前提（重要，下次照做）**：`cp` 会报 `Device or resource busy` —— 运行中的 `dsh-ops-worker.exe` 被映像锁住，Windows 不允许覆盖。必须先 `Stop-Process -Name dsh-ops-worker -Force` 再复制；插件按需重新拉起，不丢状态。
+
+**线上验证**：`ops_grep` 扫 `lib/components`（15 个 `invalid-encoding`）返回的 nextAction 只说明「不是合法 UTF-8」，不再出现「32 MiB」与「Narrow path」。二进制替换后无需重启即生效（worker 由插件按需 spawn）。
+
+**文案精度追加修正**：初版把 oversized 与 invalid-encoding 合成一句，导致只有编码原因时也断言容量上限。已拆成两句各自成句，并加测试 `an_encoding_skip_does_not_blame_the_size_cap` 钉住「只含编码原因时不得提 32 MiB」。
 
 ## B 不是缺陷（推翻我此前的判断）
 
