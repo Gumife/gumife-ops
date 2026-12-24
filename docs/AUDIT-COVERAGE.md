@@ -125,6 +125,10 @@
 - `shells/run-chain.js`（33）把两条快路径从「二选一」改成「依次降级」：父壳死掉时落到常驻 worker，而不是一路掉回宿主 spawn。返回值取最后一个 refusal，所以全部落空时调用方仍能知道原因
 - `shells/pinned.js`（35）是构建/测试输入：强制绝对路径、按 `SHELL_UPSTREAM_PINS` 的 `executableSha256` 校验文件正文、并要求同目录树的 `msys-2.0.dll` 存在；`required: false` 时返回 `undefined` 而不是抛，缺失路径报错里把三种补救办法都列全
 
+- `shells/resolve.js`（207）是全仓唯一回答「这台机器现在能不能跑 bash、在哪儿」的地方，同步、无副作用、**永不抛**（挂载期抛错会拖垮整行）。两个平台是两套答案而非同一梯子的两级：Windows 只认显式 `bashPath` 或完整的 Niubash 载荷，从不查 `PATH`；POSIX 是 config → provisioned → bundled → `PATH` → 已知路径。`bashPath` 在两边都权威——不可用就 `available: false`，绝不下沉到运维没选的壳
+- 同文件的 `resolvePwsh()` 恒定返回 `available: false`、`source: 'host'`：PowerShell 归宿主管，OPS 不供给也不覆盖，只在 detail 里给 `dsh-ops upgrade-host-pwsh` 的出路。早期 OPS 自带的 pwsh 副本永不被自动激活
+- **核实过的一条注释断言**：`allowSystemShellFallback` 注释写「在两个平台上都不构成门、没有任何地方读取它的值」。全仓 grep 24 处命中，逐条看下来全是 `config.js`/`presets/config.js`/`consumer/options.js` 的键白名单、`config-updates.js` 的迁移、`components/shell` 的界面文案与 `.d.ts` 声明，**没有一处读取其值改变分支**。这是「为兼容旧配置保留的空键」，注释诚实
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
