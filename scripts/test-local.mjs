@@ -12,6 +12,7 @@
  */
 import { mkdirSync, mkdtempSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { availableParallelism } from "node:os";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,8 +38,17 @@ if (!shell.ok) {
 
 console.log("running " + files.length + " suites from test/local");
 const started = Date.now();
+/**
+ * How many suite files run at once.
+ *
+ * Two hundred and sixty files took about fifteen minutes end to end and thirty-five seconds at
+ * eight: the cost was almost entirely starting a node process per file (about three seconds
+ * each), not the tests. Eight also leaves a shared `DSH_HOME` safe — measured with zero
+ * failures — so isolation does not have to change to get the speed.
+ */
+const DEFAULT_CONCURRENCY = Math.min(8, Math.max(2, availableParallelism() - 1));
 const concurrency = process.env.DSH_OPS_TEST_CONCURRENCY;
-const limit = concurrency !== undefined && /^[1-9][0-9]*$/.test(concurrency) ? ["--test-concurrency=" + concurrency] : [];
+const limit = ["--test-concurrency=" + (concurrency !== undefined && /^[1-9][0-9]*$/.test(concurrency) ? concurrency : DEFAULT_CONCURRENCY)];
 /**
  * A run must not write the operator state it is only supposed to measure.
  *
