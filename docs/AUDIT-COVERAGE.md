@@ -235,3 +235,9 @@ grep -rn 'execSync(\|[^a-zA-Z]exec(' lib/ | grep -v execFile
 # 仓库级不变式
 node --test test/local/dsh-home.test.mjs
 ```
+
+## 第 32 轮：shells 关账，projections 开工
+
+- **`shells/` 33 文件 4909 行全部读完。** 本轮补完 `jobs`、`spawn-error`、`approval`、`host-contract`、`argument-error`、`prompt`、`presentation`、`bash-alias`、`types`。要点：`approval.js` 只允许把权限**放大**（`modes.indexOf` 比较拒绝收窄），批准后重新 `resolve` 策略并与批准前值做 `sameAuthority` 比对，期间策略变过就 `AUTHORITY_CHANGED` 且不执行；`spawn-error.js` 按「bash 来自哪一级」给不同补救（`bundled` 补依赖、`provisioned` 重跑 provisioner、`config` 改路径、`path`/`well-known` 找系统 bash），并对缺失的 `workdir` 单独判定——缺 cwd 与缺可执行文件在宿主侧合并成同一个 `ENOENT`，只能失败时 `statSync` 复检区分（#180）；`argument-error.js` 用独立类型 + `code` 双判据，因为裸 `ctx.tools.register` 只校验 `output.schema`，参数拒绝曾被折叠成不符合 schema 的值，宿主报「returned invalid output」而真正错的字段到不了调用方（#204/#235）
+- **`projections/ptc/outcome.js` 345 行读完，无缺陷。** 一处容易误判为缺陷的设计值得记：`completed` 分支只按 `typeof data.scanComplete === 'boolean'` 挂 `coverage`，而 `failed`/`partial` 分支用更宽的 `observed()` 判定。这不是不一致——完整扫描才配声明 `isComplete: true`，而非扫描类工具（如 `grep` 的行页）本就没有扫描完成这个事实；未完成分支无论是否有扫描事实都必须报 `isComplete: false`，所以放宽。`matchedCount` 用 `matchedObserved ?? matched ?? done` 取值、`matchedFrom` 单独记「这个数字来自哪个字段」，0 是合法值不会被当成缺失
+- 另一处已核实：`hoistItemPath`（把单文件页的逐行 `path` 提升到信封）与 `groupGrepMatches`（多文件命中按文件分组）互斥——前者要求全部行同路径，一旦提升 `data.path` 就有值，后者开头即以 `data.path !== undefined` 退出，两个压缩不会同时作用于一份数据
