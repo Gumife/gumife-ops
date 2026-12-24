@@ -51,3 +51,30 @@ node ops-coverage/check-rust.mjs          # Rust 侧 45 条记录，29.8% 行覆
 ## 部署提醒（未做，需授权）
 
 JS 与 Rust 改动**需重启 DSH 才在运行中的插件里生效**；Rust 侧尚未重新打包 worker 载荷（`provenance.json` 的 sha256 需同步更新）。
+
+## 2026-12-25 复核后的缺陷清单（替代本文早前章节中受影响的部分）
+
+### 已修复并验证（代码缺陷）
+
+6 处：`execution/files.js`（结果存储失败静默）、`cli/doctor.js`（非布尔 bash 标志被当健康）、`kernel/result-cache-gc`（已结算空根被当回收候选）、`panel/collect.js`（被拒读永久缓存）、`client/detail.js`（反斜杠路径误判）、中英字典键不一致。每处都有测试，且用「撤掉修复看重跑」验证过测试会变红。
+
+### 已证实、未修复（工具行为）
+
+**1. `inspect_local_file`：`limit >= 文件行数` 时返回 0 行，且 `complete:true`、`omitted:0`**
+
+- 在 123 行文件上：`limit=120/122` 正常（`partial`），`limit=123/124` 返回 0 行且称完成；
+- 在 290 行文件上：`offset=180, limit=100` 正常，`limit=111`（正好到末行）返回 0 行；
+- **缺陷不在 Rust 读取逻辑**：为它写的 Rust 测试通过（3 行文件、`limit=3` 返回 3 行），且 `provenance.json` 证明运行载荷就是该源码编译；
+- **缺陷不在 `files.js` 的参数传递**：`offset/limit` 原样进入 worker 信封。
+- 仍未定位到具体语句。已知触发路径之一：`projections/ptc/continuation.js:92-96` 把续读 `limit` 加宽到「剩余行数」，正好制造这种请求。
+
+**2. `ops_grep` 的 `content` 模式：某些模式 `matched>0` 但返回 0 条**
+
+`pattern='nextOffset', outputMode='content'` 在同一目录稳定返回 0 条 / `matched=8` / `completed`；同目录下 `offset`、`HEX_RECOVERY`、`div_ceil(16)+1` 均正常。大小写、字符串屏蔽、超长行三个假设都有实测反例。
+
+### 已撤回的判断（记录以免被复用）
+
+- 「区分大小写时含大写字母搜不到」——错误，`NameStore` 54 处、`NIL` 89 处正常；
+- 「native 越界空页」——错误，Rust 读取逻辑测试通过；
+- 「`total` 被传成 0」——错误，实测 `total=123`；
+- 「`ops_inspect_local_file` 偏移 >230 返回空」——错误，与偏移无关，与是否触及末行有关。
