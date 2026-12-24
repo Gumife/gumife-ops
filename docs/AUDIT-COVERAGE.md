@@ -958,3 +958,4 @@ report：readRowConfig 走 resolveConfig 与挂载同源校验；workerReport �
 - `result-lifecycle`：`registerResultCleanup` 按 cache key 幂等（`Map.set`），故每调用一次不会累积闭包；同 id 新会话先等前一个 `closing`；清理并发固定 4（F224，原本 N 个根 × 5 s 会拖住宿主退出）；放弃的 deferred 只移出内存队列、**记录留给运维**。
 
 观察（记录未改）：`classifyCleanupFailure` 用正则匹配错误消息文本归因，与仓库别处「从消息里读含义是猜测」的原则相反；`note` 同时存原文，改一句文案只会退化成 `other`。
+\r\n## 剩余规模清单（第 149 轮实测，lib 共 32 673 行）\r\n\r\n已审：publication 3 536、execution 3 037、cli 4 415、kernel 1 888、panel 1 070、delivery-gate/gate.js 668 —— 约 14 600 行。\r\n\r\n未审（按行数）：shells 4 860、projections 1 785、ptc 1 692、client 1 203、settings 1 125、presets 1 069、disk 742、components 705、discovery 645、adapter 554、integration 449、capabilities 423、tui 415、consumer 391、download-guard 373、niubash 348、review 226、prompt-injection 169、legacy 169、local 128、lifecycle 87、compat 19；另 delivery-gate 余 482、kernel/execution/panel 少数文件。合计约 17 600 行。
