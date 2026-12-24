@@ -112,6 +112,8 @@
 
 | `shells/spill-ledger.js` | 354 | 无缺陷（但有并发局限，见下）。落盘用「临时文件 + `rename`」原子替换，失败时清临时文件并降级为内存态；写失败从不抛进命令结算路径，只报一次；POSIX 上强制 0600、目录 0700，win32 上跳过 chmod（Node 设不了 ACL）；读入时逐行校验（路径必须绝对、字节/pid/时间戳必须有限且非负），畸形行跳过不信任；重复路径后写覆盖、按 `recordedAt` 淘汰到 4096 条，并在「有畸形行/有重复/条数不符」时立即压实 |
 
+- `shells/persistent-bash.js` 的 spawn trace 掩码只遮住「第一个非空白词」：`SECRET_ASSIGNMENT` 用 `=\S+`、`SECRET_FLAG` 用 `\S+`，于是 `PASSWORD="correct horse battery"` 只被遮成 `PASSWORD=<masked> horse battery"`，带空格的引号值把尾巴原样写进 trace 文件——而该文件注释正宣称「a trace is evidence, not a keyring」。实测四个用例都漏（等号赋值、`--api-key` 标志、单双引号皆然）。改成值模式为「完整引号串（允许转义）或不含空白的词」，并补断言：引号值不得残留首词之后的任何内容，名字仍保留以便识别该行
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
