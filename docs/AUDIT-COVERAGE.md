@@ -389,6 +389,34 @@
 
 **一次自我纠正**：本轮先试过用正则扫 `native/crates/ops-protocol/src/lib.rs` 里出现的标识符来比对，得到「只有 14 个码出现在该文件」。这个判据不成立——它只说明那个文件里**提到**了哪些词，不代表 Rust 在哪产出码（多个 crate 都可能产出，且不少码经 `status_of(complete)` 派生）。该结论已作废，不作为依据。
 
+## 第 65–66 轮：kernel 的结果存储与生命周期
+
+`result-storage.js`（222）与 `result-lifecycle.js`（222）全篇读完，**无缺陷**。两者共用 `resultSessionNonce`：`live()` 每个 Session **对象**发一个 `randomUUID`，所以重开的持久会话即使 id 相同也拿到新绑定——注释写明「A reopened persisted session receives a fresh authority binding, even with the same id」。
+
+三处「交出之前先验」是同一条纪律：
+
+| 位置 | 核对 | 不成立时 |
+|---|---|---|
+| `result-storage:131/168/177` | 记住的缓存根是否仍存在 | 忘掉路径与授权，下次重新准备 |
+| `result-storage:187-199` | 调用方的 `--temp` 与 SID 是否仍等于记住那组 | 忘掉并**返回无缓存**（旧实现抛错，把「没有缓存」变成「读失败」） |
+| `result-storage:99-102` | 限制之后策略是否仍 `sameAuthority` | 抛 `Cleanup authority changed` |
+
+两处安全边界：`windowsCacheLocation` 只解析 runner 自己的 `--` 前参数（不碰被包装程序的参数），要求绝对路径、无 NUL、SID 匹配 `S-1-4-<a>-<b>-1` 且每段 ≤ 1073741823；`posixCacheLocation` 只在 `realpath(tmpdir())` 下建**一层**叶子，`lstat` 三查（目录、非符号链接、`mode & 0o077 === 0`、uid 是自己）任一不成立直接抛，不像某些实现那样自动 chmod。
+
+生命周期侧记两条：`expireResultSession` 先发布 `entry.closing` 屏障再 abort，所以中止不会晚于结算；拆卸按 `CLEANUP_CONCURRENCY = 4` 分批（注释记下 F224：每个 purge 自带 5 秒上限，逐个 await 会让 N 个根拖住宿主拆卸 5N 秒）。
+
+一处记录（未改，非缺陷）：`expireResultSession:173` 的 `deferred.size < MAX_DEFERRED_CLEANUPS` 对**已在**表内的根也会挡住更新，于是那条记录的 `attempts`/`nextAt` 只能由 `retryDeferredResultCleanup` 推进。方向安全（不算新条目、不丢记录），只是两个推进点的语义不完全对称。
+
+## 第 70 轮：工具清单与 fork 接缝
+
+`capabilities/registry.js`（85）无缺陷。所有派生常量都从同一张 `CAPABILITIES` 表算出：`FILE_MUTATIONS`、`CONTINUATION_TOOLS`、`OBSERVED_READ_TOOLS`、`PTC_RESIDENT_TOOLS` 都是 filter 结果而不是第二份名单；`NATIVE_RESIDENT_FILE_TOOLS` 再把 `NATIVE_RESIDENT_RAW` 按已发布名字过滤一遍，于是上游那张表里拼错一个名字会在不变量测试里炸，而不是挂载一个不存在的工具（F106）。`capabilitySchemaChars` 用 `{n,d,p,o}` 的 JSON 长度计字符，和离线探测同公式，且按名字缓存——20 个工具量级，无泄漏风险。
+
+`local/profile.js`（141）无缺陷。这是 fork 与上游的**唯一接缝**：上游文件保持原结构，差异全部下沉成这里的常量，所以将来合并上游时每个文件只有一个可见接缝，而不是一堆分不清是修 bug 还是删功能的小改动。
+
+**一处实证否掉的怀疑**：`UNEXPOSED_SWITCHES` 声明三项「保留解析但不放到页面」，而 `row-schema.js` 的 `other` 组里确实写着 `tui.enabled` 与 `other.pwsh7Link`、`global` 组里写着 `forceDefaultOpsPtc`。我怀疑后两者的过滤漏了，于是导入 `row-schema.js` 直接打印实际字段路径（25 个）——三项**全部不在页面上**：`keepGroups` 对每一组的 `fields` 都调了 `keepExposed`，`global` 组更是被包了两遍。同时 `ops-ptc` 组因退役模式被滤掉，与 `REGISTER_RETIRED_PRESETS = false` 一致。
+
+这条怀疑本身值得留档：光看 `fields: Object.freeze([...])` 这一行会以为过滤没生效，实际过滤发生在 `keepGroups` 里。**判据要落在导出值上，不是构造处的写法上。**
+
 ## 发现但未改（附理由）
 
 | 事实 | 证据 | 为什么不改 |
