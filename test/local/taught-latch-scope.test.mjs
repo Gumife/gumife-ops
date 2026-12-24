@@ -120,8 +120,9 @@ import { tmpdir } from 'node:os';
 import { join as joinPath, resolve as resolvePath } from 'node:path';
 
 check('the sink is on by default, under the DSH home', () => {
+  // The home is resolved, so the expectation resolves too: on Windows '/fixture/home' gains a drive.
   const target = latchTarget({ DSH_HOME: '/fixture/home' });
-  assert.equal(target, joinPath('/fixture/home', 'dsh-ops', 'latch', 'latch.jsonl'));
+  assert.equal(target, joinPath(resolvePath('/fixture/home'), 'dsh-ops', 'latch', 'latch.jsonl'));
 });
 
 check('an explicit path wins and an explicit off switch is honoured', () => {
