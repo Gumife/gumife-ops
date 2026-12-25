@@ -24,7 +24,6 @@ Every **decision** sits in one file, `lib/local/profile.js`, so an upstream merg
 ## What is actually different in use
 
 - **The resident worker works**: `runtime/win32-x64` holds a worker **built on this host** that speaks the `--serve` frame protocol. Upstream's `0.5.7` prebuilt answers only at stdin EOF, so it cannot hold a frame stream and resident execution falls back to "one process per call" on every target.
-- **Scanning and search are faster**: every change and its before/after numbers are recorded in [runtime/win32-x64/provenance.json](runtime/win32-x64/provenance.json) -- for instance `grep lib/` at 158-161 ms -> 102-103 ms, a whole-checkout grep at 987-1001 ms -> 888-890 ms -- each noting that probe answers stayed byte-identical. **Those are numbers written down during rebuilds, not re-measured in this conversation.**
 - **A lesson is not taught twice**: the latch reads the session surface, so a compression fold or a host restart does not re-teach it.
 - **The page matches the runtime**: both executor rungs are listed, and picking one runs that one.
 
