@@ -1204,7 +1204,6 @@ mod tests {
     /// pages to the end of a file silently gets an empty page. The continuation advice
     /// widens `limit` to the remaining line count, which lands exactly here.
     #[test]
-    #[ignore = "known defect: a window ending on the last line returns an empty page"]
     fn a_window_that_ends_on_the_last_line_returns_every_remaining_row() {
         let root = std::fs::canonicalize(std::env::temp_dir())
             .unwrap()
@@ -1250,7 +1249,6 @@ mod tests {
     /// them, so this is the last difference between the passing test above and the
     /// live tool, which returns zero rows while reporting `omitted: 0`.
     #[test]
-    #[ignore = "probe: does the capture branch empty the page"]
     fn a_captured_page_that_ends_on_the_last_line_still_returns_its_rows() {
         let root = std::fs::canonicalize(std::env::temp_dir())
             .unwrap()
