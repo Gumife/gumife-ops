@@ -16,11 +16,11 @@ lib/discovery/prompt.js,20,read,1-20
 lib/discovery/search.js,28,read,1-28
 lib/ptc/batching-guidance.js,692,read,1-692
 lib/ptc/budget.js,27,read,1-27
-lib/ptc/compression-fold.js,83,read,1-83
-lib/ptc/config.js,56,read,1-56
-lib/ptc/disclosure.js,29,read,1-29
-lib/ptc/latch-log.js,96,read,1-96
-lib/ptc/lesson-latch.js,35,read,1-35
+lib/ptc/compression-fold.js,84,read,1-84
+lib/ptc/config.js,57,read,1-57
+lib/ptc/disclosure.js,30,read,1-30
+lib/ptc/latch-log.js,97,read,1-97
+lib/ptc/lesson-latch.js,36,read,1-36
 lib/ptc/missing-api.js,175,read,1-175
 lib/ptc/ownership.js,2,read,1-2
 lib/ptc/quote-check.js,256,read,1-256
@@ -42,7 +42,7 @@ lib/settings/schema.js,35,read,1-35
 lib/settings/tui-config.js,7,read,1-7
 lib/shells/approval.js,39,read,1-39
 lib/shells/argument-error.js,54,read,1-54
-lib/shells/bash-alias.js,4,read,1-4
+lib/shells/bash-alias.js,5,read,1-5
 lib/shells/constants.js,130,read,1-130
 lib/shells/failure.js,21,read,1-21
 lib/shells/host-contract.js,64,read,1-64
@@ -51,7 +51,7 @@ lib/shells/job-wait-guidance.js,114,read,1-114
 lib/shells/jobs.js,100,read,1-100
 lib/shells/json-digest.js,140,read,1-140
 lib/shells/manager.js,201,read,1-201
-lib/shells/output-tail.js,61,read,1-61
+lib/shells/output-tail.js,62,read,1-62
 lib/shells/paths.js,522,read,1-522
 lib/shells/persistent-shell.js,200,read,1-200
 lib/shells/pinned.js,38,read,1-38
@@ -126,7 +126,7 @@ lib/execution/provenance.js,65,read,1-65
 lib/execution/wsl-worker.js,143,read,1-143
 lib/execution/runtime.js,123,read,1-123
 lib/execution/spawn-trace.js,65,read,1-65
-lib/execution/batch-advice.js,71,read,1-71
+lib/execution/batch-advice.js,72,read,1-72
 lib/execution/wsl-paths.js,71,read,1-71
 lib/execution/monitored.js,83,read,1-83
 lib/execution/capability-cache.js,115,read,1-115
@@ -146,7 +146,7 @@ lib/adapter/dsh/tool-registry.js,59,read,1-59
 lib/adapter/dsh/types.js,1,read,1-1
 lib/adapter/dsh/working-directory.js,25,read,1-25
 lib/publication/admission.js,25,read,1-25
-lib/publication/change-batch.js,63,read,1-63
+lib/publication/change-batch.js,64,read,1-64
 lib/publication/changes.js,63,read,1-63
 lib/publication/deferred.js,73,read,1-73
 lib/publication/identity.js,33,read,1-33
@@ -255,7 +255,7 @@ lib/config-updates.js,244,read,1-244
 lib/bash-pe.js,51,read,1-51
 lib/client.js,1494,read,1-1494
 lib/config-error.js,7,read,1-7
-lib/result-budget.js,16,read,1-16
+lib/result-budget.js,17,read,1-17
 lib/paths.js,30,read,1-30
 lib/shells.js,31,read,1-31
 lib/official-tool-config.js,33,read,1-33
