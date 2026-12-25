@@ -1,6 +1,6 @@
 # dsh-ops-local
 
-English | [中文](README.md)
+[English](README.en.md) | 中文
 
 把 [`dsh-ops`](https://github.com/T-Auto/dsh-ops) 改成我日常顺手样子的一份自用 fork，用 `link:` 装进本机 DSH profile 直接跑。不发布 npm，改动由 AI 按我的要求完成——不承诺可用性，别用于生产。有问题欢迎开 issue，但我不承诺修，也不接 PR。
 
@@ -11,7 +11,7 @@ English | [中文](README.md)
 
 ## 和上游的区别
 
-改动集中在 `lib/local/profile.js` 一个文件，上游合并时只会撞一处。
+所有**决策值**都在 `lib/local/profile.js` 一个文件里，上游合并时只撞这一处；决策生效要落到别处实现（比如执行器梯子由 `lib/shells/resolve.js` 解析）。
 
 | 改了什么 | 位置 | 效果 |
 |---|---|---|
@@ -19,6 +19,7 @@ English | [中文](README.md)
 | 三个开关保留可解析、不上页面 | `UNEXPOSED_SWITCHES` | 删键会让已保存的配置失效，所以只隐藏 |
 | `batchingGuidance` 除 `minimal` 外全开 | `POLICIES.batchingGuidance` | 上游只对 ops-ptc 开 |
 | 执行器梯子跟随真实运行时 | `EXECUTOR_OFFERED` / `EXECUTOR_FALLBACK` | Windows 默认就是随包 Niubash，设置页现在也这么显示 |
+| 批次教学判据改读会话 surface | 见 [docs/PREVIOUS-README.md](docs/PREVIOUS-README.md) | 压缩折叠或宿主重启都不会让它重投 |
 
 ## 覆盖记录
 
@@ -37,7 +38,7 @@ git clone --depth 1 https://github.com/Gumife/gumife-ops.git
 ln -s "$(pwd)/gumife-ops" ~/.dsh/profiles/<profile>/node_modules/dsh-ops-local
 ```
 
-profile 的 `package.json` 加一行 `"dsh-ops-local": "link:../../<path>/gumife-ops"`，重启 DSH。`runtime/win32-x64` 一个目录 152MB，不加 `--depth 1` 会很慢。
+profile 的 `package.json` 加一行 `"dsh-ops-local": "link:E:/path/to/gumife-ops"`（绝对路径、正斜杠），重启 DSH。`runtime/win32-x64` 一个目录 152MB，不加 `--depth 1` 会很慢。
 
 - **门槛**：DSH `>=0.2.2-rc.1 <0.4.0-0`、Node `^22.19 || >=24`。不在范围内宿主直接拒载。
 - **平台**：win32-x64 / linux-x64 / darwin-arm64 / darwin-x64 都有预编译 worker；**bash 载荷只有 Windows 有**，其它平台用系统 bash，找不到时 ops 的 bash 档报缺失，文件工具不受影响。
