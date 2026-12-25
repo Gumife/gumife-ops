@@ -4,6 +4,11 @@
 
 A personal fork of [`dsh-ops`](https://github.com/T-Auto/dsh-ops), installed into the local DSH profile with `link:` and run from source. Not published to npm. The changes were made by an AI at my request -- no promise that it works, do not run it in production. Bug reports are welcome; there is no promise to fix them and no pull requests.
 
+## Baseline
+
+- **Version**: `0.6.0-local.3` here; upstream `main` is `0.5.11`. The local number advances on its own, so it **does not** name any upstream tag.
+- **Install**: `link:` into the profile, nothing else. The `npm i dsh-ops` command and the plugin market in upstream's docs install the upstream package, not this code.
+
 ## How it differs from upstream
 
 Every difference sits in one file, `lib/local/profile.js`, so an upstream merge hits one seam.
