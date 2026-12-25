@@ -3,6 +3,7 @@
 // guard that keeps a saved `dsh-ops-<component>` entry from mounting a second copy was open.
 import fs from 'node:fs';
 import { beginMergedRow, endMergedRow, mergedBundle, mergedRowIn, retired } from '../../lib/settings/legacy.js';
+import { IDENTITY } from '../../lib/local/profile.js';
 
 let passed = 0;
 const failures = [];
@@ -19,7 +20,7 @@ ok('L26 mergedBundle reads the shipped patch', mergedBundle() === true);
 ok('L26 a row written for the upstream package does not count', mergedRowIn(row('dsh-ops', 'dsh-ops')) === false);
 ok('L26 an id without a name does not count', mergedRowIn('- insert:\n    - id: dsh-ops-local\n') === false);
 ok('L26 a name that differs from the id does not count', mergedRowIn(row('dsh-ops-local', 'dsh-other')) === false);
-ok('L26 the id and name may be indented differently', mergedRowIn(row('dsh-ops-local', 'dsh-ops-local', '\t')) === true);
+ok('L26 the id and name may be indented differently', mergedRowIn(row(IDENTITY.packageName, IDENTITY.packageName, '\t')) === true);
 ok('L26 a name on the same line does not count', mergedRowIn('- id: dsh-ops-local name: dsh-ops-local') === false);
 ok('L26 non-string input is not a match',
     mergedRowIn(undefined) === false && mergedRowIn('') === false && mergedRowIn('- id: dsh-ops-local\n  name: dsh-ops-local', '') === false);

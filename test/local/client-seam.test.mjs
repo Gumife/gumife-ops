@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { EXECUTOR_FALLBACK, EXECUTOR_OFFERED, UNEXPOSED_SWITCHES } from '../../lib/local/profile.js';
+import { EXECUTOR_FALLBACK, EXECUTOR_OFFERED, IDENTITY, UNEXPOSED_SWITCHES } from '../../lib/local/profile.js';
 import { EXECUTOR_SECTIONS, GLOBAL, GROUPS, ROW_ID, readExecutor, readRowValues } from '../../lib/client/row-schema.js';
 const here = fileURLToPath(new URL('.', import.meta.url));
 let passed = 0;
@@ -21,7 +21,7 @@ function eq(name, actual, expected) {
     ok(name, JSON.stringify(actual) === JSON.stringify(expected), `got ${JSON.stringify(actual)}`);
 }
 const flat = (path) => path.join('.');
-eq('ROW_ID is the fork identity', ROW_ID, 'dsh-ops-local');
+eq('ROW_ID is the fork identity', ROW_ID, IDENTITY.packageName);
 eq('the page offers the four gates', GLOBAL.map(field => flat(field.path)), ['global.bash', 'global.hidePwsh', 'global.hideOfficialTools', 'global.dynamicTools']);
 eq('no unexposed switch reaches the page', GLOBAL.filter(field => UNEXPOSED_SWITCHES.some(pair => pair[0] === field.path[0] && pair[1] === field.path[1])).length, 0);
 eq('the page lists the four modes plus the feature card', GROUPS.map(group => group.id), ['global', 'minimal', 'standard', 'ptc', 'cordis', 'other']);

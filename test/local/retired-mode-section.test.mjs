@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolveMergedConfig } from '../../lib/settings/merged.js';
 import { CONFIG_UPDATE_VERSION, mountRetiredSectionCleanup, stripRetiredSections, updatedConfig } from '../../lib/config-updates.js';
+import { IDENTITY } from '../../lib/local/profile.js';
 
 // #1049: a stale `ops-ptc:` section used to reject the whole row, so every ops tool went with it.
 // The section is now validated and dropped like the retired FastCtx keys, and config update 3
@@ -50,7 +51,7 @@ test('the leftover section is removed from the saved row through the config edit
     const writes = [];
     let cleanup;
     const saved = { 'ops-ptc': { enabled: true }, standard: { enabled: false } };
-    const entry = { options: { name: 'dsh-ops-local', config: saved } };
+    const entry = { options: { name: IDENTITY.pluginName, config: saved } };
     const ctx = {
         fiber: { entry },
         get: () => ({ edit: async (owned, candidate) => { writes.push(candidate(owned.options.config)); } }),

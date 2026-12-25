@@ -21,17 +21,17 @@
   },
   "permissions": [
     {
-      "name": "dsh-ops-local.process.spawn",
+      "name": "dsh-gumife-ops.process.spawn",
       "scope": "subprocess",
       "reason": "Start fixed trusted native file operations through DSH subprocess and policy checks, or confined Bash/PTC execution."
     },
     {
-      "name": "dsh-ops-local.fs.read",
+      "name": "dsh-gumife-ops.fs.read",
       "scope": "filesystem-read",
       "reason": "Read the native worker executable and runtime provenance."
     },
     {
-      "name": "dsh-ops-local.fs.write",
+      "name": "dsh-gumife-ops.fs.write",
       "scope": "dsh-home",
       "reason": "Install runtime receipts; native file operations do not create audit records in read-only mode."
     }
@@ -40,7 +40,7 @@
     "x-display": [
       {
         "icon": "./docs/assets/icon.png",
-        "title": "dsh-ops-local",
+        "title": "dsh-gumife-ops",
         "description": "Local build of the OPS toolset: optional Bash and native Rust tools for DSH. PowerShell stays with the host.",
         "locales": [
           "locale/en.json",
@@ -67,7 +67,7 @@
     ],
     "x-tool-namespaces": [
       {
-        "serverName": "dsh-ops-local",
+        "serverName": "dsh-gumife-ops",
         "transport": "in-process",
         "source": "native Rust file worker",
         "publicPrefix": "ops_",
@@ -92,7 +92,7 @@
         "shellPermission": "Per-call DSH sandbox policy and native subprocess"
       },
       {
-        "serverName": "dsh-ops-local",
+        "serverName": "dsh-gumife-ops",
         "transport": "in-process",
         "source": "the plugin's bash layer via host subprocess",
         "publicPrefix": "ops_",
@@ -102,7 +102,7 @@
         "shellPermission": "Mode row enabled with the matching preset AND publishBashTool AND authoritative per-session DSH policy; restricted modes require host confinement"
       },
       {
-        "serverName": "dsh-ops-local",
+        "serverName": "dsh-gumife-ops",
         "transport": "in-process",
         "source": "PTC SDK selection and native Rust batch worker",
         "publicPrefix": "ops_",
@@ -113,7 +113,7 @@
         "shellPermission": "PTC-only scoped bindings: load_sdk selects permitted APIs for the next model step; batch requires configured or selected publication and per-call DSH policy, with host confinement in restricted modes"
       },
       {
-        "serverName": "dsh-ops-local",
+        "serverName": "dsh-gumife-ops",
         "transport": "in-process",
         "source": "scoped Native discovery controller",
         "publicPrefix": "ops_",
@@ -125,8 +125,8 @@
     ],
     "x-components": [
       {
-        "id": "dsh-ops-local",
-        "entry": "dsh-ops-local",
+        "id": "dsh-gumife-ops",
+        "entry": "dsh-gumife-ops",
         "defaultEnabled": true,
         "platforms": [
           "win32",
