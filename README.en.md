@@ -6,20 +6,28 @@
   <strong>English</strong> | <a href="README.md">中文</a>
 </p>
 
-<div align="center" style="text-align: center;">
-  <a href="https://trendshift.io/repositories/296103" title="Trendshift · JavaScript daily list">
-    <img src="https://trendshift.io/api/badge/trendshift/repositories/296103/daily?language=JavaScript" alt="Trendshift · JavaScript daily list" width="250" height="55" style="vertical-align: middle;">
-  </a>
-</div>
-
 <p align="center">
-  <a href="https://www.npmjs.com/package/dsh-ops"><img alt="npm" src="https://img.shields.io/npm/v/dsh-ops?style=flat-square&color=6c5ce7"></a>
-  <a href="https://www.npmjs.com/package/dsh-ops"><img alt="npm downloads" src="https://img.shields.io/npm/dm/dsh-ops?style=flat-square&color=4b6fff"></a>
-  <a href="https://github.com/T-Auto/dsh-ops/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/T-Auto/dsh-ops?style=flat-square&color=eab308"></a>
-  <a href="https://upstar.dev/r/T-Auto/dsh-ops"><img alt="Upstar: #2 in JavaScript" src="https://upstar.dev/badge/T-Auto/dsh-ops.svg"></a>
+  <a href="https://github.com/T-Auto/dsh-ops"><img alt="upstream" src="https://img.shields.io/badge/upstream-T--Auto%2Fdsh--ops-6c5ce7?style=flat-square"></a>
+  <a href="LICENSE"><img alt="license" src="https://img.shields.io/badge/license-MIT-4b6fff?style=flat-square"></a>
 </p>
 
-# dsh-ops
+# dsh-ops-local
+
+**This is a self-use fork of [`dsh-ops`](https://github.com/T-Auto/dsh-ops), not the upstream repository.** The bounded, compact, auditable tool surface and its trade-offs belong upstream. This repository keeps that design, changes it for one person's use, runs it through a `link:` install in a local profile, and publishes nothing to npm.
+
+## What this fork is
+
+- **Shape**: package `dsh-ops-local`, version `0.6.0-local.3`. No packaged distribution; `link:` is the only install path.
+- **Upstream**: `upstream` names `T-Auto/dsh-ops` with push disabled (`no_push`), so nothing flows back; `main` is this fork's full history.
+- **Where it differs**: fork decisions live in one seam file, `lib/local/profile.js` — retired presets and components, switches kept off the page, the executor ladder, policy functions. Behavioural differences are recorded one by one in [docs/AUDIT-REPORT.md](docs/AUDIT-REPORT.md).
+- **Default executor**: on Windows the bundled Niubash payload is taken first, and a missing payload fails loudly instead of falling back to MSYS; only an explicitly saved `bashPath` outranks it. The settings page lists both rungs.
+- **Change discipline**: 287 files under `lib/`, 190 under `native/**/*.rs`, 307 under `test/`, `bin/` and `scripts/` — 784 files read line by line, with three ledgers and five gate scripts whose job is that a later change cannot degrade silently. Workflow: [docs/MAINTENANCE.md](docs/MAINTENANCE.md).
+- **Verification boundary**: verified on this machine (Windows x64) only. Cross-platform code that was never exercised is marked "not verified" in the ledgers and the report. No benchmark scores are published.
+- **Upstream material**: the two benchmark screenshots in the upstream README do not belong to this repository and `bench/` does not ship, so nothing here reproduces them.
+
+## Upstream capability
+
+The sections below come from upstream and describe **upstream**; the section above states how this fork differs.
 
 OPS adds bounded file and document tools to DSH. Native mode returns compact, line-numbered text;
 PTC code receives typed Outcome values from the same one-shot Rust worker. Host integration is

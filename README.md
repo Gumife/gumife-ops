@@ -6,19 +6,28 @@
   <strong>中文</strong> | <a href="README.en.md">English</a>
 </p>
 
-<div align="center" style="text-align: center;">
-  <a href="https://trendshift.io/repositories/296103" title="Trendshift · JavaScript 日榜">
-    <img src="https://trendshift.io/api/badge/trendshift/repositories/296103/daily?language=JavaScript" alt="Trendshift · JavaScript 日榜" width="250" height="55" style="vertical-align: middle;">
-  </a>
-</div>
-
 <p align="center">
-  <a href="https://www.npmjs.com/package/dsh-ops"><img alt="npm" src="https://img.shields.io/npm/v/dsh-ops?style=flat-square&color=6c5ce7"></a>
-  <a href="https://www.npmjs.com/package/dsh-ops"><img alt="npm downloads" src="https://img.shields.io/npm/dm/dsh-ops?style=flat-square&color=4b6fff"></a>
-  <a href="https://github.com/T-Auto/dsh-ops/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/T-Auto/dsh-ops?style=flat-square&color=eab308"></a>
+  <a href="https://github.com/T-Auto/dsh-ops"><img alt="upstream" src="https://img.shields.io/badge/upstream-T--Auto%2Fdsh--ops-6c5ce7?style=flat-square"></a>
+  <a href="LICENSE"><img alt="license" src="https://img.shields.io/badge/license-MIT-4b6fff?style=flat-square"></a>
 </p>
 
-# dsh-ops
+# dsh-ops-local
+
+**这是 [`dsh-ops`](https://github.com/T-Auto/dsh-ops) 的自用 fork，不是上游官方仓库。** 「有界、紧凑、可审计」的工具面设计与功能取舍属于上游；本仓库沿用这套设计，按个人使用方式做修改，以 `link:` 装进本机 profile 直接运行，不发布 npm，不面向第三方分发。
+
+## 这个 fork 是什么
+
+- **形态**：包名 `dsh-ops-local`，版本 `0.6.0-local.3`。不打包分发，装法只有 `link:` 一种。
+- **与上游的关系**：`upstream` 指向 `T-Auto/dsh-ops` 且配置为只读（`no_push`），改动不会推回去；`main` 是本 fork 的完整历史。
+- **差异在哪**：与上游不同的决定集中在一个接缝文件 `lib/local/profile.js`——退役的预设与组件、不放到页面上的开关、执行器梯子、策略函数。运行时的行为差异逐条记在 [docs/AUDIT-REPORT.md](docs/AUDIT-REPORT.md)，不靠翻 diff 猜。
+- **默认执行器**：Windows 上取随包的 Niubash payload，缺失时直接报错而不是退回 MSYS；只有显式保存的 `bashPath` 能盖过它。设置页把这两档都列出来，选哪个就跑哪个。
+- **改动纪律**：`lib/` 287 文件、`native/**/*.rs` 190 文件、`test/`+`bin/`+`scripts/` 307 文件，共 784 个文件逐行读过；三本台账配五个门禁脚本，管的是「再动代码时不静默退化」。流程见 [docs/MAINTENANCE.md](docs/MAINTENANCE.md)。
+- **验证边界**：只在本机（Windows x64）验证过。跨平台代码存在但未实测的部分，台账与报告里标注「未验证」，不当结论用；本仓库不发布跑分。
+- **上游物料**：上游 README 里那两张 benchmark 截图与本仓库无关，`bench/` 也不随包发布，本仓库无法复算。
+
+## 上游的功能面
+
+下面这些来自上游，描述的是**上游**的能力；本 fork 与它的差异以上一节为准。
 
 以解决 AI 操作文件时出错、报错循环、工具说明常驻占上下文、调用难以审计恢复等实际问题为纲的插件：提供有界、紧凑、可审计的 ops 系列工具，必要时隐藏部分官方工具。省 token 是这些问题被干净解决后带来的效果，不是设计目的本身。插件低改动面、低侵入性，与其他插件广泛兼容。
 
