@@ -19,7 +19,7 @@ Every **decision** sits in one file, `lib/local/profile.js`, so an upstream merg
 | Three switches parse but never appear on the page | `UNEXPOSED_SWITCHES` | Deleting the keys would reject a saved config, so they are only hidden |
 | `batchingGuidance` on everywhere but `minimal` | `POLICIES.batchingGuidance` | Upstream enables it for ops-ptc alone |
 | The executor rungs follow what the runtime resolves | `EXECUTOR_OFFERED` / `EXECUTOR_FALLBACK` | Windows runs the bundled Niubash payload by default, and the page now says so |
-| Batch-teaching reads the session surface | see [docs/PREVIOUS-README.md](docs/PREVIOUS-README.md) | A compression fold or a host restart no longer re-teaches a lesson the session carries |
+| Batch-teaching reads the session surface | see [PREVIOUS-README.md](PREVIOUS-README.md) | A compression fold or a host restart no longer re-teaches a lesson the session carries |
 
 ## What is actually different in use
 
