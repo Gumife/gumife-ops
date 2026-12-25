@@ -56,7 +56,7 @@ node bin/dsh-ops.mjs doctor     # should report ok lines and no failures
 node bin/dsh-ops.mjs provision-shells --bash --dry-run   # report the payload; drop --dry-run to install
 ```
 
-The payload lives in two places: `bundled` (`runtime/win32-x64/niubash` inside the package) and `provisioned` (`<DSH_HOME>/dsh-ops/shells/niubash`, which resolution prefers). The package carries it today, so nothing needs doing; if you install a package without it, `node bin/dsh-ops.mjs provision-shells --bash` downloads the pinned version with the platform's own `curl`, checks sha256, stages it and unpacks it into the provisioned path.
+The payload lives in two places: `provisioned` (`<DSH_HOME>/dsh-ops/shells/niubash`, which resolution prefers) and `bundled` (`runtime/win32-x64/niubash` inside the package). **From 0.6.0-local.3 the package no longer carries it**: it is 100 MB, and packing it expands Niubash's 174 hardlinked command names into copies that turn a 30 MB package into 431 MB. So on Windows run `node bin/dsh-ops.mjs provision-shells --bash` once after installing; it downloads the pinned version with the platform's own `curl`, checks sha256, stages it and unpacks it into the provisioned path. It will not download again. The file tools do not need this step.
 
 Then change **two places** in the profile's `package.json`, with the path you cloned to:
 
@@ -71,7 +71,7 @@ The first installs the package, the **second one enables it**: a dependency with
 `runtime/win32-x64` alone is 152MB, so the shallow clone matters. `runtime/win32-x64` alone is 152MB, so the shallow clone matters.
 
 - **Requirements**: DSH `>=0.2.2-rc.1 <0.4.0-0`, Node `^22.19 || >=24`. Outside those ranges the host refuses to load it.
-- **Platforms**: win32-x64, linux-x64, darwin-arm64 and darwin-x64 all ship a prebuilt worker; the **bash payload is Windows only**, so other platforms use the system bash and report that rung missing when there is none -- the file tools are unaffected.
+- **Platforms**: win32-x64, linux-x64, darwin-arm64 and darwin-x64 all ship a prebuilt worker in the package; the **bash payload is Windows only and no longer shipped**, so run `provision-shells --bash` once on Windows, and other platforms use the system bash and report that rung missing when there is none -- the file tools are unaffected.
 - **Not verified**: it has actually run on Windows x64 only, on one machine. The workers for other platforms are in the tree but untested, and installing on a second machine is untested too; treat those combinations as present but unproven, not as a promise.
 
 ## License

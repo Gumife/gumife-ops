@@ -56,7 +56,7 @@ node bin/dsh-ops.mjs doctor     # 应看到 ok，没有 fail
 node bin/dsh-ops.mjs provision-shells --bash --dry-run   # 看 bash 载荷状态；去掉 --dry-run 才会装
 ```
 
-载荷有两个位置：`bundled`（包内 `runtime/win32-x64/niubash`）与 `provisioned`（`<DSH_HOME>/dsh-ops/shells/niubash`，解析优先用它）。当前包自带载荷，正常不需要动；如果用了不含载荷的包，`node bin/dsh-ops.mjs provision-shells --bash` 会用平台自带的 `curl` 下载压定版本、校验 sha256、暂存后解包到 provisioned 位置。
+载荷有两个位置：`provisioned`（`<DSH_HOME>/dsh-ops/shells/niubash`，解析优先用它）与 `bundled`（包内 `runtime/win32-x64/niubash`）。**从 0.6.0-local.3 起包内不再带载荷**——它占 100 MB，且打包时会把 Niubash 里 174 个硬链接的命令名展开成副本，使包从 30 MB 涨到 431 MB。所以 Windows 上装完先跑一次：`node bin/dsh-ops.mjs provision-shells --bash`，它用平台自带的 `curl` 下载压定版本、校验 sha256、暂存后解包到 provisioned 位置。之后不会再下载。文件工具不需要这一步。
 
 然后在 profile 的 `package.json` 里改**两处**，路径换成你 clone 到的位置：
 
@@ -71,7 +71,7 @@ node bin/dsh-ops.mjs provision-shells --bash --dry-run   # 看 bash 载荷状态
 `runtime/win32-x64` 一个目录 152MB，不加 `--depth 1` 会很慢。
 
 - **门槛**：DSH `>=0.2.2-rc.1 <0.4.0-0`、Node `^22.19 || >=24`。不在范围内宿主直接拒载。
-- **平台**：win32-x64 / linux-x64 / darwin-arm64 / darwin-x64 都有预编译 worker；**bash 载荷只有 Windows 有**，其它平台用系统 bash，找不到时 ops 的 bash 档报缺失，文件工具不受影响。
+- **平台**：win32-x64 / linux-x64 / darwin-arm64 / darwin-x64 都有预编译 worker（随包）；**bash 载荷只有 Windows 有，且不再随包**，装完要跑一次 `provision-shells --bash`。其它平台用系统 bash，找不到时 ops 的 bash 档报缺失，文件工具不受影响。
 - **未验证**：只在 Windows x64 上真跑过，也只在这一台机器上。其它平台的 worker 在仓库里但没有实测，换一台机器装也没有实测——这些组合算「存在、未验证」，不当可用承诺。
 
 ## 许可
