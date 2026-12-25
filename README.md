@@ -23,7 +23,7 @@
 
 ## 用起来有什么不同
 
-- **常驻 worker 真的能用**：`runtime/win32-x64` 里是**本机构建**的 worker，带 `--serve` 帧协议；上游 `0.5.7` 预编译版 stdin 读到 EOF 才回话，拿不住帧流，常驻执行在每个目标上都退回「每次起一个进程」。
+- **常驻 worker 真的能用**：`runtime/win32-x64` 里是**本机构建**的 worker，带 `--serve` 帧协议；上游 `0.5.7` 预编译版 stdin 读到 EOF 才回话，拿不住帧流，常驻执行在每个目标上都退回「每次起一个进程」。省下的是每次约 16 ms（本机 15 次实测：中位 16.3 ms、冷启动 138 ms，`node bin/measure-worker-spawn.mjs`），不是几百毫秒——这个数很容易被说大。
 - **教学不会重复投递**：判据读会话 surface，压缩折叠或宿主重启都不会让它再教一遍。
 - **设置页与实际一致**：执行器两档都列出来，选哪个就跑哪个。
 
@@ -32,10 +32,10 @@
 起因很具体：记录「哪些行读过」的 CSV 被整文件重写过两次，每次都因读取被截断而少几十行，校验脚本当时还报 PASS。于是把「读没读过」做成可校验的东西。
 
 - [docs/AUDIT-REPORT.md](docs/AUDIT-REPORT.md)：修掉的缺陷、核对后撤回的判断、故意不动的观察项
-- [docs/AUDIT-COVERAGE.md](docs/AUDIT-COVERAGE.md)：784 个文件逐个点名
+- [docs/AUDIT-COVERAGE.md](docs/AUDIT-COVERAGE.md)：785 个文件逐个点名
 - [docs/MAINTENANCE.md](docs/MAINTENANCE.md)：改哪里、跑什么、什么时候生效
 
-数字（脚本输出，不是质量证明）：JS 287 文件 / Rust 190 文件 / 其余 307 文件，共 784 个文件、约 12.1 万行，`partial` 与 `unread` 均为 0；本地套件 1299 项、0 失败。
+数字（脚本输出，不是质量证明）：JS 287 文件 / Rust 190 文件 / 其余 308 文件，共 785 个文件、约 12.2 万行，`partial` 与 `unread` 均为 0；本地套件 1299 项、0 失败。
 
 ## 跑起来
 

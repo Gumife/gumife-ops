@@ -23,7 +23,7 @@ Every **decision** sits in one file, `lib/local/profile.js`, so an upstream merg
 
 ## What is actually different in use
 
-- **The resident worker works**: `runtime/win32-x64` holds a worker **built on this host** that speaks the `--serve` frame protocol. Upstream's `0.5.7` prebuilt answers only at stdin EOF, so it cannot hold a frame stream and resident execution falls back to "one process per call" on every target.
+- **The resident worker works**: `runtime/win32-x64` holds a worker **built on this host** that speaks the `--serve` frame protocol. Upstream's `0.5.7` prebuilt answers only at stdin EOF, so it cannot hold a frame stream and resident execution falls back to "one process per call" on every target. What that saves here is about 16 ms per call (15 runs on this host: median 16.3 ms, cold start 138 ms, `node bin/measure-worker-spawn.mjs`) -- not the hundreds of milliseconds this difference is easy to be sold as.
 - **A lesson is not taught twice**: the latch reads the session surface, so a compression fold or a host restart does not re-teach it.
 - **The page matches the runtime**: both executor rungs are listed, and picking one runs that one.
 
@@ -32,10 +32,10 @@ Every **decision** sits in one file, `lib/local/profile.js`, so an upstream merg
 The reason is concrete: the CSV recording which lines had been read was rewritten whole twice, each time losing dozens of rows to a truncated read, while the check still reported PASS. So "has this been read" became something a script can verify.
 
 - [docs/AUDIT-REPORT.md](docs/AUDIT-REPORT.md): defects fixed, conclusions retracted after checking, observations left alone on purpose
-- [docs/AUDIT-COVERAGE.md](docs/AUDIT-COVERAGE.md): all 784 files named one by one
+- [docs/AUDIT-COVERAGE.md](docs/AUDIT-COVERAGE.md): all 785 files named one by one
 - [docs/MAINTENANCE.md](docs/MAINTENANCE.md): what to change, what to run, when it takes effect
 
-Numbers, as script output rather than a claim of quality: 287 JS files, 190 Rust files, 307 others -- 784 files and about 121k lines, with `partial` and `unread` both zero; the local suite runs 1299 tests with no failures.
+Numbers, as script output rather than a claim of quality: 287 JS files, 190 Rust files, 308 others -- 785 files and about 122k lines, with `partial` and `unread` both zero; the local suite runs 1299 tests with no failures.
 
 ## Running it
 
