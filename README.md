@@ -21,6 +21,13 @@
 | 执行器梯子跟随真实运行时 | `EXECUTOR_OFFERED` / `EXECUTOR_FALLBACK` | Windows 默认就是随包 Niubash，设置页现在也这么显示 |
 | 批次教学判据改读会话 surface | 见 [docs/PREVIOUS-README.md](docs/PREVIOUS-README.md) | 压缩折叠或宿主重启都不会让它重投 |
 
+## 用起来有什么不同
+
+- **常驻 worker 真的能用**：`runtime/win32-x64` 里是**本机构建**的 worker，带 `--serve` 帧协议；上游 `0.5.7` 预编译版 stdin 读到 EOF 才回话，拿不住帧流，常驻执行在每个目标上都退回「每次起一个进程」。
+- **扫描与搜索更快**：每个改法的前后数字都记在 [runtime/win32-x64/provenance.json](runtime/win32-x64/provenance.json)（例如 `grep lib/` 158–161 ms → 102–103 ms，整仓库 grep 987–1001 ms → 888–890 ms），并注明探针答案逐字节相同。**这些是重建时写下的历史数字，不是这次对话里复测的**。
+- **教学不会重复投递**：判据读会话 surface，压缩折叠或宿主重启都不会让它再教一遍。
+- **设置页与实际一致**：执行器两档都列出来，选哪个就跑哪个。
+
 ## 覆盖记录
 
 起因很具体：记录「哪些行读过」的 CSV 被整文件重写过两次，每次都因读取被截断而少几十行，校验脚本当时还报 PASS。于是把「读没读过」做成可校验的东西。
@@ -38,13 +45,17 @@ git clone --depth 1 https://github.com/Gumife/gumife-ops.git
 ln -s "$(pwd)/gumife-ops" ~/.dsh/profiles/<profile>/node_modules/dsh-ops-local
 ```
 
-然后在 profile 的 `package.json` 里加一行，路径换成你 clone 到的位置：
+然后在 profile 的 `package.json` 里改**两处**，路径换成你 clone 到的位置：
 
 ```json
-"dsh-ops-local": "link:C:/Users/you/code/gumife-ops"
+"dependencies": { "dsh-ops-local": "link:C:/Users/you/code/gumife-ops" }
+
+"dsh": { "profile": { "bundles": [ "...", "dsh-ops-local" ] } }
 ```
 
-必须是**绝对路径**，且用正斜杠（反斜杠形式未验证）。改完重启 DSH。`runtime/win32-x64` 一个目录 152MB，不加 `--depth 1` 会很慢。
+第一处装包，**第二处才启用**：只加依赖不进 `bundles`，插件不会加载，而且不报错。必须是**绝对路径**、正斜杠（反斜杠形式未验证）。改完重启 DSH，然后运行 `node bin/dsh-ops.mjs doctor`，应看到 `9 ok, 0 warn`。
+
+`runtime/win32-x64` 一个目录 152MB，不加 `--depth 1` 会很慢。
 
 - **门槛**：DSH `>=0.2.2-rc.1 <0.4.0-0`、Node `^22.19 || >=24`。不在范围内宿主直接拒载。
 - **平台**：win32-x64 / linux-x64 / darwin-arm64 / darwin-x64 都有预编译 worker；**bash 载荷只有 Windows 有**，其它平台用系统 bash，找不到时 ops 的 bash 档报缺失，文件工具不受影响。
