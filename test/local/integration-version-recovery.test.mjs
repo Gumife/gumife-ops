@@ -61,3 +61,16 @@ test('a normal change notifies once and emits once', async () => {
     assert.deepEqual(ctx.emitted, ['dsh-ops/modes', 'dsh-ops/modes']);
     assert.equal(second.version(), first.version());
 });
+
+test('a throwing observer does not starve the observers registered after it', async () => {
+    const ctx = context();
+    const first = await joinIntegration(ctx, { preset: 'alpha' }, scopes);
+    first.watch(() => { throw new Error('observer exploded'); });
+    let reached = 0;
+    first.watch(() => { reached += 1; });
+    const before = ctx.emitted.length;
+    first.dispose();
+    assert.equal(reached, 1, 'the observer registered after the throwing one still runs');
+    assert.equal(ctx.emitted.length, before + 1, 'the mode emit still happens');
+});
+

@@ -221,7 +221,7 @@ B 的设计取向待用户决定（默认保持现状）。其余无已知未定
 
 ### 记录但未改的观测项
 
-- `consumer/registry.js` `notify()` 不隔离监听器异常；`joinIntegration` 先 push 再 notify，同步抛错会留下幽灵绑定。可达性已证（`integration/index.js:21`→`discovery/controller.js:346`）。**缺可复现测试，故未动**。
+- `consumer/registry.js` 的监听器循环——**已修（2026-12-25）**。原记录写的是「`joinIntegration` 先 push 再 notify，同步抛错留下幽灵绑定」，这半已由 `a564154c` 消掉：`version` 在监听器之前自增、`settle()` 兜底、disposer 照常返回。剩下的是循环本身没有隔离——第一个监听器抛错会跳过它之后注册的监听器，并跳过 `ctx.emit('dsh-ops/modes')`。现在每个监听器各自 try/catch 并走 `reportObserverFailure`。测试在 `test/local/integration-version-recovery.test.mjs` 第 5 条（修复前断言值 0 失败）；撤回修复即变红（4 pass / 1 fail），恢复后 5 pass。
 - `kernel/result-storage.js` 约 10 条「降级为不用缓存」的 `return undefined`，只有授权变更那条打 warn，其余静默；属能力缺席不属假成功。
 - `delivery-gate/gate.js:162` 显式 shell 路径不做存在性校验（如上）。
 - `persistent-bash.js` 溯源 `commandHead` 四层脱敏后才截 120 字；`resident-bash.js:115-127` spill 目录创建失败静默跳过。
