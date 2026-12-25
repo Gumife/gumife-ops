@@ -28,7 +28,6 @@ import { CACHE_KINDS, commandCache } from '../lib/cli/cache-reclaim.js'
 import { commandUninstall } from '../lib/cli/uninstall.js'
 import { commandPanel } from '../lib/cli/panel.js'
 import { commandDisk } from '../lib/cli/disk.js'
-import { commandNiubash } from '../lib/cli/niubash.js'
 import { commandResident } from '../lib/cli/resident.js'
 import { commandSmoke } from '../lib/cli/smoke.js'
 import { commandDoctor } from '../lib/cli/doctor.js'
@@ -209,8 +208,6 @@ async function main() {
       return commandLadder({ json: values.json === true, configFile: values.config })
     case 'disk':
       return commandDisk({ action: positionals[1], json: values.json === true, configFile: values.config })
-    case 'niubash':
-      return commandNiubash({ action: positionals[1], json: values.json === true })
     case 'usage':
       return commandUsage({ json: values.json === true })
     case 'resident':
