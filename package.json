@@ -6,11 +6,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Gumife/dsh-ops-local.git"
+    "url": "git+https://github.com/Gumife/gumife-ops.git"
   },
-  "homepage": "https://github.com/Gumife/dsh-ops-local#readme",
+  "homepage": "https://github.com/Gumife/gumife-ops#readme",
   "bugs": {
-    "url": "https://github.com/Gumife/dsh-ops-local/issues"
+    "url": "https://github.com/Gumife/gumife-ops/issues"
   },
   "os": [
     "win32",
