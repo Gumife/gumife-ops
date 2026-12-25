@@ -226,7 +226,7 @@ B 的设计取向待用户决定（默认保持现状）。其余无已知未定
 - `delivery-gate/gate.js:162` 显式 shell 路径不做存在性校验（如上）。
 - `persistent-bash.js` 溯源 `commandHead` 四层脱敏后才截 120 字——仍是待定项，影响诊断信息而非行为。
 - `lib/shells/resident-bash.js:115-127` 的 spill 目录创建失败**不是缺陷**：注释写明「spill 文件是优化，没有它答案被截断，这是诚实的，从不作为命令失败的理由」，而且截断会在结果里标出来。上一版把它并进「静默跳过」一并列举，属于误报，已拆出。
-- `client/runtime.js` 的 `preview()` 没有 `epoch` 守卫（`refresh()` 有），**确认是真竞态、但未修**：`busy` 是异步状态，同 tick 两次点击都会看到 `busy === false`，两个 `plan()` 各自返回，先发的若后回会覆盖后者。修法清楚（给 preview 单独的 `planEpoch`，不复用 `refresh` 的 epoch，否则会让飞行中的 refresh 被静默丢弃），**但仓库里没有任何 client 钩子测试载体**——`test/` 下没有一个用例 import `lib/client/*` 的钩子。按「每个修过的 bug 必须能被测试抓住」的纪律，先补载体再改，因此本轮不动。
+- `client/runtime.js` 的 `preview()` / `execute()` 缺顺序守卫——**已修（2026-12-25）**。`busy` 是 React 状态，同一 tick 内两次点击都读到 `false`，于是两个 preview 同时在飞；先发的 `plan()` 若后返回，会覆盖操作员正在看的那份计划。修法按本报告原先的判断执行：**新开 `planEpoch` 而非复用 `epoch`**——复用会让飞行中的 `refresh()` 结果被静默丢弃，页面停在旧快照上。现在 `epoch` 只管快照读、`planEpoch` 管 plan/execute，`finally` 也只在仍是当前 `planEpoch` 时才清 `busy`。测试载体是新增的 `test/local/client-preview-race.test.mjs`（jsdom + react-dom `act` 真渲染钩子）：三条用例分别证明「晚到的旧 preview 不覆盖新计划」「preview 不吞掉飞行中的 refresh」「旧 preview 不清新 preview 的 busy」；撤掉 preview 守卫即第一条失败，撤掉 planEpoch 分离即第二条失败。客户端 `react` 由宿主运行时提供，裸检出没有 React，该文件按缺失依赖跳过并打印安装命令（`npm i --no-save react react-dom jsdom`）。
 - `client/styles.js` 有两处等价的 `.ops-note` 定义——**已修（2026-12-25，`d537d287`）**：后一条包含前一条的全部属性再加 `margin:0`，所以前一条永不生效。同时补了不变量测试「顶层单类规则不得重复声明」，修复前该测试报 `[.ops-note]`，修复后通过。
 
 ### 台账自身出过一次事故（已修复，记录在案）
