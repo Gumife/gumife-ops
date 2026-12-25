@@ -38,7 +38,13 @@ git clone --depth 1 https://github.com/Gumife/gumife-ops.git
 ln -s "$(pwd)/gumife-ops" ~/.dsh/profiles/<profile>/node_modules/dsh-ops-local
 ```
 
-Add `"dsh-ops-local": "link:E:/path/to/gumife-ops"` to the profile's `package.json` -- an absolute path with forward slashes -- and restart DSH. `runtime/win32-x64` alone is 152MB, so the shallow clone matters.
+Then add one line to the profile's `package.json`, with the path you cloned to:
+
+```json
+"dsh-ops-local": "link:C:/Users/you/code/gumife-ops"
+```
+
+It has to be an **absolute** path written with forward slashes (the backslash form is untested). Restart DSH afterwards. `runtime/win32-x64` alone is 152MB, so the shallow clone matters.
 
 - **Requirements**: DSH `>=0.2.2-rc.1 <0.4.0-0`, Node `^22.19 || >=24`. Outside those ranges the host refuses to load it.
 - **Platforms**: win32-x64, linux-x64, darwin-arm64 and darwin-x64 all ship a prebuilt worker; the **bash payload is Windows only**, so other platforms use the system bash and report that rung missing when there is none -- the file tools are unaffected.
