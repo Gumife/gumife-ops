@@ -21,6 +21,13 @@ Every **decision** sits in one file, `lib/local/profile.js`, so an upstream merg
 | The executor rungs follow what the runtime resolves | `EXECUTOR_OFFERED` / `EXECUTOR_FALLBACK` | Windows runs the bundled Niubash payload by default, and the page now says so |
 | Batch-teaching reads the session surface | see [docs/PREVIOUS-README.md](docs/PREVIOUS-README.md) | A compression fold or a host restart no longer re-teaches a lesson the session carries |
 
+## What is actually different in use
+
+- **The resident worker works**: `runtime/win32-x64` holds a worker **built on this host** that speaks the `--serve` frame protocol. Upstream's `0.5.7` prebuilt answers only at stdin EOF, so it cannot hold a frame stream and resident execution falls back to "one process per call" on every target.
+- **Scanning and search are faster**: every change and its before/after numbers are recorded in [runtime/win32-x64/provenance.json](runtime/win32-x64/provenance.json) -- for instance `grep lib/` at 158-161 ms -> 102-103 ms, a whole-checkout grep at 987-1001 ms -> 888-890 ms -- each noting that probe answers stayed byte-identical. **Those are numbers written down during rebuilds, not re-measured in this conversation.**
+- **A lesson is not taught twice**: the latch reads the session surface, so a compression fold or a host restart does not re-teach it.
+- **The page matches the runtime**: both executor rungs are listed, and picking one runs that one.
+
 ## Coverage record
 
 The reason is concrete: the CSV recording which lines had been read was rewritten whole twice, each time losing dozens of rows to a truncated read, while the check still reported PASS. So "has this been read" became something a script can verify.
@@ -38,13 +45,17 @@ git clone --depth 1 https://github.com/Gumife/gumife-ops.git
 ln -s "$(pwd)/gumife-ops" ~/.dsh/profiles/<profile>/node_modules/dsh-ops-local
 ```
 
-Then add one line to the profile's `package.json`, with the path you cloned to:
+Then change **two places** in the profile's `package.json`, with the path you cloned to:
 
 ```json
-"dsh-ops-local": "link:C:/Users/you/code/gumife-ops"
+"dependencies": { "dsh-ops-local": "link:C:/Users/you/code/gumife-ops" }
+
+"dsh": { "profile": { "bundles": [ "...", "dsh-ops-local" ] } }
 ```
 
-It has to be an **absolute** path written with forward slashes (the backslash form is untested). Restart DSH afterwards. `runtime/win32-x64` alone is 152MB, so the shallow clone matters.
+The first installs the package, the **second one enables it**: a dependency without a `bundles` entry loads nothing and reports nothing. It has to be an **absolute** path written with forward slashes (the backslash form is untested). Restart DSH, then run `node bin/dsh-ops.mjs doctor`, which should print `9 ok, 0 warn`.
+
+`runtime/win32-x64` alone is 152MB, so the shallow clone matters. `runtime/win32-x64` alone is 152MB, so the shallow clone matters.
 
 - **Requirements**: DSH `>=0.2.2-rc.1 <0.4.0-0`, Node `^22.19 || >=24`. Outside those ranges the host refuses to load it.
 - **Platforms**: win32-x64, linux-x64, darwin-arm64 and darwin-x64 all ship a prebuilt worker; the **bash payload is Windows only**, so other platforms use the system bash and report that rung missing when there is none -- the file tools are unaffected.
