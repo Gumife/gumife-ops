@@ -180,6 +180,7 @@
     "docs/PROVENANCE.md",
     "docs/CHANGELOG.md",
     "runtime",
+    "!runtime/win32-x64/niubash",
     "native/Cargo.toml",
     "native/Cargo.lock",
     "native/src",
