@@ -53,10 +53,10 @@ pnpm install
 
 ```bash
 node bin/dsh-ops.mjs doctor     # 应看到 ok，没有 fail
-node bin/dsh-ops.mjs niubash    # 看 bash 载荷用的是哪一份
+node bin/dsh-ops.mjs provision-shells --bash --dry-run   # 看 bash 载荷状态；去掉 --dry-run 才会装
 ```
 
-`niubash` 会列出 `provisioned`（包外，`<DSH_HOME>/dsh-ops/shells/niubash`）与 `bundled`（包内）两级。当前包里带着载荷，所以 `bundled` 有值就够用；如果将来用了不含载荷的包，`node bin/dsh-ops.mjs niubash fetch` 会下载、校验 sha256 后装进 `provisioned` 位置，取不到时会告诉你手动解包到哪个目录。
+载荷有两个位置：`bundled`（包内 `runtime/win32-x64/niubash`）与 `provisioned`（`<DSH_HOME>/dsh-ops/shells/niubash`，解析优先用它）。当前包自带载荷，正常不需要动；如果用了不含载荷的包，`node bin/dsh-ops.mjs provision-shells --bash` 会用平台自带的 `curl` 下载压定版本、校验 sha256、暂存后解包到 provisioned 位置。
 
 然后在 profile 的 `package.json` 里改**两处**，路径换成你 clone 到的位置：
 
