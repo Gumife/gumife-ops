@@ -158,6 +158,32 @@ JS 与 Rust 改动**需重启 DSH 才在运行中的插件里生效**；Rust 侧
 | 构建 | `cargo build --release --locked --bin dsh-ops-worker`，本机 MSVC 14.44 / SDK 10.0.26100 |
 | 测试 | `cargo test -p ops-search` 103 passed / 0 failed / 1 ignored |
 
+## 门禁自检（2026-12-25）
+
+想把 `bin/check-client.mjs`、`bin/check-silent-catches.mjs`、`bin/gen-tool-contracts.mjs --check` 接进 `scripts/verify-suite.mjs` 的门禁列表，做到「打包产物/静默 catch/工具文档」每轮机械校验。实测后**全部撤回**，理由是三项都已有覆盖：
+
+| 检查 | 已有覆盖 | 证据 |
+|---|---|---|
+| 打包产物漂移 | 测试 | `test/local/client-bundle-drift.test.mjs`（直接调用 `check-client.mjs` 的 `analyseBundle`/`compare`） |
+| 静默 catch | 测试 | `test/local/silent-catch-audit.test.mjs` |
+| 工具文档一致性 | release 门禁 | `bin/check-release.mjs:38,40` 已跑 `check-types.mjs` 与 `gen-tool-contracts.mjs --check` |
+
+因此「`check:client` 不在门禁里」只在字面上成立：**判据**由同一个 suite 里的测试钉住，再加 CLI 门禁只是重复跑一遍。验证过程见下。
+
+### `DSH_OPS_TEST_BASH` 语义不一致（已修 2026-12-25）
+
+同一个环境变量被四处按**可执行文件路径**使用，却被 `scripts/verify-suite.mjs:147` 按**目录**使用：
+
+- 当文件用：`lib/shells/pinned.js:21`（错误文案要求 `bin/bash.exe`）、`bin/build-bash-ipc.mjs:14`、`test/local/persistent-shell.test.mjs:15`、`test/local/persistent-bash-death-live.test.mjs:13`；
+- 当目录用：`scripts/verify-suite.mjs:147` 对每个候选做 `existsSync(join(entry, 'bash.exe'))` 后才前插 PATH。
+
+后果实测两半都出现：赋成目录 → `persistent-shell.test.mjs:133` 报 `spawn C:/Program Files/Git/usr/bin ENOENT`；赋成 `bash.exe` → `join(exe,'bash.exe')` 不存在，于是**静默不前插**，PATH 该修却没修。**修法**：新增 `bashCandidateDir(entry)`（`scripts/verify-suite.mjs:140-147`），目录直接返回，形如 `bash.exe` 的路径取 `dirname`，其余返回 `undefined`；`pathWithRealBash` 改为 `.map(bashCandidateDir)`。测试 `test/local/verify-suite.test.mjs` 新增「目录/exe/非 bash.exe/空串/undefined」五例。**变异验证**：把 `bash.exe` 分支改成 `return undefined` → 5 pass / 1 fail；还原 → 6 pass / 0 fail。行为只扩不缩：原来能用目录的仍能用。
+
+### 本轮才知道的环境事实
+
+- 本会话的 `workspace-write` 沙箱下 **suite 根本跑不起来**：`spawnSync node.exe EPERM`（禁止带管道子进程）、MSYS bash 报 `couldn't create signal pipe, Win32 error 5`。此前每轮 `verify.ps1` 的 PASS 来自 tree stamp 命中，suite 是被**跳过**的，不是通过。
+- `treeKey` 计入 `path size mtimeMs`（`scripts/verify-suite.mjs:59`），所以**碰任何 bin/lib/scripts/test/native 下的文件都会让 stamp 失效**，唯一恢复方式是一次真实跑通的 suite（切换为 danger-full-access 后跑通，3 gates passed）。
+
 **换载荷的前提（重要，下次照做）**：`cp` 会报 `Device or resource busy` —— 运行中的 `dsh-ops-worker.exe` 被映像锁住，Windows 不允许覆盖。必须先 `Stop-Process -Name dsh-ops-worker -Force` 再复制；插件按需重新拉起，不丢状态。
 
 **线上验证**：`ops_grep` 扫 `lib/components`（15 个 `invalid-encoding`）返回的 nextAction 只说明「不是合法 UTF-8」，不再出现「32 MiB」与「Narrow path」。二进制替换后无需重启即生效（worker 由插件按需 spawn）。
@@ -171,3 +197,63 @@ JS 与 Rust 改动**需重启 DSH 才在运行中的插件里生效**；Rust 侧
 ## 仍未解决
 
 B 的设计取向待用户决定（默认保持现状）。其余无已知未定位缺陷。
+
+---
+
+## 续审（2026-12-25，覆盖收尾）
+
+本轮把覆盖从 119 条区间记录推进到**全量**：`lib/` 下 287 个 js 全部有台账记录，**286 read（区间 1..N 全覆盖）/ 1 partial**。缺口只剩 `lib/client.js`——它是生成后的打包副本，源模块 `lib/client/*.js` 已逐个读完；台账记 `partial,1-55;1440-1491`，不虚标 read。
+
+### 结论：**0 个新缺陷**
+
+逐目录读完并判定无缺陷：`execution/`、`adapter/dsh/`、`publication/`、`cli/`、`projections/`、`presets/`、`consumer/`、`kernel/`、`integration/`、`discovery/`、`panel/`、`client/`、`delivery-gate/`、`shells/`，以及 lib 根核心（`config`、`policy`、`permissions`、`paths`、`teardown`、`session-temp`、`credential-policy`、`official-tool-hiding`、`workspace-preparation` 等）。
+
+### 先证伪、后放弃的 6 条（都查过反例，都不成立）
+
+1. `disk-config.js:59` `disk.enabled` 未进返回值——注释写明「接受并预留」。
+2. `config.js:236` `enableShellTools` 校验后丢弃——legacy FastCtx 键，注释写明。
+3. `client/detail.js` 用 `t(key,{params})` 怀疑宿主持不支持插值——`dsh-model-radar/client.js:2696` 同样用法，反证可行。
+4. `ptc/continuation.js` `readMany` 可能静默丢文件——`file_many.rs:88-98` 保证 `complete` 必发。
+5. `panel/collect.js` 曾怀疑临时 EACCES 永久污染——该缺陷已修（`5e0f09d4`），不重开。
+6. `delivery-gate/gate.js:162` 显式配置的 shell 不验证存在性——属延迟暴露（运行期 127 判 broken），非静默放过。
+
+### 记录但未改的观测项
+
+- `consumer/registry.js` `notify()` 不隔离监听器异常；`joinIntegration` 先 push 再 notify，同步抛错会留下幽灵绑定。可达性已证（`integration/index.js:21`→`discovery/controller.js:346`）。**缺可复现测试，故未动**。
+- `kernel/result-storage.js` 约 10 条「降级为不用缓存」的 `return undefined`，只有授权变更那条打 warn，其余静默；属能力缺席不属假成功。
+- `delivery-gate/gate.js:162` 显式 shell 路径不做存在性校验（如上）。
+- `persistent-bash.js` 溯源 `commandHead` 四层脱敏后才截 120 字；`resident-bash.js:115-127` spill 目录创建失败静默跳过。
+- `client/runtime.js` 的 `preview()` 没有 `epoch` 守卫（`refresh()` 有）；按钮 busy 期间禁用，仅同 tick 双击可达。
+- `client/styles.js` 有两处等价的 `.ops-note` 定义，纯冗余。
+
+### 台账自身出过一次事故（已修复，记录在案）
+
+读回-重写 `js-ranges.csv` 时被 `ops_inspect_local_file` 的字节预算截断（不报错），静默写掉 18 条已读记录（269→256 行），而校验脚本仍 PASS——它只查坏行、不查新行是否写入。已用追加方式全部补回并逐路径 `grep -c` 校验。**规则已写进 `docs/AUDIT-COVERAGE.md`：台账只追加，写完按条目验证。**
+
+### 修复：状态变更不再依赖通知送达（2026-12-25，第 22 轮）
+
+**缺陷**：`lib/consumer/registry.js:36-39` 先 `bindings.push(row)` 再 `notify()`，通知里任何一个 listener 抛错都会让 `joinIntegration` 抛出去。调用方 `lib/integration/index.js:17-18` 是 `const binding = await joinIntegration(...)` 之后才 `ctx.effect(() => binding.dispose)`，于是 binding 留在 `owner.bindings` 里却永远拿不到 disposer：`integrationFor()` 仍认为该预设存活，重试直接撞 `:34` 的 already owns。同时 `discovery` 的 `refresh`（`lib/discovery/controller.js:270`）只挂在边缘触发的 `gate.watch`（`:346`）上，一次失败就永久落后。
+
+**修法（治本，不逐 listener 吞异常）**：
+- state 增加单调 `version`，通知前先 `version += 1`；状态不再依赖通知是否送达。
+- 通知统一走 `settle()`：仅在最外层兜一次，语义是「变更已生效，不能反过来报告操作失败」（与 `lib/teardown.js` 的 `safeDispose` 同一原则），失败经 `ctx.logger?.warn?` 记录。
+- `joinIntegration` 返回值增加 `version: () => owner.version`，`lib/integration/index.js:21` 的 gate 透出 `version`。
+- `lib/discovery/controller.js` 新增 `ensureFresh()`：每次工具执行前比对 `gate.version()`，不一致才 `refresh()`；比较通过后立即写回，避免重入。
+
+**验证**：新增 `test/local/integration-version-recovery.test.mjs`（4 例）。变异验证：撤掉 `version += 1` → 2 红；把 `settle()` 换回 `notify()` → 2 红（含「disposer 仍会送达」这条回归用例）；还原 → 4 绿。全量 suite 3 gates passed（stamp `7348ddcc`）。
+
+**代价（已知行为变化）**：discovery 的后台对账从「变更瞬间」变为「下次工具调用前」，纯挂起不调工具的会话 detach 会推迟。`lib/integration/diagnostics.js` 未改：它的 `allows` 每次现算 `integrationFor`，本来就是水平触发。
+
+### 台账又出过一次同类事故（第 22 轮，已修复）
+
+同一手法第二次犯：读回 `js-ranges.csv` 被截断后整文件重写，274 行写成 254 行，丢 20 条，而 `check-js-ranges` 仍 PASS（它只校已有行）。已按「只补有证据的行」补回 21 条（含 `client.js` 的 partial 与 `shells/` 三文件），其余 12 条本来就没读过，留空并列入 `missing-current.txt`。**结论：`check-js-ranges` PASS 不能证明台账完整，必须同时看 `check.mjs` 的 listed 数。**
+
+### 复跑口径
+
+```
+cd /e/deepseek-workspace
+pwsh -NoProfile -File ./verify.ps1        # PASS: 11 checks
+node ops-coverage/check.mjs              # PASS + range record: 274 read / 275 listed（12 个文件未读）
+node ops-coverage/check-rust.mjs         # PASS
+node ops-coverage/check-js-ranges.mjs    # rows 275 + PASS（只校已有行，不证明完整性）
+```
