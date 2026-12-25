@@ -136,12 +136,20 @@ function gateEnv(root) {
  * which is how the acceptance gate failed the first time it ran the suite. A machine with Git Bash
  * installed gets its own bin directories, so the gate measures the tests instead of the caller.
  */
+/** The bin directory a bash candidate names: a directory, or a path ending in bash.exe itself. */
+export function bashCandidateDir(entry) {
+    if (typeof entry !== "string" || entry === "")
+        return undefined;
+    if (existsSync(join(entry, "bash.exe")))
+        return entry;
+    return /[/\\]bash\.exe$/iu.test(entry) && existsSync(entry) ? dirname(entry) : undefined;
+}
 function pathWithRealBash(env = process.env) {
     const current = typeof env.PATH === "string" ? env.PATH : "";
     const parts = current.split(";").filter((entry) => entry !== "");
     const candidates = [env.DSH_OPS_TEST_BASH, "C:\\Program Files\\Git\\usr\\bin", "C:\\Program Files\\Git\\bin"]
-        .filter((entry) => typeof entry === "string" && entry !== "")
-        .filter((entry) => existsSync(join(entry, "bash.exe")) && !parts.includes(entry));
+        .map(bashCandidateDir)
+        .filter((entry) => entry !== undefined && !parts.includes(entry));
     if (candidates.length === 0)
         return current;
     return [...candidates, ...parts].join(";");
