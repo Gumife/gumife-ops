@@ -16,4 +16,4 @@
 
 `manifest-aux.csv`（306 行）：`lib/` 与 `native/*.rs` 之外文本文件的台账快照——`test/` 264 个、`bin/` 13 个、`scripts/` 9 个、`native/bash-ipc/` 3 个 C/C++，共 30,546 行。2026-12-25 达到 `read 306 / partial 0 / unread 0`（份额 100%）。逐文件依据（读了什么、看到哪些不变量）在 CSV 的 basis 列，由 `ops-coverage/check-aux.mjs` 校验行数、状态、`read X-Y of N` 区间，并要求每个非 unread 文件在 `docs/AUDIT-COVERAGE.md` 里被点名。
 
-三张台账合计 **783 个文件 / 121,414 行**：JS 287 文件 38,866 行、Rust 190 文件 52,002 行、aux 306 文件 30,546 行。`missing-current.txt` 保持为空。
+三张台账合计 **783 个文件 / 121,424 行**：JS 287 文件 38,876 行、Rust 190 文件 52,002 行、aux 306 文件 30,546 行。`missing-current.txt` 保持为空。

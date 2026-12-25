@@ -315,6 +315,10 @@ node ops-coverage/check-js-ranges.mjs    # rows 275 + PASS（只校已有行，�
 - B：`EXECUTOR_OFFERED` 加 `'niubash'`，让操作员能显式选随包 payload。代价是前端可见变更，需重烘 bundle 并刷新页面；`parseSelection` 已支持 source=niubash，后端无需改。
 - C：维持现状（页面只给 git，实际跑 niubash）。
 
-## 台账口径缺陷（2026-12-25，未修）
+## 台账口径缺陷（2026-12-25，已修）
 
-`ops-coverage/check-js-ranges.mjs` 用 `split('\n').length - 1` 计行，对**末尾无换行**的文件会少数一行，于是 `read` 的覆盖断言也不再要求最后一行。当前 `lib/` 下有 12 个文件属于这种形态（`client.js`、`local/profile.js`、`ptc/compression-fold.js` 等）。本轮按现有口径把受影响的两行对齐（`lib/local/profile.js` 144 行、`lib/client.js` 1494 行），**没有改门禁**。要让最后一行也进入断言范围，需改计数口径并同步 12 行台账——那是门禁语义变更，单独决策。
+`ops-coverage/check-js-ranges.mjs` 原来用 `split('\n').length - 1` 计行，对**末尾无换行**的文件少数一行，于是 `read` 的覆盖断言不再要求最后一行。实测 `lib/` 下 **10 个**文件属于这种形态（`ptc/compression-fold.js`、`ptc/config.js`、`ptc/disclosure.js`、`ptc/latch-log.js`、`ptc/lesson-latch.js`、`shells/bash-alias.js`、`shells/output-tail.js`、`execution/batch-advice.js`、`publication/change-batch.js`、`result-budget.js`）。
+
+同一次比对还查出更严重的一处：`check.mjs` 只校验台账的路径集合，从不校验 `lines` 列是否等于磁盘，于是 `manifest.csv` 里已有 **20 行**数字腐烂（如 `consumer/registry.js` 记 44 行、实际 71 行）。这一列正是「合计行数」与「audited share」的分子分母，写错不会被任何门禁抓住。
+
+修法：两个脚本改用同一个 `countLines()` 口径（末尾无换行仍算一行），`check.mjs` 增加「每行行数必须等于磁盘」的校验，并做了反向验证——把 `cli/doctor.js` 故意写成 519，`check.mjs` 立刻报 `cli/doctor.js: manifest says 519 lines, file has 520`，恢复后 PASS。两个台账已按磁盘对齐，JS 合计由 38,866 修正为 **38,876 行**（287 文件）。同时把 `client.js` 在 `manifest.csv` 里遗留的 `partial` 与「未逐行读」改成与 `js-ranges.csv` 一致的 `read`：中段确实读过，两本账不该各说一套。
