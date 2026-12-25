@@ -211,7 +211,7 @@ lib/consumer/gates.js,9,read,1-9
 lib/consumer/identity.js,121,read,1-121
 lib/consumer/mount.js,90,read,1-90
 lib/consumer/options.js,89,read,1-89
-lib/consumer/registry.js,71,read,1-71
+lib/consumer/registry.js,81,read,1-81
 lib/consumer/replacements.js,38,read,1-38
 lib/consumer/types.js,1,read,1-1
 lib/kernel/call-budget.js,78,read,1-78
