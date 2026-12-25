@@ -11,7 +11,7 @@ A personal fork of [`dsh-ops`](https://github.com/T-Auto/dsh-ops), installed int
 
 ## How it differs from upstream
 
-Every difference sits in one file, `lib/local/profile.js`, so an upstream merge hits one seam.
+Every **decision** sits in one file, `lib/local/profile.js`, so an upstream merge hits one seam; the decisions take effect elsewhere (the executor rungs are resolved in `lib/shells/resolve.js`).
 
 | Change | Where | Effect |
 |---|---|---|
@@ -19,6 +19,7 @@ Every difference sits in one file, `lib/local/profile.js`, so an upstream merge 
 | Three switches parse but never appear on the page | `UNEXPOSED_SWITCHES` | Deleting the keys would reject a saved config, so they are only hidden |
 | `batchingGuidance` on everywhere but `minimal` | `POLICIES.batchingGuidance` | Upstream enables it for ops-ptc alone |
 | The executor rungs follow what the runtime resolves | `EXECUTOR_OFFERED` / `EXECUTOR_FALLBACK` | Windows runs the bundled Niubash payload by default, and the page now says so |
+| Batch-teaching reads the session surface | see [docs/PREVIOUS-README.md](docs/PREVIOUS-README.md) | A compression fold or a host restart no longer re-teaches a lesson the session carries |
 
 ## Coverage record
 
@@ -37,7 +38,7 @@ git clone --depth 1 https://github.com/Gumife/gumife-ops.git
 ln -s "$(pwd)/gumife-ops" ~/.dsh/profiles/<profile>/node_modules/dsh-ops-local
 ```
 
-Add `"dsh-ops-local": "link:../../<path>/gumife-ops"` to the profile's `package.json` and restart DSH. `runtime/win32-x64` alone is 152MB, so the shallow clone matters.
+Add `"dsh-ops-local": "link:E:/path/to/gumife-ops"` to the profile's `package.json` -- an absolute path with forward slashes -- and restart DSH. `runtime/win32-x64` alone is 152MB, so the shallow clone matters.
 
 - **Requirements**: DSH `>=0.2.2-rc.1 <0.4.0-0`, Node `^22.19 || >=24`. Outside those ranges the host refuses to load it.
 - **Platforms**: win32-x64, linux-x64, darwin-arm64 and darwin-x64 all ship a prebuilt worker; the **bash payload is Windows only**, so other platforms use the system bash and report that rung missing when there is none -- the file tools are unaffected.
