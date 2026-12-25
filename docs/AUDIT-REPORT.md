@@ -222,11 +222,12 @@ B 的设计取向待用户决定（默认保持现状）。其余无已知未定
 ### 记录但未改的观测项
 
 - `consumer/registry.js` 的监听器循环——**已修（2026-12-25）**。原记录写的是「`joinIntegration` 先 push 再 notify，同步抛错留下幽灵绑定」，这半已由 `a564154c` 消掉：`version` 在监听器之前自增、`settle()` 兜底、disposer 照常返回。剩下的是循环本身没有隔离——第一个监听器抛错会跳过它之后注册的监听器，并跳过 `ctx.emit('dsh-ops/modes')`。现在每个监听器各自 try/catch 并走 `reportObserverFailure`。测试在 `test/local/integration-version-recovery.test.mjs` 第 5 条（修复前断言值 0 失败）；撤回修复即变红（4 pass / 1 fail），恢复后 5 pass。
-- `kernel/result-storage.js` 约 10 条「降级为不用缓存」的 `return undefined`，只有授权变更那条打 warn，其余静默；属能力缺席不属假成功。
+- `kernel/result-storage.js` 源码里有 12 处 `return undefined`——**上一版把它写成「静默降级，属假成功」是过度表述，已更正**。读全文后的事实是：真正的违规（缓存根不是私有、不是本人所有、不是目录）会当场 `throw new Error('Result cache parent must be private and owned')`；那 12 处只表示「这台宿主上拿不到缓存」，例如没有 `sandbox` 服务、`prepareResultStorage` 未提供、`confined.enforcement` 不是 full/partial、授权变更。它们位于每次调用的热路径，逐条 warn 只会刷屏。**结论：不改**，理由是它是能力缺席而非假成功，且调用的答案本身不受影响。
 - `delivery-gate/gate.js:162` 显式 shell 路径不做存在性校验（如上）。
-- `persistent-bash.js` 溯源 `commandHead` 四层脱敏后才截 120 字；`resident-bash.js:115-127` spill 目录创建失败静默跳过。
-- `client/runtime.js` 的 `preview()` 没有 `epoch` 守卫（`refresh()` 有）；按钮 busy 期间禁用，仅同 tick 双击可达。
-- `client/styles.js` 有两处等价的 `.ops-note` 定义，纯冗余。
+- `persistent-bash.js` 溯源 `commandHead` 四层脱敏后才截 120 字——仍是待定项，影响诊断信息而非行为。
+- `lib/shells/resident-bash.js:115-127` 的 spill 目录创建失败**不是缺陷**：注释写明「spill 文件是优化，没有它答案被截断，这是诚实的，从不作为命令失败的理由」，而且截断会在结果里标出来。上一版把它并进「静默跳过」一并列举，属于误报，已拆出。
+- `client/runtime.js` 的 `preview()` 没有 `epoch` 守卫（`refresh()` 有），**确认是真竞态、但未修**：`busy` 是异步状态，同 tick 两次点击都会看到 `busy === false`，两个 `plan()` 各自返回，先发的若后回会覆盖后者。修法清楚（给 preview 单独的 `planEpoch`，不复用 `refresh` 的 epoch，否则会让飞行中的 refresh 被静默丢弃），**但仓库里没有任何 client 钩子测试载体**——`test/` 下没有一个用例 import `lib/client/*` 的钩子。按「每个修过的 bug 必须能被测试抓住」的纪律，先补载体再改，因此本轮不动。
+- `client/styles.js` 有两处等价的 `.ops-note` 定义——**已修（2026-12-25，`d537d287`）**：后一条包含前一条的全部属性再加 `margin:0`，所以前一条永不生效。同时补了不变量测试「顶层单类规则不得重复声明」，修复前该测试报 `[.ops-note]`，修复后通过。
 
 ### 台账自身出过一次事故（已修复，记录在案）
 
