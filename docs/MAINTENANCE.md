@@ -42,6 +42,7 @@ powershell -File verify.ps1            # 交付门：PASS: 11 checks
 - `lib/` 文件行数一变，必须同步 `ops-coverage/js-ranges.csv`，否则 `check-js-ranges` 直接 FAIL。算行数用脚本里的 `countLines()`，别用 `wc -l`：末尾无换行的文件会差一行。
 - `manifest.csv` 的 `lines` 列现在是**会被对磁盘校验**的。历史上它有 20 行腐烂过（`consumer/registry.js` 记 44、实际 71），而那一列正是合计与份额的分子分母。
 - Rust 台账的 source of truth 是 `ops-coverage/build-rust.mjs` 里的 MAP，改它之后按序重建：`node --check ops-coverage/build-rust.mjs` → `node ops-coverage/build-rust.mjs` → `node ops-coverage/gen-rust-ledger.mjs` → `node ops-coverage/check-rust.mjs`。
+- `check-aux` 的文件集合来自 `git ls-files`：**新加的文件必须先 `git add`**，否则台账里那一行会被判成 `stale manifest row`，而文件明明存在。
 - 收尾把三本 csv 整份复制到 `docs/coverage/`，用 `cmp` 确认一致。
 
 ## 5. 改完什么时候生效
