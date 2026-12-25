@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { main, treeKey } from "../../scripts/verify-suite.mjs";
+import { bashCandidateDir, main, treeKey } from "../../scripts/verify-suite.mjs";
 
 function fixture() {
     const root = mkdtempSync(join(tmpdir(), "ops-verify-suite-"));
@@ -123,4 +123,19 @@ test('a failing gate under --quiet reports instead of throwing', () => {
         console.log = originalLog;
         rmSync(root, { recursive: true, force: true });
     }
+});
+
+// DSH_OPS_TEST_BASH is a bash.exe path everywhere else it is read (lib/shells/pinned.js asks for a
+// verified bin/bash.exe, the persistent-shell tests spawn it), but the suite needs a directory on
+// PATH. A value shaped like an executable used to fail the directory test and skip the prepend in
+// silence; accepting both shapes is what keeps one variable from meaning two things.
+test('a bash candidate may name the bin directory or bash.exe itself', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ops-bash-candidate-'));
+    writeFileSync(join(dir, 'bash.exe'), '');
+    assert.equal(bashCandidateDir(dir), dir);
+    assert.equal(bashCandidateDir(join(dir, 'bash.exe')), dir);
+    assert.equal(bashCandidateDir(join(dir, 'other.exe')), undefined);
+    assert.equal(bashCandidateDir(''), undefined);
+    assert.equal(bashCandidateDir(undefined), undefined);
+    rmSync(dir, { recursive: true, force: true });
 });
