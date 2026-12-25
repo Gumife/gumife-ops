@@ -4,6 +4,11 @@ English | [中文](README.md)
 
 把 [`dsh-ops`](https://github.com/T-Auto/dsh-ops) 改成我日常顺手样子的一份自用 fork，用 `link:` 装进本机 DSH profile 直接跑。不发布 npm，改动由 AI 按我的要求完成——不承诺可用性，别用于生产。有问题欢迎开 issue，但我不承诺修，也不接 PR。
 
+## 基线
+
+- **版本**：本地 `0.6.0-local.3`，上游 `main` 当前 `0.5.11`。本地版本号在基线上独立递增，**不等于**上游任一 tag。
+- **安装**：只能 `link:` 进 profile。上游文档里的 `npm i dsh-ops` 和插件市场装的是上游包，装不到这份代码。
+
 ## 和上游的区别
 
 改动集中在 `lib/local/profile.js` 一个文件，上游合并时只会撞一处。
