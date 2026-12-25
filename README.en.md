@@ -53,10 +53,10 @@ Check the install afterwards:
 
 ```bash
 node bin/dsh-ops.mjs doctor     # should report ok lines and no failures
-node bin/dsh-ops.mjs niubash    # which bash payload is in use
+node bin/dsh-ops.mjs provision-shells --bash --dry-run   # report the payload; drop --dry-run to install
 ```
 
-`niubash` prints two rungs: `provisioned` (`<DSH_HOME>/dsh-ops/shells/niubash`, outside the package) and `bundled` (inside it). The package ships the payload today, so `bundled` being present is enough; if you ever install a package without it, `node bin/dsh-ops.mjs niubash fetch` downloads, checks sha256 and installs into the provisioned path, and when the download cannot happen it names the directory to unpack into by hand.
+The payload lives in two places: `bundled` (`runtime/win32-x64/niubash` inside the package) and `provisioned` (`<DSH_HOME>/dsh-ops/shells/niubash`, which resolution prefers). The package carries it today, so nothing needs doing; if you install a package without it, `node bin/dsh-ops.mjs provision-shells --bash` downloads the pinned version with the platform's own `curl`, checks sha256, stages it and unpacks it into the provisioned path.
 
 Then change **two places** in the profile's `package.json`, with the path you cloned to:
 
