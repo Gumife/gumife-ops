@@ -1699,6 +1699,7 @@ const f = await tools.ops_grep({ path: dir, pattern: 'nextOffset', outputMode: '
 - `test/local/client-bundle-drift.test.mjs`（157 行，read）
 - `test/local/client-owned-flag.test.mjs`（57 行，read）
 - `test/local/client-seam.test.mjs`（136 行，read）
+- `test/local/client-styles-unique.test.mjs`（26 行，read）
 - `test/local/companion-version.test.mjs`（45 行，read）
 - `test/local/component-manifest.test.mjs`（93 行，read）
 - `test/local/compression-fold-retry.test.mjs`（76 行，read）

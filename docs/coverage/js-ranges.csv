@@ -253,7 +253,7 @@ lib/index.js,177,read,1-177
 lib/workspace-preparation.js,183,read,1-183
 lib/config-updates.js,244,read,1-244
 lib/bash-pe.js,51,read,1-51
-lib/client.js,1494,read,1-1494
+lib/client.js,1493,read,1-1493
 lib/config-error.js,7,read,1-7
 lib/result-budget.js,17,read,1-17
 lib/paths.js,30,read,1-30
@@ -270,7 +270,7 @@ lib/credential-policy.js,293,read,1-293
 lib/official-tool-hiding.js,311,read,1-311
 lib/client/row-settings.js,46,read,1-46
 lib/client/runtime.js,105,read,1-105
-lib/client/styles.js,95,read,1-95
+lib/client/styles.js,94,read,1-94
 lib/shells/execution.js,252,read,1-252
 lib/shells/persistent-bash.js,260,read,1-260
 lib/shells/resident-bash.js,196,read,1-196
