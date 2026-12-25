@@ -1,10 +1,6 @@
 # dsh-ops-local
 
-> **Personal use only, and changed by an AI at my direction -- not engineered software.**
->
-> The fork is mine: which parts to change, how, and what to keep are my decisions, with an AI doing the typing. The upstream code underneath is not mine, and I do not hold all of it in my head -- so "the fork runs" is not evidence that the layer below is sound. The loop is: something annoys me, I tell an AI to change it, I check that it now does what I wanted -- not that it is correct in every case.
->
-> So: **do not run this in production, do not treat it as a reference implementation, and do not judge upstream by it.** Bug reports are welcome -- a bug somebody else found is the most useful thing this repository can get; there is no promise to fix it, and no pull requests. History may be force-pushed.
+> Personal use; the changes were made by an AI at my request. No promise that it works, do not run it in production. Bug reports are welcome, but there is no promise to fix them and no pull requests.
 
 This is [`dsh-ops`](https://github.com/T-Auto/dsh-ops) after I bent it into the shape I use daily. The official repository is not here, and nothing is published to npm.
 
