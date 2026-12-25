@@ -7,7 +7,7 @@
 - **是**：一个人自用的 fork。以 `link:` 装进本机 DSH profile 直接运行，包名 `dsh-ops-local`，版本 `0.6.0-local.3`。
 - **是**：`lib/` 287 个文件、`native/` 190 个 `.rs`、`test/`+`bin/`+`scripts/` 307 个文件，共 **784 个文件逐行读过**的代码，配三本台账和五个门禁。
 - **不是**：发行版。不打包、不签名、不承诺 API 稳定，也不接受「装到你机器上能跑」的暗示——只在本机 Windows x64 验证过。
-- **不是**：上游的功能说明书。上游能力请读 [docs/UPSTREAM-README.md](docs/UPSTREAM-README.md)（原文照搬，含它的 benchmark 说明）。
+- **不是**：上游的功能说明书。上游能力看[上游仓库](https://github.com/T-Auto/dsh-ops)；本次改写之前的本仓库 README 原貌在 [docs/PREVIOUS-README.md](docs/PREVIOUS-README.md)，一字未动，含它自己对 benchmark 的说明。
 
 ## 我改了什么
 
@@ -19,7 +19,7 @@
 | 三个开关不再上页面 | `UNEXPOSED_SWITCHES` | `global.forceDefaultOpsPtc`、`tui.enabled` 等继续被解析和默认，只是界面不显示——删键会让已保存的配置失效 |
 | `batchingGuidance` 默认除 `minimal` 外全开 | `POLICIES.batchingGuidance` | 上游只给 ops-ptc 预设默认开启 |
 | 执行器梯子跟随真实运行时 | `EXECUTOR_OFFERED` / `EXECUTOR_FALLBACK`，配合 `lib/shells/resolve.js` | Windows 上取随包的 Niubash payload，缺失时直接报错而不退回 MSYS；页面把 niubash 与显式 Git Bash 两档都列出来，选哪个就跑哪个 |
-| 批量调用的教学判据改读会话 surface | 见 [docs/UPSTREAM-README.md](docs/UPSTREAM-README.md) 中「本分支」那条 | 进程内闩锁换成读会话 surface：压缩折叠掉、宿主重启清零进程状态，都不会让它重复投递 |
+| 批量调用的教学判据改读会话 surface | 见 [docs/PREVIOUS-README.md](docs/PREVIOUS-README.md) 中「本分支」那条 | 进程内闩锁换成读会话 surface：压缩折叠掉、宿主重启清零进程状态，都不会让它重复投递 |
 
 ## 审查记录（这个仓库真正特别的地方）
 

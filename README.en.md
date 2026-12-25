@@ -7,7 +7,7 @@ This is [`dsh-ops`](https://github.com/T-Auto/dsh-ops) after I bent it into the 
 - **Is**: a personal fork, installed into the local DSH profile with `link:` and run from source. Package `dsh-ops-local`, version `0.6.0-local.3`.
 - **Is**: 287 files under `lib/`, 190 `.rs` files under `native/`, 307 files across `test/`, `bin/` and `scripts/` -- **784 files read line by line**, with three ledgers and five gates behind that claim.
 - **Is not**: a distribution. No package, no signature, no stable API, and no promise that it runs on your machine. It was verified on Windows x64 here and nowhere else.
-- **Is not**: the upstream feature guide. For upstream capabilities read [docs/UPSTREAM-README.en.md](docs/UPSTREAM-README.en.md), kept verbatim including its benchmark caveats.
+- **Is not**: the upstream feature guide. Read [the upstream repository](https://github.com/T-Auto/dsh-ops) for that. This repository's own README, as it stood before the rewrite, is kept byte for byte in [docs/PREVIOUS-README.en.md](docs/PREVIOUS-README.en.md), including the caveats it wrote about its benchmark images.
 
 ## What I changed
 
@@ -19,7 +19,7 @@ Every fork decision lives in one seam file, `lib/local/profile.js`, so an upstre
 | Three switches kept off the page | `UNEXPOSED_SWITCHES` | `global.forceDefaultOpsPtc`, `tui.enabled` and one more stay parsed and defaulted; deleting the keys would reject saved configs |
 | `batchingGuidance` on by default except `minimal` | `POLICIES.batchingGuidance` | Upstream defaults it on for the ops-ptc preset alone |
 | Executor ladder follows the real runtime | `EXECUTOR_OFFERED`, `EXECUTOR_FALLBACK`, with `lib/shells/resolve.js` | On Windows the bundled Niubash payload wins and a missing payload fails closed instead of dropping to MSYS; the page now offers both that payload and an explicit Git Bash path |
-| Batch-teaching latch reads the session surface | see the branch note in [docs/UPSTREAM-README.en.md](docs/UPSTREAM-README.en.md) | A compression fold or a host restart no longer re-teaches a lesson the session already carries |
+| Batch-teaching latch reads the session surface | see the branch note in [docs/PREVIOUS-README.en.md](docs/PREVIOUS-README.en.md) | A compression fold or a host restart no longer re-teaches a lesson the session already carries |
 
 ## The audit record
 
