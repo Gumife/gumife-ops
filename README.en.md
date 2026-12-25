@@ -33,10 +33,15 @@ Numbers, as script output rather than a claim of quality: 287 JS files, 190 Rust
 ## Running it
 
 ```bash
-ln -s /path/to/dsh-ops-local ~/.dsh/profiles/<profile>/node_modules/dsh-ops-local
+git clone --depth 1 https://github.com/Gumife/gumife-ops.git
+ln -s "$(pwd)/gumife-ops" ~/.dsh/profiles/<profile>/node_modules/dsh-ops-local
 ```
 
-Then restart DSH. Verified on Windows x64 only.
+Add `"dsh-ops-local": "link:../../<path>/gumife-ops"` to the profile's `package.json` and restart DSH. `runtime/win32-x64` alone is 152MB, so the shallow clone matters.
+
+- **Requirements**: DSH `>=0.2.2-rc.1 <0.4.0-0`, Node `^22.19 || >=24`. Outside those ranges the host refuses to load it.
+- **Platforms**: win32-x64, linux-x64, darwin-arm64 and darwin-x64 all ship a prebuilt worker; the **bash payload is Windows only**, so other platforms use the system bash and report that rung missing when there is none -- the file tools are unaffected.
+- **Not verified**: it has actually run on Windows x64 only, on one machine. The workers for other platforms are in the tree but untested, and installing on a second machine is untested too; treat those combinations as present but unproven, not as a promise.
 
 ## License
 

@@ -33,10 +33,15 @@ English | [中文](README.md)
 ## 跑起来
 
 ```bash
-ln -s /path/to/dsh-ops-local ~/.dsh/profiles/<profile>/node_modules/dsh-ops-local
+git clone --depth 1 https://github.com/Gumife/gumife-ops.git
+ln -s "$(pwd)/gumife-ops" ~/.dsh/profiles/<profile>/node_modules/dsh-ops-local
 ```
 
-然后重启 DSH。只在本机 Windows x64 验过。
+profile 的 `package.json` 加一行 `"dsh-ops-local": "link:../../<path>/gumife-ops"`，重启 DSH。`runtime/win32-x64` 一个目录 152MB，不加 `--depth 1` 会很慢。
+
+- **门槛**：DSH `>=0.2.2-rc.1 <0.4.0-0`、Node `^22.19 || >=24`。不在范围内宿主直接拒载。
+- **平台**：win32-x64 / linux-x64 / darwin-arm64 / darwin-x64 都有预编译 worker；**bash 载荷只有 Windows 有**，其它平台用系统 bash，找不到时 ops 的 bash 档报缺失，文件工具不受影响。
+- **未验证**：只在 Windows x64 上真跑过，也只在这一台机器上。其它平台的 worker 在仓库里但没有实测，换一台机器装也没有实测——这些组合算「存在、未验证」，不当可用承诺。
 
 ## 许可
 
