@@ -4,7 +4,7 @@
 >
 > I am not the author of this plugin and I do not hold its whole implementation in my head. The loop is: something annoys me, I tell an AI to change it, I check that it now does what I wanted -- not that it is correct in every case.
 >
-> So: **do not run this in production, do not treat it as a reference implementation, and do not judge upstream by it.** No issues, no pull requests, no promise to fix anything; history may be force-pushed.
+> So: **do not run this in production, do not treat it as a reference implementation, and do not judge upstream by it.** Bug reports are welcome -- a bug somebody else found is the most useful thing this repository can get; there is no promise to fix it, and no pull requests. History may be force-pushed.
 
 This is [`dsh-ops`](https://github.com/T-Auto/dsh-ops) after I bent it into the shape I use daily. The official repository is not here, and nothing is published to npm.
 
