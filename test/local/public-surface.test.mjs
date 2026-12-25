@@ -68,12 +68,7 @@ import { test } from 'node:test';
 // `namesPackage(value, id)`. `detail.js` keeps the thin `namesBundle` binding its two callers
 // import, so there is still one implementation; the move exists because `detail.js` imports
 // react and a node test cannot load it, which is why this matcher had no coverage at all.
-// 977 -> 981: the Niubash payload can now arrive by download, so four names joined the surface:
-// `lib/shells/tar-read.js` exports `readTarGz` (the plugin has no dependencies and cannot shell
-// out to tar, so the archive is read here), `lib/shells/niubash-fetch.js` exports
-// `provisionedNiubashRoot` and `ensureNiubashPayload`, and `lib/cli/niubash.js` exports
-// `commandNiubash`, which is the entry that keeps the other three used outside their own files.
-const BUDGET = 981;
+const BUDGET = 977;
 const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 const DECLARATION = /^export\s+(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_$]+)/gm;
 

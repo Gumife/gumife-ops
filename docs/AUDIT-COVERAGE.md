@@ -1636,7 +1636,6 @@ const f = await tools.ops_grep({ path: dir, pattern: 'nextOffset', outputMode: '
 - `bin/check-client.mjs`（259 行，read）
 - `bin/check-release.mjs`（53 行，read）
 - `bin/measure-worker-spawn.mjs`（36 行，read）
-- `test/local/niubash-fetch.test.mjs`（107 行，read）
 - `bin/check-silent-catches.mjs`（187 行，read）
 - `bin/check-types.mjs`（92 行，read）
 - `bin/dsh-ops.mjs`（292 行，read）
