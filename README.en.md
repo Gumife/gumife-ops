@@ -47,6 +47,17 @@ pnpm install
 
 Use **pnpm**, not npm: npm does not understand the `link:` protocol and fails with `EUNSUPPORTEDPROTOCOL`. DSH ships pnpm under its runtime directory.
 
+If you would rather not clone, the Release page carries a `.tar.gz` of the same code (about 65 MB): unpack it anywhere and point `link:` at that directory. When the Release page has no such file, use the clone above.
+
+Check the install afterwards:
+
+```bash
+node bin/dsh-ops.mjs doctor     # should report ok lines and no failures
+node bin/dsh-ops.mjs niubash    # which bash payload is in use
+```
+
+`niubash` prints two rungs: `provisioned` (`<DSH_HOME>/dsh-ops/shells/niubash`, outside the package) and `bundled` (inside it). The package ships the payload today, so `bundled` being present is enough; if you ever install a package without it, `node bin/dsh-ops.mjs niubash fetch` downloads, checks sha256 and installs into the provisioned path, and when the download cannot happen it names the directory to unpack into by hand.
+
 Then change **two places** in the profile's `package.json`, with the path you cloned to:
 
 ```json

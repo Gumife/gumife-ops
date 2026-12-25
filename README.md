@@ -47,6 +47,17 @@ pnpm install
 
 必须用 **pnpm**，不要用 npm：npm 不认 `link:` 协议，会报 `EUNSUPPORTEDPROTOCOL`。DSH 的运行时目录里自带 pnpm。
 
+不想克隆仓库，可以用 Release 页里的 `.tar.gz`（同一份代码，约 65 MB）：解到任意目录，`link:` 指向那个目录即可。Release 页没有该文件时就回到上面的克隆方式。
+
+装完自检：
+
+```bash
+node bin/dsh-ops.mjs doctor     # 应看到 ok，没有 fail
+node bin/dsh-ops.mjs niubash    # 看 bash 载荷用的是哪一份
+```
+
+`niubash` 会列出 `provisioned`（包外，`<DSH_HOME>/dsh-ops/shells/niubash`）与 `bundled`（包内）两级。当前包里带着载荷，所以 `bundled` 有值就够用；如果将来用了不含载荷的包，`node bin/dsh-ops.mjs niubash fetch` 会下载、校验 sha256 后装进 `provisioned` 位置，取不到时会告诉你手动解包到哪个目录。
+
 然后在 profile 的 `package.json` 里改**两处**，路径换成你 clone 到的位置：
 
 ```json
