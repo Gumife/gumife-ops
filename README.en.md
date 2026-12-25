@@ -1,4 +1,4 @@
-# dsh-ops-local
+# dsh-gumife-ops
 
 [中文](README.md) | English
 
@@ -61,9 +61,9 @@ The payload lives in two places: `provisioned` (`<DSH_HOME>/dsh-ops/shells/niuba
 Then change **two places** in the profile's `package.json`, with the path you cloned to:
 
 ```json
-"dependencies": { "dsh-ops-local": "link:C:/Users/you/code/gumife-ops" }
+"dependencies": { "dsh-gumife-ops": "link:C:/Users/you/code/gumife-ops" }
 
-"dsh": { "profile": { "bundles": [ "...", "dsh-ops-local" ] } }
+"dsh": { "profile": { "bundles": [ "...", "dsh-gumife-ops" ] } }
 ```
 
 The first installs the package, the **second one enables it**: a dependency without a `bundles` entry loads nothing and reports nothing. It has to be an **absolute** path written with forward slashes (the backslash form is untested). Restart DSH, then run `node bin/dsh-ops.mjs doctor`, which should print `9 ok, 0 warn`.

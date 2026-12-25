@@ -1,4 +1,4 @@
-# dsh-ops-local
+# dsh-gumife-ops
 
 [English](README.en.md) | 中文
 
@@ -61,9 +61,9 @@ node bin/dsh-ops.mjs provision-shells --bash --dry-run   # 看 bash 载荷状态
 然后在 profile 的 `package.json` 里改**两处**，路径换成你 clone 到的位置：
 
 ```json
-"dependencies": { "dsh-ops-local": "link:C:/Users/you/code/gumife-ops" }
+"dependencies": { "dsh-gumife-ops": "link:C:/Users/you/code/gumife-ops" }
 
-"dsh": { "profile": { "bundles": [ "...", "dsh-ops-local" ] } }
+"dsh": { "profile": { "bundles": [ "...", "dsh-gumife-ops" ] } }
 ```
 
 第一处装包，**第二处才启用**：只加依赖不进 `bundles`，插件不会加载，而且不报错。必须是**绝对路径**、正斜杠（反斜杠形式未验证）。改完重启 DSH，然后运行 `node bin/dsh-ops.mjs doctor`，应看到 `9 ok, 0 warn`。
