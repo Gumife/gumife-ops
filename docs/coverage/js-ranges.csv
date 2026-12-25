@@ -113,7 +113,7 @@ lib/components/panel/index.js,46,read,1-46
 lib/components/ptc/index.js,11,read,1-11
 lib/components/shell/index.js,41,read,1-41
 lib/components/tui/index.js,67,read,1-67
-lib/local/profile.js,141,read,1-141
+lib/local/profile.js,144,read,1-144
 lib/review/snapshot.js,144,read,1-144
 lib/execution/boundary.js,17,read,1-17
 lib/execution/service-spawner.js,20,read,1-20
@@ -253,7 +253,7 @@ lib/index.js,177,read,1-177
 lib/workspace-preparation.js,183,read,1-183
 lib/config-updates.js,244,read,1-244
 lib/bash-pe.js,51,read,1-51
-lib/client.js,1491,partial,1-55;1440-1491
+lib/client.js,1494,read,1-1494
 lib/config-error.js,7,read,1-7
 lib/result-budget.js,16,read,1-16
 lib/paths.js,30,read,1-30
@@ -274,3 +274,15 @@ lib/client/styles.js,95,read,1-95
 lib/shells/execution.js,252,read,1-252
 lib/shells/persistent-bash.js,260,read,1-260
 lib/shells/resident-bash.js,196,read,1-196
+lib/authority-paths.js,137,read,1-137
+lib/bash-runtime-failure.js,148,read,1-148
+lib/niubash/prepared-cache.js,80,read,1-80
+lib/rust.js,154,read,1-154
+lib/prompt-injection/index.js,158,read,1-158
+lib/profile-install.js,205,read,1-205
+lib/niubash/runtime.js,213,read,1-213
+lib/bash-ipc-lifecycle.js,250,read,1-250
+lib/legacy/host.js,169,read,1-169
+lib/disk/measure.js,290,read,1-290
+lib/execution/host-smoke.js,349,read,1-349
+lib/execution/parent-smoke.js,233,read,1-233
