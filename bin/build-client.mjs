@@ -44,7 +44,7 @@ export const CLIENT_MODULES = Object.freeze([
 ]);
 
 /** The bundle row id, and the module the loader returns. */
-export const CLIENT_ENTRY = Object.freeze({ id: 'dsh-ops-local', module: 'client/index.js' });
+export const CLIENT_ENTRY = Object.freeze({ id: 'dsh-gumife-ops', module: 'client/index.js' });
 
 const TSC_FLAGS = Object.freeze(['--allowJs', '--module', 'commonjs', '--target', 'es2022', '--skipLibCheck']);
 
