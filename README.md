@@ -32,17 +32,20 @@
 起因很具体：记录「哪些行读过」的 CSV 被整文件重写过两次，每次都因读取被截断而少几十行，校验脚本当时还报 PASS。于是把「读没读过」做成可校验的东西。
 
 - [docs/AUDIT-REPORT.md](docs/AUDIT-REPORT.md)：修掉的缺陷、核对后撤回的判断、故意不动的观察项
-- [docs/AUDIT-COVERAGE.md](docs/AUDIT-COVERAGE.md)：785 个文件逐个点名
+- [docs/AUDIT-COVERAGE.md](docs/AUDIT-COVERAGE.md)：786 个文件逐个点名
 - [docs/MAINTENANCE.md](docs/MAINTENANCE.md)：改哪里、跑什么、什么时候生效
 
-数字（脚本输出，不是质量证明）：JS 287 文件 / Rust 190 文件 / 其余 308 文件，共 785 个文件、约 12.2 万行，`partial` 与 `unread` 均为 0；本地套件 1299 项、0 失败。
+数字（脚本输出，不是质量证明）：JS 287 文件 / Rust 191 文件 / 其余 308 文件，共 786 个文件、约 12.2 万行，`partial` 与 `unread` 均为 0；本地套件 1302 项、0 失败。
 
 ## 跑起来
 
 ```bash
 git clone --depth 1 https://github.com/Gumife/gumife-ops.git
-ln -s "$(pwd)/gumife-ops" ~/.dsh/profiles/<profile>/node_modules/dsh-ops-local
+cd ~/.dsh/profiles/<profile>   # 先把下面两处改好
+pnpm install
 ```
+
+必须用 **pnpm**，不要用 npm：npm 不认 `link:` 协议，会报 `EUNSUPPORTEDPROTOCOL`。DSH 的运行时目录里自带 pnpm。
 
 然后在 profile 的 `package.json` 里改**两处**，路径换成你 clone 到的位置：
 

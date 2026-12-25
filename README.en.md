@@ -32,17 +32,20 @@ Every **decision** sits in one file, `lib/local/profile.js`, so an upstream merg
 The reason is concrete: the CSV recording which lines had been read was rewritten whole twice, each time losing dozens of rows to a truncated read, while the check still reported PASS. So "has this been read" became something a script can verify.
 
 - [docs/AUDIT-REPORT.md](docs/AUDIT-REPORT.md): defects fixed, conclusions retracted after checking, observations left alone on purpose
-- [docs/AUDIT-COVERAGE.md](docs/AUDIT-COVERAGE.md): all 785 files named one by one
+- [docs/AUDIT-COVERAGE.md](docs/AUDIT-COVERAGE.md): all 786 files named one by one
 - [docs/MAINTENANCE.md](docs/MAINTENANCE.md): what to change, what to run, when it takes effect
 
-Numbers, as script output rather than a claim of quality: 287 JS files, 190 Rust files, 308 others -- 785 files and about 122k lines, with `partial` and `unread` both zero; the local suite runs 1299 tests with no failures.
+Numbers, as script output rather than a claim of quality: 287 JS files, 191 Rust files, 308 others -- 786 files and about 122k lines, with `partial` and `unread` both zero; the local suite runs 1302 tests with no failures.
 
 ## Running it
 
 ```bash
 git clone --depth 1 https://github.com/Gumife/gumife-ops.git
-ln -s "$(pwd)/gumife-ops" ~/.dsh/profiles/<profile>/node_modules/dsh-ops-local
+cd ~/.dsh/profiles/<profile>   # after the two edits below
+pnpm install
 ```
+
+Use **pnpm**, not npm: npm does not understand the `link:` protocol and fails with `EUNSUPPORTEDPROTOCOL`. DSH ships pnpm under its runtime directory.
 
 Then change **two places** in the profile's `package.json`, with the path you cloned to:
 
