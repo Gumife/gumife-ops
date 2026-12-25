@@ -78,6 +78,8 @@ JS 与 Rust 改动**需重启 DSH 才在运行中的插件里生效**；Rust 侧
 - 「native 越界空页」——错误，Rust 读取逻辑测试通过；
 - 「`total` 被传成 0」——错误，实测 `total=123`；
 - 「`ops_inspect_local_file` 偏移 >230 返回空」——错误，与偏移无关，与是否触及末行有关。
+- 「`niubashPath` 只接受正斜杠、反斜杠路径会判成 git」——错误。`lib/client/row-schema.js:213` 的 `/(^|[\\/])niu\.exe$/i` 字符类里同时有反斜杠和正斜杠；实测 `E:\dsh-ops\shells\niu.exe` 与 `E:/dsh-ops/shells/niu.exe` 都返回 true，`niux.exe`、`niu.exe.bak` 返回 false。
+- 「niubash 不在可选梯子里」——错误。运行时梯子的第一档就是 niubash：`lib/settings/runtime-contract.js:4` 的 `BASH_SOURCES = ['niubash','git']`，`lib/shells/resolve.js:162` 走 `niubashCandidates`，`lib/shells/manager.js:159-191` 按 `source === 'niubash'` 解析，判定函数是 `path.basename(file).toLowerCase() === 'niu.exe'`。只有设置界面的**显式执行器单选**限于 git（`lib/client.js:164` 的 `EXECUTOR_OFFERED = ['git']`，`lib/client.js:991` 用该常量隐藏 niubash 那一项）；「界面不能显式选」与「运行时不用它」是两件事。
 
 ## 第 7 个缺陷（第 255 轮，已修）：续读越过末行
 
@@ -256,4 +258,63 @@ pwsh -NoProfile -File ./verify.ps1        # PASS: 11 checks
 node ops-coverage/check.mjs              # PASS + range record: 274 read / 275 listed（12 个文件未读）
 node ops-coverage/check-rust.mjs         # PASS
 node ops-coverage/check-js-ranges.mjs    # rows 275 + PASS（只校已有行，不证明完整性）
+## Rust 侧审查完成（2026-12-25，190 文件 / 52,002 行）
+
+`native/` 下 190 个 `.rs` 全部逐行读过，`check-rust.mjs` 输出 `read 190 / partial 0 / unread 0`、份额 100.0%、`claimed but not named: 0`。方法沿用 JS 侧：区间 + `basis` 记账，行数由 `check-rust` 判定。
+
+**结论：没有发现需要修代码的缺陷。** 但记下 11 条真实观察，每条都写了位置与后果，均未改代码。
+
+| # | 位置 | 观察 | 后果 |
+|---|---|---|---|
+| 1 | `ops-win-index/src/mft.rs:190` | 条目数超上限直接 `Err(Budget)` | 百万文件以上的卷冷扫描整体失败，而不是截断（mac/linux 同条件是 truncated） |
+| 2 | `ops-win-index/src/mft.rs:340` | 冷扫描候选恒 `len: 0`、`modified_ns: None`，而 `len` 是 `u64` 非 `Option` | **0 在这里表示未知**，下游按“空文件”读会把冷扫描文件全显示成 0 字节 |
+| 3 | `ops-win-index/src/changes.rs:145,186,357,389,405` | 重命名分支全表扫描 `paths`，且每批 `seed.paths.clone()` | 一次重命名 O(索引规模)，一批 N 次即 O(N×规模)；同文件已有 `walk_descendants` 可只走被移动子树 |
+| 4 | `ops-mac-index/src/fsevents.rs`（整文件） | 能力完备但**未接入 `MacFsSource`** | macOS 上只有冷扫描，每次刷新走整棵树；测试注释明写 “M2 has not wired FSEvents yet” |
+| 5 | `ops-win-index/src/winfs/error.rs:63-70` | `Fsctl(u32)` 对外是 `Io(Other)` | 具体 Win32 码在结构化错误里丢失，排障只能看日志 |
+| 6 | `ops-index/src/query/order_tests.rs:108-150` | `size` 未知排最后（=最大），`modified` 未知排最前（=最小） | 两个哨兵方向相反且未在一处并列说明，按“未知统一置后”改会破坏既有测试 |
+| 7 | `ops-index/src/snapshot/store.rs` | 代数单调性只由 `save_locked` 强制，`save` 无检查 | 绕过锁直接 `save` 可以让旧快照覆盖新快照 |
+| 8 | `ops-win-index/src/changes.rs:231-245` | `paths` 是整卷 `known` 的子集 | `(None,None)` 分支里 `!known.contains(parent)` 几乎恒假，`skipped` 实际只在整卷都查不到时才增长 |
+| 9 | `ops-index/src/index/name.rs:447` | `unlink_same` 用 `debug_assert_eq!` 校验链头 | release 构建下链不一致会静默改 head（有显式 panic 兜底，风险低） |
+| 10 | `ops-mac-index/src/walk.rs:128` | 条目上限给 `truncated`，与 Windows MFT 的 `Budget` 相反 | 同一 `EnumBudget` 抽象在两个后端失败语义不同，上层无法统一处理 |
+| 11 | `ops-linux-index/src/watch.rs:303` | `RenameMode::Any|Other` 用 `path.exists()` 判 Added/Removed | TOCTOU 启发式，“删除后立刻重建”会判成 Added |
+
+**跨平台口径不一致（事实，非推断）**：条目数超上限时 Windows=`Err(Budget)`、macOS/Linux=`truncated=true`；期限到期三平台都是 `Err(Budget)`；深度超限三平台都是剪枝+`truncated`。是否对齐需要设计决定。
+
+**已解决的悬念**：`Replay::Fsevents` 只存 `latest_event_id` 是否会让 macOS 漏事件 —— 不成立，丢历史的信号走批次（`dropped`/`event_ids_wrapped`），不依赖游标表达。
+
+**一条被 `#[ignore]` 压住的回归**：`ops-files/src/file.rs` 两条“窗口结束在最后一行”的测试带过期 `#[ignore]`（注释写 known defect），实测去 ignore 后 35 passed / 0 failed —— 缺陷已不复现，但两条保护此前从未运行。已解除 ignore。
+
+### 已解决的悬念：FSEvents 游标只存 latest_event_id 够不够（第 65 轮）
+
+早前读 `ops_index::snapshot::cursor` 时记下一条未决疑问：`Replay::Fsevents` 只带 `latest_event_id`，「游标比保留窗口还旧」在该类型里不可表达，担心 macOS 上「看着同步、实际漏事件」。
+
+读 `ops-mac-index/src/fsevents.rs` 后**该疑问不成立**：丢失历史的信号走**批次**而不是游标——`Batch` 带 `dropped`（`MUST_SCAN_SUBDIRS` / `USER_DROPPED` / `KERNEL_DROPPED`）与 `event_ids_wrapped`，`absorb` 在消费每条原始事件时累计它们。所以「太旧」在拿到事件的同时就被上层看见，不需要游标表达。该条从「待查」改为「已证伪」，不再是风险项。
 ```
+
+### Rust 侧：两条被 `#[ignore]` 掩盖的回归测试已恢复（2026-12-25）
+
+`native/crates/ops-files/src/file.rs` 里两条测试原本带 `#[ignore]`，注释分别是「known defect: a window ending on the last line returns an empty page」与「probe: does the capture branch empty the page」。本轮实测：去掉 ignore 后 `cargo test -p ops-files --locked` 得到 **35 passed / 0 failed / 0 ignored**，两条都通过（`test file::tests::a_window_that_ends_on_the_last_line_returns_every_remaining_row ... ok`、`... a_captured_page_that_ends_on_the_last_line_still_returns_its_rows ... ok`）。
+
+**结论**：那个已知缺陷在当前 worker 上不再复现，两条 `#[ignore]` 属过期掩盖——它们让两条真实的回归保护长期不跑。ignore 已移除，两条测试回到常规 `cargo test` 覆盖内。
+
+**边界**：我只能证明「当前实现通过这两条测试」，不能证明「当初的缺陷是被哪次提交修掉的」。若要追溯修复点，需要 `git log -S` 追 `paging.rs` 的分页收尾逻辑；本轮没做。
+
+**工作树状态**：这两行删除目前未提交（`M native/crates/ops-files/src/file.rs`），随下一批一起提交。
+## 待决：页面与运行时对执行器的口径不一致（2026-12-25）
+
+**事实**
+
+- 运行时（`lib/shells/resolve.js:159-183`）：win32 上无显式 `bashPath` 时取 `niubashCandidates(bundleRoot, env)` 的首个候选交给 `selectNiubash`，detail 为 complete pinned Niubash v1.5.0 portable payload；候选缺失即 fail-closed 报 missing，不回退 MSYS。
+- 本机：`~/.dsh/dsh-ops/shells/niubash-prepared/66fc073…` 存在，即实际在跑随包 niubash。
+- 页面（`lib/local/profile.js` 的 `EXECUTOR_OFFERED = ['git']`）：只给 git 一个显式单选；niubash 那一项被 `EXECUTOR_OFFERED.includes('niubash')` 关掉。
+
+**已做**：把 `lib/local/profile.js:92-101` 的旧注释（自称 this fork runs the system Git Bash、Niubash present but unoffered）改成与 `resolve.js` 一致的表述；`node bin/build-client.mjs` 重烘后 `check-client` 报 11 模块与源一致；`client-seam`、`client-baseline`、`client-bundle-drift` 共 17 条测试全过。
+
+**仍待决定**
+
+- B：`EXECUTOR_OFFERED` 加 `'niubash'`，让操作员能显式选随包 payload。代价是前端可见变更，需重烘 bundle 并刷新页面；`parseSelection` 已支持 source=niubash，后端无需改。
+- C：维持现状（页面只给 git，实际跑 niubash）。
+
+## 台账口径缺陷（2026-12-25，未修）
+
+`ops-coverage/check-js-ranges.mjs` 用 `split('\n').length - 1` 计行，对**末尾无换行**的文件会少数一行，于是 `read` 的覆盖断言也不再要求最后一行。当前 `lib/` 下有 12 个文件属于这种形态（`client.js`、`local/profile.js`、`ptc/compression-fold.js` 等）。本轮按现有口径把受影响的两行对齐（`lib/local/profile.js` 144 行、`lib/client.js` 1494 行），**没有改门禁**。要让最后一行也进入断言范围，需改计数口径并同步 12 行台账——那是门禁语义变更，单独决策。
