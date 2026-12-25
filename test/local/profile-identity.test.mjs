@@ -118,7 +118,7 @@ ok('12 install asks for this package and version', install.text.includes(pkg.nam
 ok('13 install does not ask for the upstream package', !install.text.includes('dsh-ops@' + pkg.version), install.text);
 
 const remove = await dryRun('uninstall');
-ok('14 uninstall removes this package', /remove dsh-ops-local(\s|$)/u.test(remove.text), remove.text);
+ok('14 uninstall removes this package', remove.text.includes('remove ' + pkg.name), remove.text);
 ok('15 uninstall does not remove the upstream package', !/remove dsh-ops(\s|$)/u.test(remove.text), remove.text);
 
 {
