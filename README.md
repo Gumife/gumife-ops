@@ -19,7 +19,7 @@
 | 三个开关保留可解析、不上页面 | `UNEXPOSED_SWITCHES` | 删键会让已保存的配置失效，所以只隐藏 |
 | `batchingGuidance` 除 `minimal` 外全开 | `POLICIES.batchingGuidance` | 上游只对 ops-ptc 开 |
 | 执行器梯子跟随真实运行时 | `EXECUTOR_OFFERED` / `EXECUTOR_FALLBACK` | Windows 默认就是随包 Niubash，设置页现在也这么显示 |
-| 批次教学判据改读会话 surface | 见 [docs/PREVIOUS-README.md](docs/PREVIOUS-README.md) | 压缩折叠或宿主重启都不会让它重投 |
+| 批次教学判据改读会话 surface | 见 [PREVIOUS-README.md](PREVIOUS-README.md) | 压缩折叠或宿主重启都不会让它重投 |
 
 ## 用起来有什么不同
 
