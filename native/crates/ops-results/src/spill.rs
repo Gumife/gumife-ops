@@ -151,7 +151,13 @@ pub fn finish(request: &Request, mut value: Value) -> Value {
         return value;
     }
     let mut source = value.clone();
-    source.as_object_mut().unwrap().remove("items");
+    // Only an object can carry an "items" list, and only an object has presentation to
+    // shed. A scalar that overran the budget has nothing to spill, so it goes back as it
+    // came instead of panicking on a map cast.
+    let Some(source_object) = source.as_object_mut() else {
+        return value;
+    };
+    source_object.remove("items");
     // Only presentation fields are restored; post-execution mutation receipts remain authoritative.
     for key in [
         "complete",
@@ -267,3 +273,7 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 }
+
+#[cfg(test)]
+#[path = "spill_tests.rs"]
+mod spill_tests;

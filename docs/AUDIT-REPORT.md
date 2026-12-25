@@ -27,7 +27,7 @@
 
 ## 记录但未改（有理由）
 
-- `ops-results/src/spill.rs:154`：`as_object_mut().unwrap()` 假设结果必为对象；`needs_spill` 对超预算标量也成立，但可达性未证。改它要改 spill 语义，属产品决定。
+- `ops-results/src/spill.rs:154` 的 `as_object_mut().unwrap()` —— **已修（2026-12-25）**。原判断写的是「改它要改 spill 语义，属产品决定」，读完整条链路后这个判断不成立：`needs_spill` 的判据里包含「超预算」与「clipped」，两者对**标量**也都可能成立，而标量没有 `items` 可丢——所以非对象原样返回是唯一诚实的选择，对象路径一字未动。dispatch 侧（`native/src/lib.rs:42` 的 `execute` 各分支）目前都返回对象，所以**可达性仍未从调用侧证明**；这里修的是「不把一类 panic 留在 pub 函数里」，不是修一个已复现的崩溃。两处测试在 `crates/ops-results/src/spill_tests.rs`：`an_oversized_scalar_comes_back_unchanged`（撤守卫即在 `spill.rs:157` panic）与 `a_read_only_overflow_is_refused_and_reported`（只读溢出必须报 `storageError: POLICY_DENIED` 并 `complete: false`）。载荷已按新源码重建，`runtime/win32-x64/provenance.json` 的 sha256 更新为 `6c24f62c…`，安装器校验回执一致才落地。
 - `client/detail.js` 的 `rebrandPreset` 整段替换上传 preset，而非只改 name/description——侵入性偏高，未动。
 - `kernel/result-lifecycle.js` 的 `classifyCleanupFailure` 用正则匹配错误文本（同仓库 `shells/paths.js` 明确反对此做法），仅影响遥测归因。
 - `presets/ops-ptc/register.js`(465) 是死代码（`REGISTER_RETIRED_PRESETS=false`）。已补守卫测试：把开关翻真即测试失败，强制先做挂载诊断。
@@ -224,7 +224,7 @@ B 的设计取向待用户决定（默认保持现状）。其余无已知未定
 - `consumer/registry.js` 的监听器循环——**已修（2026-12-25）**。原记录写的是「`joinIntegration` 先 push 再 notify，同步抛错留下幽灵绑定」，这半已由 `a564154c` 消掉：`version` 在监听器之前自增、`settle()` 兜底、disposer 照常返回。剩下的是循环本身没有隔离——第一个监听器抛错会跳过它之后注册的监听器，并跳过 `ctx.emit('dsh-ops/modes')`。现在每个监听器各自 try/catch 并走 `reportObserverFailure`。测试在 `test/local/integration-version-recovery.test.mjs` 第 5 条（修复前断言值 0 失败）；撤回修复即变红（4 pass / 1 fail），恢复后 5 pass。
 - `kernel/result-storage.js` 源码里有 12 处 `return undefined`——**上一版把它写成「静默降级，属假成功」是过度表述，已更正**。读全文后的事实是：真正的违规（缓存根不是私有、不是本人所有、不是目录）会当场 `throw new Error('Result cache parent must be private and owned')`；那 12 处只表示「这台宿主上拿不到缓存」，例如没有 `sandbox` 服务、`prepareResultStorage` 未提供、`confined.enforcement` 不是 full/partial、授权变更。它们位于每次调用的热路径，逐条 warn 只会刷屏。**结论：不改**，理由是它是能力缺席而非假成功，且调用的答案本身不受影响。
 - `delivery-gate/gate.js:162` 显式 shell 路径不做存在性校验（如上）。
-- `persistent-bash.js` 溯源 `commandHead` 四层脱敏后才截 120 字——仍是待定项，影响诊断信息而非行为。
+- `persistent-bash.js` 溯源 `commandHead` **先脱敏、后截 120 字**——顺序是对的，截断只会缩短诊断，不会泄漏敏感值；剩下的影响仅「溯源可能被截到看不出原文」。**结论：不是缺陷，不改**。改截断规则要动持久 shell 的帧格式，收益只是诊断好一点，不值得。
 - `lib/shells/resident-bash.js:115-127` 的 spill 目录创建失败**不是缺陷**：注释写明「spill 文件是优化，没有它答案被截断，这是诚实的，从不作为命令失败的理由」，而且截断会在结果里标出来。上一版把它并进「静默跳过」一并列举，属于误报，已拆出。
 - `client/runtime.js` 的 `preview()` / `execute()` 缺顺序守卫——**已修（2026-12-25）**。`busy` 是 React 状态，同一 tick 内两次点击都读到 `false`，于是两个 preview 同时在飞；先发的 `plan()` 若后返回，会覆盖操作员正在看的那份计划。修法按本报告原先的判断执行：**新开 `planEpoch` 而非复用 `epoch`**——复用会让飞行中的 `refresh()` 结果被静默丢弃，页面停在旧快照上。现在 `epoch` 只管快照读、`planEpoch` 管 plan/execute，`finally` 也只在仍是当前 `planEpoch` 时才清 `busy`。测试载体是新增的 `test/local/client-preview-race.test.mjs`（jsdom + react-dom `act` 真渲染钩子）：三条用例分别证明「晚到的旧 preview 不覆盖新计划」「preview 不吞掉飞行中的 refresh」「旧 preview 不清新 preview 的 busy」；撤掉 preview 守卫即第一条失败，撤掉 planEpoch 分离即第二条失败。客户端 `react` 由宿主运行时提供，裸检出没有 React，该文件按缺失依赖跳过并打印安装命令（`npm i --no-save react react-dom jsdom`）。
 - `client/styles.js` 有两处等价的 `.ops-note` 定义——**已修（2026-12-25，`d537d287`）**：后一条包含前一条的全部属性再加 `margin:0`，所以前一条永不生效。同时补了不变量测试「顶层单类规则不得重复声明」，修复前该测试报 `[.ops-note]`，修复后通过。
