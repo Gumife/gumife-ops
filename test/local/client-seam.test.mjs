@@ -60,8 +60,8 @@ eq('the bundle save toast matches the source table', [...bundle.matchAll(/saved:
 eq('the global card reuses the exposed field list', GROUPS[0].fields.map(field => flat(field.path)), GLOBAL.map(field => flat(field.path)));
 eq('executor sections drop the retired mode', [...EXECUTOR_SECTIONS], ['minimal', 'standard', 'ptc', 'cordis']);
 eq('an unsaved row reads as the fork fallback', readExecutor({}), { engine: EXECUTOR_FALLBACK, path: '' });
-eq('the fallback itself is the git rung', EXECUTOR_FALLBACK, 'git');
-eq('the offered rungs exclude niubash', [...EXECUTOR_OFFERED], ['git']);
+eq('the fallback is the payload the runtime resolves', EXECUTOR_FALLBACK, 'niubash');
+eq('the offered rungs list the runtime payload beside an explicit MSYS bash', [...EXECUTOR_OFFERED], ['niubash', 'git']);
 const pinned = 'C:/Program Files/Git/bin/bash.exe';
 eq('an explicit path reads back', readExecutor({ standard: { bashPath: pinned } }), { engine: 'git', path: pinned });
 eq('disagreeing modes read as mixed', readExecutor({ standard: { bashPath: pinned }, ptc: { bashPath: 'C:/other/bash.exe' } }), { engine: 'mixed', path: '' });
