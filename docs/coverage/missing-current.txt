@@ -1,0 +1,12 @@
+lib/authority-paths.js
+lib/bash-ipc-lifecycle.js
+lib/bash-runtime-failure.js
+lib/disk/measure.js
+lib/execution/host-smoke.js
+lib/execution/parent-smoke.js
+lib/legacy/host.js
+lib/niubash/prepared-cache.js
+lib/niubash/runtime.js
+lib/profile-install.js
+lib/prompt-injection/index.js
+lib/rust.js
