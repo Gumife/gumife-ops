@@ -55,6 +55,19 @@ powershell -File verify.ps1            # 交付门：PASS: 11 checks
 
 这个仓库只覆盖 `dsh-ops-local/`。`ops-coverage/` 的四个门禁脚本和 `verify.ps1` 在工作区根，工作区没有 git，**没有版本历史**——改坏了无法回退，改之前先想清楚。
 
+## 6.5 许可义务（唯一会违法的改动面）
+
+上游没有 CONTRIBUTING、SECURITY 或商标条款，fork 不需要额外声明什么。硬约束只有两层：
+
+- **MIT（`LICENSE`）**：所有副本或实质性部分保留版权与许可声明。改名、闭源、商用都可以，署名不能去掉。
+- **`NOTICE`**：分发打包运行时才触发，而这个仓库**确实提交了** `runtime/`（341 个文件、166 MB），所以义务是实的：
+  - **不可删**：`NOTICE`、`licenses/`、`runtime/win32-x64/niubash` 下的 provenance/校验清单。
+  - `gawk`(GPL-3.0-or-later)、`niugit`(GPL-2.0-only) 这类 GPL 组件随二进制分发，必须同时给出许可文本与源码指针。
+  - PowerShell 在上游就**不随包分发**，同样不许塞进本仓库。
+- 首页必须继续声明「不是上游官方仓库」——MIT 不授予商标权，这句话是唯一防止误解的地方。
+
+删一个 `licenses/` 文件不是「整理目录」，是破坏再分发条件。
+
 ## 7. 已知未决
 
 见 `AUDIT-REPORT.md` 的「待决项」与「记录但未改」两节。当前挂着的两条：mac 侧 FSEvents 未接进 `MacFsSource`（M2 特性，不是缺陷）、`ops-win-index` 冷扫描用 `len=0` 表示长度未知（字段是 `u64` 不是 `Option`，改动面大）。
