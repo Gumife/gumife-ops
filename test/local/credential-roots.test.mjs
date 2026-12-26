@@ -57,7 +57,7 @@ ok('L24 an env entry repeating a suffix adds no second copy',
 // elsewhere through DSH_HOME. Resolving them below the OS home alone left the live copy unfenced:
 // the direct path was still refused by the name regex, but it was not a deny root, so a recursive
 // listing of the DSH home disclosed the credential file's name — the case L24 fixed for the home.
-const dshElsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ops-cred-dsh-'));
+const dshElsewhere = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ops-cred-dsh-')));
 const dshEnv = { DSH_HOME: dshElsewhere };
 const dshRoots = credentialRoots({ home, env: dshEnv }).map(slashed);
 ok('F158 the DSH_HOME credential file is a deny root',
