@@ -1,0 +1,27 @@
+#!/bin/sh
+# The last point before a mistake costs somebody else a download.
+#
+# It runs the read-only half of the release path (which exits before packing) plus
+# the ledger gates when this checkout sits in a workspace that has them. Together
+# these are what actually went wrong here: a ledger out of step with the files, a
+# payload receipt naming the last version, and a version that had already shipped.
+#
+# Fast on purpose -- about fifteen seconds. A hook slow enough to skip is a hook
+# that gets skipped with --no-verify, and then it protects nothing.
+set -e
+cd "$(git rev-parse --show-toplevel)"
+
+node scripts/release.mjs --dry-run
+
+# ops-coverage lives beside the checkout in this workspace and is not part of the
+# repository, so a fresh clone legitimately has none. Say so instead of passing
+# quietly, because "no gates ran" and "gates passed" must not look the same.
+gates="$(dirname "$(pwd)")/ops-coverage"
+if [ -f "$gates/check.mjs" ]; then
+    for gate in check check-js-ranges check-rust check-aux; do
+        node "$gates/$gate.mjs" >/dev/null || { echo "ledger gate failed: $gate" >&2; exit 1; }
+    done
+    echo "  ok    ledger gates -- 4 of 4"
+else
+    echo "  skip  ledger gates -- no ops-coverage beside this checkout"
+fi
