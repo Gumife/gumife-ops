@@ -5,6 +5,33 @@ All notable changes to this package are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0-local.4] - 2026-12-26
+
+### Renamed / 更名
+- The package, the plugin id, the capabilities it declares, the client loader id and the remote service key are now `dsh-gumife-ops`. Path examples in the docs keep the checkout directory name until that is renamed too; `CHANGELOG`, `AUDIT-*` and `PREVIOUS-README` keep the old name because they describe what it was called then.
+- 包名、插件 id、声明的能力名、客户端 loader id 与 remote 服务键统一改为 `dsh-gumife-ops`。文档里的路径示例仍用旧目录名（工作区目录未改名）；`CHANGELOG`、`AUDIT-*`、`PREVIOUS-README` 保留旧名，因为它们记录的是当时的叫法。
+
+### Fixed / 修复
+- `ops-documents`: the 30-second parse deadline and the three error messages that quoted it now derive from one constant (`PARSE_DEADLINE_SECS`); changing the timeout can no longer leave the message lying.
+- `ops-documents`：30 秒解析超时与三处引用它的错误文案改由同一个常量（`PARSE_DEADLINE_SECS`）派生，改超时不会再让文案说谎。
+- `ops-search`: the FILETIME epoch difference imports `ops_index::index::volume::FILETIME_UNIX_EPOCH_TICKS` instead of repeating the digits in a second type.
+- `ops-search`：FILETIME 纪元差改为引用 `ops_index::index::volume::FILETIME_UNIX_EPOCH_TICKS`，不再用另一种类型重抄一遍数字。
+- `ops-search`: the prefetch budget is now `PREFETCH_BUDGET_BYTES`, so it no longer shares a name with the different 64 MiB budget in `search.rs`.
+- `ops-search`：预读预算更名为 `PREFETCH_BUDGET_BYTES`，不再与 `search.rs` 里那个 64 MiB 的不同预算同名。
+- `ops-protocol` / `ops-results`: the ordering between the capture ceiling and the result ceiling is a compile-time assertion instead of a subtraction nobody checks.
+- `ops-protocol` / `ops-results`：捕获上限必须小于结果上限这件事改为编译期断言，不再只存在于一个没人校验的减法里。
+- `ops-protocol`: two assertions compared a default output budget against the ceiling and had been red since the default moved; the expectation is corrected, the default is untouched.
+- `ops-protocol`：两条断言拿默认输出预算跟上限比较，默认值变动后一直是红的；改的是期望值，默认值未动。
+- `ops-search`: restoring the crate-root import that `paging.rs` reaches through `use super::*` (a warning-silencing edit had broken the build).
+- `ops-search`：恢复 `paging.rs` 通过 `use super::*` 依赖的根模块导入（此前为消警告删掉它，导致测试编译失败）。
+- `lib/shells/resident-bash.js`: the resident stream cap imports `SHELL_STREAM_CHARS` instead of repeating `64_000`, which had already been consolidated once.
+- `lib/shells/resident-bash.js`：常驻流的输出上限改为引用 `SHELL_STREAM_CHARS`，不再重抄 `64_000`（那个数此前已被合并过一次）。
+
+### Changed / 变更
+- The Windows payload was rebuilt from this tree; `runtime/win32-x64/provenance.json` records the new sha256.
+- Windows 载荷按本树重建，`runtime/win32-x64/provenance.json` 记录新的 sha256。
+- `cargo test --workspace` runs here for the first time: 743 passed, 0 failed, 27 test binaries. The link failure that hid it was a split Windows SDK (`um` and `ucrt` in different versions), not a permission problem.
+- `cargo test --workspace` 首次在本机跑起来：743 passed / 0 failed，27 个测试二进制。长期挡住它的链接失败是 Windows SDK 被拆成两个版本（`um` 与 `ucrt` 不同），不是权限问题。
 ## [Unreleased]
 
 ### Local fork (dsh-ops-local)
