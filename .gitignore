@@ -8,7 +8,14 @@ native/target/
 # The payload is built or downloaded, never committed: 166 MB of other people's binaries
 # that every clone would otherwise pay for. `package.json` names what ships, the release
 # packs what is on disk, and a checkout stages a payload before it can publish.
-runtime/
+# The payload: 166 MB of third-party binaries, built or downloaded, never committed.
+runtime/*
+!runtime/win32-x64
+runtime/win32-x64/*
+# ...except the Bash IPC proxies: 290 KB of C++ built through vcvars, and the build script pulls
+# in the pinned-shell probe, which a runner has no answer for. Small enough to keep, and keeping
+# it means the release gate never has to compile C++ to check a receipt.
+!runtime/win32-x64/bash-ipc
 runtime/**/*.old-*
 
 # pnpm writes this on install; the repository ships without one on purpose (it would pin the 751 transitive packages DSH itself already resolves).
