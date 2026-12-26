@@ -6,3 +6,6 @@ native/target/
 
 # Rebuild backups of the native payload: the receipt describes the shipped bytes, not these.
 runtime/**/*.old-*
+
+# pnpm writes this on install; the repository ships without one on purpose (it would pin the 751 transitive packages DSH itself already resolves).
+pnpm-lock.yaml
