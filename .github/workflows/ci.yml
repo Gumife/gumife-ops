@@ -54,4 +54,15 @@ jobs:
           Copy-Item 'native/target/release/dsh-ops-worker.exe' (Join-Path $target 'dsh-ops-worker.exe') -Force
           node bin/native-runtime.mjs stage --input $input --platform win32-x64
       - name: Local test suite
-        run: node scripts/test-local.mjs
+        shell: pwsh
+        run: |
+          $out = & node scripts/test-local.mjs 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            $bad = ($out -split "`r?`n") | Where-Object { $_ -match 'not ok|✖|AssertionError|expected|actual|Error:' } | Select-Object -First 150
+            '#### suite failed' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            '```' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            $bad | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            '```' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          }
+          exit $code
