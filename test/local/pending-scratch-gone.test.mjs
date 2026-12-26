@@ -1,7 +1,7 @@
 // L11 (a record whose directory is gone must be dropped) and L22 (a failure message that
 // printed the helper's source instead of its result).
 
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,8 +20,10 @@ const check = (name, ok, note = '') => {
     console.log(`  FAIL ${name}${note === '' ? '' : ` — ${note}`}`);
 };
 
-const home = mkdtempSync(join(os.tmpdir(), 'dsh-ops-home-'));
-const tmpRoot = mkdtempSync(join(os.tmpdir(), 'dsh-ops-tmp-'));
+// Resolved once: the record and the sweep hand back canonical paths, and on a host whose temp
+// directory carries an 8.3 short name the literal spelling is a different string.
+const home = realpathSync.native(mkdtempSync(join(os.tmpdir(), 'dsh-ops-home-')));
+const tmpRoot = realpathSync.native(mkdtempSync(join(os.tmpdir(), 'dsh-ops-tmp-')));
 const sha = 'a'.repeat(64);
 const scratch = join(tmpRoot, 'dsh-ops-bash-abc123');
 mkdirSync(scratch);
