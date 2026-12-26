@@ -1,12 +1,12 @@
 {
-  "version": "0.6.0-local.3",
+  "version": "0.5.7",
   "target": "linux-x64",
   "executable": "dsh-ops-worker",
   "sha256": "a38f99016ef9534eac421c27cee14f9f6775a53feffb448e862f639b6c6d70ca",
   "source": "native/Cargo.lock + native/src + native/windows-metadata; original MIT Rust core",
-  "accepted_for": "0.6.0-local.3",
+  "accepted_for": "0.6.0-local.4",
   "upstream_version": "0.5.7",
   "upstream_sha256": "a38f99016ef9534eac421c27cee14f9f6775a53feffb448e862f639b6c6d70ca",
   "staged_at": "2026-12-05",
-  "note": "Staged from the official upstream npm package dsh-ops@0.5.7 (runtime/linux-x64/dsh-ops-worker), not built on this host. This host has no MSVC linker and no populated cargo registry (crates.io is unreachable: schannel SEC_E_NO_CREDENTIALS), so the ported Rust sources cannot be compiled or type-checked here; they are byte-identical to upstream main 1caf4df2. version must equal this fork's package.json version for verifyPackagedWorker()/native-runtime check to pass."
+  "note": "Upstream 0.5.7 prebuilt, unchanged since it was first staged (sha256 a38f99016ef9...). Accepted for 0.6.0-local.4 on 2026-12-26 after confirming the digest still matches; it was previously recorded as staged at 0.6.0-local.3, which read as a local build even though the bytes are the upstream release."
 }
