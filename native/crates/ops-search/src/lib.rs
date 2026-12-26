@@ -19,7 +19,7 @@ use cap_fs_ext::MetadataExt;
 use exclusions::{dotdir, internal, reject_internal_root, reserved};
 use ops_files as publication;
 use ops_files::{
-    MAX_FILE_BYTES, UpdateLock, atomic_write, file_path, lock_for_update,
+    MAX_FILE_BYTES, MAX_OUTPUT_BYTES, UpdateLock, atomic_write, file_path, lock_for_update,
     read_bytes, relative_display, result, target,
 };
 use ops_protocol::{Failure, Request, Result};
