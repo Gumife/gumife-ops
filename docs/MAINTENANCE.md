@@ -193,3 +193,15 @@ GitHub 的 Windows runner 与这台机器有三处不同，每一处都让「本
 ## 9. 已知未决
 
 见 `AUDIT-REPORT.md` 的「待决项」与「记录但未改」两节。当前挂着的两条：mac 侧 FSEvents 未接进 `MacFsSource`（M2 特性，不是缺陷）、`ops-win-index` 冷扫描用 `len=0` 表示长度未知（字段是 `u64` 不是 `Option`，改动面大）。
+
+### 8.2 CI 环境的三个坑（本机永不可见）
+
+| 坑 | 现象 | 处理 |
+|---|---|---|
+| **行尾** | `docs/tool-contracts.md` 是生成物且逐字节比对，仓库是 LF、Windows checkout 出 CRLF，`release.mjs` 报 `tool-contracts: docs drifted` | `.gitattributes` 写 `* text=auto eol=lf`。这是 CI 红了一整轮的真根因，不是 Node 版本 |
+| **解包器** | PowerShell 5.1 报 `Cannot find an overload for "ExtractToDirectory" and the argument count: "3"`；自带 `tar.exe` 对 42 个非 ASCII 文件名报 `Error exit delayed from previous errors` | `bin/unzip.mjs` 自己读 zip（中央目录 + `node:zlib`），不依赖 runner 装了什么 |
+| **构建脚本** | `pnpm install` 报 `ERR_PNPM_IGNORED_BUILDS` | 加 `--config.dangerouslyAllowAllBuilds=true` |
+
+另：`die()` 只打印最后四行会把错误的**首行**吃掉，而首行才是原因；已改成保留首行、折叠调用栈。没有这一条，上面三个坑一个都看不到。
+
+**不要**为了绕开临时目录问题去改 `TEMP`：runner 的 `%TEMP%` 含 8.3 短名（`RUNNER~1`），把 TEMP 指到别处只会换来另一批失败（备份扫描、latch 定位）。
