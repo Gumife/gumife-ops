@@ -23,7 +23,7 @@
 
 ## 用起来有什么不同
 
-- **常驻 worker 真的能用**：`runtime/win32-x64` 里是**本机构建**的 worker，带 `--serve` 帧协议；上游 `0.5.7` 预编译版 stdin 读到 EOF 才回话，拿不住帧流，常驻执行在每个目标上都退回「每次起一个进程」。省下的是每次约 16 ms（本机 15 次实测：中位 16.3 ms、冷启动 138 ms，`node bin/measure-worker-spawn.mjs`），不是几百毫秒——这个数很容易被说大。
+- **常驻 worker 真的能用**：发布包里的 `runtime/win32-x64` 是**本机构建**的 worker，带 `--serve` 帧协议；上游 `0.5.7` 预编译版 stdin 读到 EOF 才回话，拿不住帧流，常驻执行在每个目标上都退回「每次起一个进程」。省下的是每次约 16 ms（本机 15 次实测：中位 16.3 ms、冷启动 138 ms，`node bin/measure-worker-spawn.mjs`），不是几百毫秒——这个数很容易被说大。
 - **教学不会重复投递**：判据读会话 surface，压缩折叠或宿主重启都不会让它再教一遍。
 - **设置页与实际一致**：执行器两档都列出来，选哪个就跑哪个。
 
@@ -47,7 +47,9 @@ pnpm install
 
 必须用 **pnpm**，不要用 npm：npm 不认 `link:` 协议，会报 `EUNSUPPORTEDPROTOCOL`。DSH 的运行时目录里自带 pnpm。
 
-不想克隆仓库，可以用 Release 页里的 `.tar.gz`（同一份代码，约 65 MB）：解到任意目录，`link:` 指向那个目录即可。Release 页没有该文件时就回到上面的克隆方式。
+**不想克隆就用 Release 页的 `.zip`**（约 14 MB，已含构建好的 worker）：解到任意目录，`link:` 指向它即可——不需要克隆，也不需要 Rust 工具链。
+
+**克隆只给要改代码的人**：仓库不含 `runtime/`（那是构建产物，166 MB 的第三方二进制不该进版本库），所以 clone 之后没有 worker，要先自己产出一份再 stage。`node bin/native-runtime.mjs stage --input <dir> --platform win32-x64`，其中 `<dir>/win32-x64/dsh-ops-worker.exe` 就是 `native/target/release` 里刚构建的那个。
 
 装完自检：
 
@@ -68,7 +70,7 @@ node bin/dsh-ops.mjs provision-shells --bash --dry-run   # 看 bash 载荷状态
 
 第一处装包，**第二处才启用**：只加依赖不进 `bundles`，插件不会加载，而且不报错。必须是**绝对路径**、正斜杠（反斜杠形式未验证）。改完重启 DSH，然后运行 `node bin/dsh-ops.mjs doctor`，应看到 `9 ok, 0 warn`。
 
-`runtime/win32-x64` 一个目录 152MB，不加 `--depth 1` 会很慢。
+仓库本身约 11 MB（不含载荷），`--depth 1` 仍然有用：完整历史仍有 117 MB。
 
 - **门槛**：DSH `>=0.2.2-rc.1 <0.4.0-0`、Node `^22.19 || >=24`。不在范围内宿主直接拒载。
 - **平台**：win32-x64 / linux-x64 / darwin-arm64 / darwin-x64 都有预编译 worker（随包）；**bash 载荷只有 Windows 有，且不再随包**，装完要跑一次 `provision-shells --bash`。其它平台用系统 bash，找不到时 ops 的 bash 档报缺失，文件工具不受影响。
