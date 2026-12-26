@@ -36,7 +36,7 @@ const checkout = (label) => {
 };
 const run = (dir) => spawnSync(process.execPath, [path.join(dir, 'bin', 'prepack.mjs')], { encoding: 'utf8' });
 
-test('npm applies a subdirectory .npmignore even when files decides the set', () => {
+test('npm applies a subdirectory .npmignore even when files decides the set', (t) => {
     const dir = scratch('pack');
     mkdirSync(path.join(dir, 'lib'), { recursive: true });
     writeFileSync(path.join(dir, 'package.json'), JSON.stringify({
@@ -47,6 +47,13 @@ test('npm applies a subdirectory .npmignore even when files decides the set', ()
     writeFileSync(path.join(dir, 'lib', '.npmignore'), '*.bak-*\n');
     // `npm` is a .cmd shim on Windows, so the shell resolves it; the fixture path never enters the string.
     const result = spawnSync('npm pack --dry-run --json', { cwd: dir, encoding: 'utf8', shell: true });
+    // npm is a separate program. A sandbox that refuses to spawn it says nothing about npm's
+    // behaviour, so this case skips with that reason instead of reporting a defect in the plugin.
+    const refusal = result.error?.code ?? (result.status !== 0 && /EPERM|EACCES/u.test(String(result.stderr)) ? 'EPERM' : null);
+    if (refusal !== null) {
+        t.skip('npm cannot run in this environment: ' + refusal);
+        return;
+    }
     assert.equal(result.status, 0, String(result.stderr));
     const packed = JSON.parse(result.stdout)[0].files.map((entry) => entry.path);
     assert.ok(packed.includes('lib/a.js'), 'the real file is packed');
