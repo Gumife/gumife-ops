@@ -13,13 +13,10 @@
     "url": "https://github.com/Gumife/gumife-ops/issues"
   },
   "os": [
-    "win32",
-    "linux",
-    "darwin"
+    "win32"
   ],
   "cpu": [
-    "x64",
-    "arm64"
+    "x64"
   ],
   "description": "Native file and PTC tools for DSH on Windows x64, Linux x64 and macOS arm64/x64; Windows-only optional Bash payload and host PowerShell integration",
   "icon": "./docs/assets/icon.png",

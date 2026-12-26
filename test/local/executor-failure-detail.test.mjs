@@ -142,12 +142,15 @@ await checkAsync('a pinned continuation still reports the backend as unavailable
     assert.match(out.value.error.message, /continuation is unavailable/);
     assert.equal(warns.length, 1);
 });
-await checkAsync('the shipped linux payload is not a refusal case', async () => {
+await checkAsync('a package without the linux payload refuses a WSL read and says why', async () => {
     const warns = [];
     const out = await tryWslRead(undefined, packagedFile(ROOT), envelope(wslRoot), wslRoot, signal, () => true, {},
         { packageRoot: ROOT, env: { DSH_OPS_WSL_READS: '1' }, platform: 'win32', warn: message => warns.push(message) });
-    assert.equal(warns.length, 0, 'a verified payload must not warn about provenance');
-    assert.ok(out === undefined || typeof out === 'object');
+    // This package ships win32-x64 only, so a WSL read has no payload behind it. It must
+    // refuse with a reason rather than answer from a payload that is not there, and it must
+    // say so once instead of failing quietly.
+    assert.equal(warns.length, 1, 'the absent linux payload is reported once');
+    assert.notEqual(out?.handled, true, 'must not claim to have served a read it has no payload for');
 });
 fs.rmSync(emptyRoot, { recursive: true, force: true });
 
