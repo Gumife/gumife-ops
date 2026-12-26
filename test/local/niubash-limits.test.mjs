@@ -55,7 +55,11 @@ test("sort follows the same rule: a writable TEMP or no sort at all", { skip }, 
             assert.equal((broken.stdout ?? "").trim(), "A,b,", "a usable TEMP still sorts in order");
             return;
         }
-        assert.match(broken.stderr ?? "", /temporary file/);
+        // The wording belongs to whichever sort answered: one build reports "temporary file",
+        // another exits non-zero with nothing on stderr at all. The property under test is the
+        // status above, so the wording is only checked when the tool said something.
+        if ((broken.stderr ?? "").trim() !== "")
+            assert.match(broken.stderr, /temporary file/u);
         assert.equal((broken.stdout ?? "").trim(), "", "the match must not appear when the path is missing");
     }
     finally {
