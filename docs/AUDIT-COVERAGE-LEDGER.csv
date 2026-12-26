@@ -1,0 +1,288 @@
+path,lines,status,basis
+adapter/dsh/browser.js,11,read,directory closed file by file
+adapter/dsh/host-capabilities.js,141,read,directory closed file by file
+adapter/dsh/host-floor.js,106,read,directory closed file by file
+adapter/dsh/host.js,168,read,directory closed file by file
+adapter/dsh/root.js,25,read,directory closed file by file
+adapter/dsh/runtime-version.js,27,read,directory closed file by file
+adapter/dsh/tool-registry.js,59,read,directory closed file by file
+adapter/dsh/types.js,1,read,directory closed file by file
+adapter/dsh/working-directory.js,25,read,directory closed file by file
+authority-paths.js,137,read,read all 137 lines: anchoredPath, symlink-refusing grants, set-compared authority
+bash-ipc-lifecycle.js,250,read,read all 250 lines: lstat link checks, bounded lock with owner probe, leases, idle rule
+bash-ipc.js,805,read,read all 805 lines: sweep child, tree digests, identity, quarantine, reclaim, confinedBash verify
+bash-pe.js,51,read,read all 48 lines: strict PE parse, in-place import rename, proxy .def generation
+bash-runtime-failure.js,148,read,read all 148 lines: eight staged remedies, duck-typed code, three message shapes
+capabilities/arguments.js,25,read,read all 25 lines: null and empty-optional dropping only
+capabilities/discovery.js,34,read,read all 34 lines: search terms, parameters, output
+capabilities/documents.js,57,read,read all 57 lines: document parameters, facts and per-format output
+capabilities/file.js,131,read,read all 131 lines: parameters, output schemas, descriptions
+capabilities/profiles.js,11,read,all 11 lines: the single authority for resident file tools
+capabilities/ptc.js,34,read,read all 34 lines: batch and result parameters plus descriptions
+capabilities/registry.js,85,read,read all 85 lines: derived capability table
+capabilities/replacements.js,4,read,4 lines: read, glob and grep are the only reviewed replacements
+capabilities/result.js,26,read,read all 26 lines: the storage reference and result page parameters
+capabilities/sdk.js,15,read,read all 15 lines: the SDK loader capability
+capabilities/types.js,1,read,1 line, empty export
+cli/bash-runtime.js,132,read,directory closed file by file
+cli/cache-reclaim.js,702,read,directory closed file by file
+cli/disk.js,51,read,directory closed file by file
+cli/doctor.js,520,read,directory closed file by file
+cli/integrity.js,101,read,directory closed file by file
+cli/niubash-payload.js,416,read,directory closed file by file
+cli/panel.js,293,read,directory closed file by file
+cli/pending-scratch.js,370,read,directory closed file by file
+cli/provision-shells.js,781,read,directory closed file by file
+cli/pwsh-upgrade.js,18,read,directory closed file by file
+cli/report.js,252,read,directory closed file by file
+cli/resident-watch.js,126,read,directory closed file by file
+cli/resident.js,129,read,directory closed file by file
+cli/result-cache.js,140,read,directory closed file by file
+cli/shape.js,36,read,directory closed file by file
+cli/smoke.js,84,read,directory closed file by file
+cli/uninstall.js,276,read,directory closed file by file
+cli/usage.js,28,read,directory closed file by file
+client.js,1500,read,generated: 1500 lines baked from the 11 lib/client sources by bin/build-client.mjs; the bundle was read line by line and each embedded module was compared against its source after TypeScript transpile normalisation, and npm run check:client proves the import maps and exports agree
+client/detail.js,230,read,directory closed file by file
+client/forms.js,61,read,directory closed file by file
+client/index.js,93,read,directory closed file by file
+client/locales.js,182,read,read all 182 lines; en/zh key parity verified 132/132
+client/row-form.js,114,read,directory closed file by file
+client/row-schema.js,291,read,directory closed file by file
+client/row-settings.js,46,read,directory closed file by file
+client/runtime.js,112,read,read all 112 lines: mount, refresh, preview, execute, cancel, and the two orderings that keep a stale answer from landing
+client/styles.js,94,read,directory closed file by file
+compat/alias.js,19,read,all 19 lines: the 0.4.0 rename table
+components/background/index.js,12,read,directory closed file by file
+components/defaults.js,14,read,directory closed file by file
+components/delivery-gate/index.js,377,read,directory closed file by file
+components/discovery/index.js,12,read,directory closed file by file
+components/download-guard/index.js,45,read,directory closed file by file
+components/file/index.js,26,read,directory closed file by file
+components/hide-official/index.js,7,read,directory closed file by file
+components/mode-cordis/index.js,10,read,directory closed file by file
+components/mode-minimal/index.js,10,read,directory closed file by file
+components/mode-ops-ptc/index.js,10,read,directory closed file by file
+components/mode-ptc/index.js,10,read,directory closed file by file
+components/mode-standard/index.js,10,read,directory closed file by file
+components/panel/index.js,46,read,directory closed file by file
+components/ptc/index.js,11,read,directory closed file by file
+components/shell/index.js,41,read,directory closed file by file
+components/tui/index.js,67,read,directory closed file by file
+config-error.js,7,read,7 lines, error identity only
+config-updates.js,244,read,read all 244 lines: three version steps, deferred editor.edit from the authoritative current, never EntryTree.write
+config.js,337,read,read all 337 lines: no-echo describe, legacy keys validated then dropped, download-guard template rules, resultCache limits
+consumer/gates.js,9,read,directory closed file by file
+consumer/identity.js,121,read,directory closed file by file
+consumer/mount.js,90,read,directory closed file by file
+consumer/options.js,89,read,directory closed file by file
+consumer/registry.js,81,read,directory closed file by file
+consumer/replacements.js,38,read,directory closed file by file
+consumer/types.js,1,read,directory closed file by file
+credential-policy.js,293,read,read all 293 lines: suffixes, names, canonical cache fingerprint, memoized roots, refusal
+delivery-gate/child-env.js,77,read,directory closed file by file
+delivery-gate/config.js,109,read,directory closed file by file
+delivery-gate/gate.js,669,read,directory closed file by file
+delivery-gate/live.js,148,read,directory closed file by file
+delivery-gate/verdict-log.js,158,read,directory closed file by file
+discovery/candidates.js,15,read,directory closed file by file
+discovery/catalog.js,23,read,directory closed file by file
+discovery/config.js,52,read,directory closed file by file
+discovery/controller.js,374,read,directory closed file by file
+discovery/index.js,23,read,directory closed file by file
+discovery/observations.js,17,read,directory closed file by file
+discovery/prompt.js,20,read,directory closed file by file
+discovery/providers.js,90,read,directory closed file by file
+discovery/ranking.js,14,read,directory closed file by file
+discovery/search.js,28,read,directory closed file by file
+disk-config.js,77,read,read all 77 lines: the disk schema and its bounds
+disk/measure.js,290,read,directory closed file by file
+disk/ownership.js,220,read,directory closed file by file
+disk/status.js,233,read,directory closed file by file
+download-guard/detect.js,285,read,read all 285 lines: sub-command split, flag parsing, per-downloader rules, conservative bail-out
+download-guard/policy.js,88,read,read all 88 lines: forwarder rendering and the five allow exits before deny
+execution/batch-advice.js,72,read,directory closed file by file
+execution/boundary.js,17,read,directory closed file by file
+execution/call-effects.js,35,read,directory closed file by file
+execution/capability-cache.js,115,read,directory closed file by file
+execution/files.js,372,read,directory closed file by file
+execution/host-smoke.js,349,read,directory closed file by file
+execution/jobs.js,245,read,directory closed file by file
+execution/monitored.js,83,read,directory closed file by file
+execution/next-step.js,25,read,directory closed file by file
+execution/parent-smoke.js,233,read,directory closed file by file
+execution/protocol.js,118,read,directory closed file by file
+execution/provenance.js,65,read,directory closed file by file
+execution/read-files.js,35,read,directory closed file by file
+execution/resident-client.js,296,read,directory closed file by file
+execution/resident-health.js,169,read,directory closed file by file
+execution/resident.js,274,read,directory closed file by file
+execution/runtime.js,123,read,directory closed file by file
+execution/service-spawner.js,20,read,directory closed file by file
+execution/settlement.js,55,read,directory closed file by file
+execution/spawn-trace.js,65,read,directory closed file by file
+execution/spill.js,122,read,directory closed file by file
+execution/transport.js,31,read,directory closed file by file
+execution/wsl-paths.js,71,read,directory closed file by file
+execution/wsl-worker.js,143,read,directory closed file by file
+index.js,177,read,read all 177 lines: merged resolution before any mount, ConfigError notice, host floor, per-feature mount, hot delivery-gate adoption
+integration/admission-ledger.js,141,read,directory closed file by file
+integration/diagnostics.js,205,read,directory closed file by file
+integration/index.js,66,read,directory closed file by file
+integration/receipts.js,39,read,directory closed file by file
+kernel/call-budget.js,78,read,read all 78 lines: FIFO lanes, per-permit idempotent release, waiter abort race
+kernel/errors.js,85,read,read all 85 lines: 44-code table, effects-dominate retry advice, the EXIT_CODE exception
+kernel/outcome.js,1,read,1 line, empty export, consumed by declarations only
+kernel/presentation-outcome.js,37,read,all 37 lines: whitelist of counters and flags that may leave
+kernel/result-cache-gc.js,626,read,read all 622 lines: inspection, decision, sweep and pending settlement
+kernel/result-cleanup-registry.js,349,read,read all 349 lines: keys, live/owned sets, record write and parse, narrow validation
+kernel/result-lifecycle.js,222,read,read all 222 lines: live guard, nonce per session object, deferred retry, bounded expiry batches
+kernel/result-storage.js,222,read,read all 222 lines: windows cache location, posix private leaf, purge authority, three verify-before-use points
+kernel/tool-usage.js,273,read,read all 273 lines: digest repeat key, status normalization, rotation, three-state aggregation
+legacy/host.js,169,read,read all 169 lines: host shell denial, native file mount, component assembly
+lifecycle/contain.js,27,read,all 27 lines: why a host lifecycle listener must never reject
+lifecycle/invocations.js,60,read,read all 60 lines: cooperative cancel, owned deadline, register-before-user-code
+local/profile.js,144,read,read all 144 lines: the fork seam, the exposed-switch filter, and the executor rungs the page offers beside the rung the runtime resolves by default
+niubash/faces.js,17,read,read all 17 lines: the face table and its digest
+niubash/prepared-cache.js,80,read,read all 80 lines: version retirement and reclaim
+niubash/runtime.js,213,read,read all 213 lines: payload selection, prepared version publish, runtime env
+niubash/seal.js,38,read,read all 38 lines: legacy sealed-payload cleanup
+official-tool-catalog.js,12,read,all 12 lines: derived from the reviewed replacement map
+official-tool-config.js,33,read,all 33 lines: legacy hiding keys rejected, ops aliases refused
+official-tool-hiding.js,311,read,read all 311 lines: readiness/maskable plans, surface snapshot guard, guard waterfall, assemble verification, collapse handling
+panel/activity.js,14,read,directory closed file by file
+panel/collect.js,380,read,directory closed file by file
+panel/config.js,77,read,directory closed file by file
+panel/events.js,156,read,directory closed file by file
+panel/fold.js,371,read,directory closed file by file
+panel/render.js,25,read,directory closed file by file
+panel/types.js,47,read,directory closed file by file
+paths.js,30,read,read all 30 lines: dshHome is the one place an empty DSH_HOME is refused
+permissions.js,41,read,read all 41 lines: permissionError wording and native-denial normalization
+policy.js,104,read,read all 104 lines: routing table rendering, ladder levels, host-shell refusal
+presets/builtin.js,100,read,directory closed file by file
+presets/config.js,108,read,directory closed file by file
+presets/defaults.js,27,read,directory closed file by file
+presets/detect.js,7,read,directory closed file by file
+presets/ops-ptc/register.js,465,read,directory closed file by file
+presets/preset-source.js,74,read,directory closed file by file
+presets/preset-sync.js,233,read,directory closed file by file
+presets/registry.js,54,read,directory closed file by file
+presets/types.js,14,read,directory closed file by file
+profile-install.js,205,read,read all 205 lines: CLI preflight, cmd quoting refusals, status via profile manifest, install/remove delegation
+projections/canonical-output.js,37,read,read all 37 lines: outcome envelope adaptation
+projections/delivery-stats.js,48,read,directory closed file by file
+projections/native/contract.js,18,read,read all 18 lines: the native definition shape
+projections/native/documents.js,28,read,directory closed file by file
+projections/native/line-encoding.js,11,read,directory closed file by file
+projections/native/ranges.js,61,read,directory closed file by file
+projections/native/read-dedup.js,199,read,directory closed file by file
+projections/native/read-evidence.js,43,read,directory closed file by file
+projections/native/read-observation.js,75,read,directory closed file by file
+projections/native/render.js,258,read,directory closed file by file
+projections/native/result-render.js,38,read,directory closed file by file
+projections/native/result.js,66,read,directory closed file by file
+projections/native/runtime.js,98,read,directory closed file by file
+projections/ptc/canonical-schema.js,81,read,directory closed file by file
+projections/ptc/continuation.js,104,read,directory closed file by file
+projections/ptc/contract.js,30,read,directory closed file by file
+projections/ptc/directory.js,6,read,directory closed file by file
+projections/ptc/discovery.js,48,read,directory closed file by file
+projections/ptc/loader.js,62,read,directory closed file by file
+projections/ptc/next-step.js,55,read,directory closed file by file
+projections/ptc/outcome.js,358,read,directory closed file by file
+projections/ptc/schema.js,27,read,directory closed file by file
+projections/ptc/tool-info.js,41,read,directory closed file by file
+prompt-injection/index.js,158,read,read all 158 lines: section registration, step-tail batches, lifetime
+prompt-injection/types.js,11,read,read all 11 lines: the provider error type
+ptc/batching-guidance.js,692,read,full 692-line pass
+ptc/budget.js,27,read,read all 27 lines
+ptc/compression-fold.js,84,read,full 83-line pass
+ptc/config.js,57,read,read all 56 lines
+ptc/disclosure.js,30,read,read all 29 lines
+ptc/latch-log.js,97,read,full 96-line pass
+ptc/lesson-latch.js,36,read,read all 35 lines
+ptc/missing-api.js,175,read,read all 175 lines: replaced names, program load scan, three exactly-named notices
+ptc/ownership.js,2,read,2 lines
+ptc/quote-check.js,256,read,read all 256 lines: span extraction, bare-name exemption, per-segment comparison, post-execute block
+ptc/shell-file-work.js,93,read,read all 93 lines
+ptc/standing-guidance.js,32,read,read all 32 lines
+ptc/tool-index.js,155,read,full 155-line pass
+publication/admission.js,25,read,read to the last line
+publication/change-batch.js,64,read,read to the last line
+publication/changes.js,63,read,read to the last line
+publication/deferred.js,73,read,read all 73 lines: required-accessor teardown probe, frame-prefixed note within the 120-char clip
+publication/identity.js,33,read,read to the last line
+publication/native.js,240,read,read all 240 lines: native publication, shared file leases, ownership reconcile
+publication/ownership.js,65,read,read to the last line
+publication/presentation.js,93,read,read all 93 lines: AsyncLocalStorage probe depth, PTC text test, revisionMemo completed-only
+publication/providers.js,160,read,read all 160 lines: chosen-by-priority refresh, publish/withdraw ordering, ready() race, teardown aggregation
+publication/ptc.js,905,read,read all 905 lines: load/unload, lease rotation, batching guidance, attach/detach
+publication/publication-ledger.js,163,read,read all 163 lines: closed record shape, bounded failures, one rotation
+publication/reentry.js,299,read,read all 299 lines: shared refusal queue, backoff, lease state verdicts
+publication/registrar.js,445,read,read all 445 lines: view memo, acquire routing, grant veto, lease rotation, close
+publication/replacements.js,668,read,read all 668 lines: fail-open latch, restriction targets, reconcile, prompt sections
+publication/result-admission.js,70,read,read to the last line
+publication/scope-owner.js,158,read,read all 158 lines: shared runtime refcount/identity, one retry after owner unload, soleHolder cancel
+publication/surface.js,17,read,read to the last line
+result-budget.js,17,read,all 17 lines: the three numbers that used to live in three files
+review/cli.js,18,read,read all 18 lines: parseArgs surface and exit code
+review/merge.js,50,read,read all 50 lines: isolated bare probe over alternates and the six isolation switches
+review/process.js,14,read,read all 14 lines: execFile bound and the GIT_* scrubber
+review/snapshot.js,144,read,read all 144 lines: gh queries, risks, issues, merge verdicts, partial rule, 64 KiB render cap
+rust.js,154,read,read all 154 lines: cargo candidates, version probe, release build streaming
+session-shells.js,558,read,read all 558 lines: workdir anchoring, publish/admit/clear, single-flight reconcile, attach/detach
+session-temp.js,62,read,read all 62 lines: session-derived dirs, write fence beside spill dir, lazy 0700 create
+settings/companion.js,169,read,directory closed file by file
+settings/config-guard.js,107,read,directory closed file by file
+settings/file-config.js,11,read,directory closed file by file
+settings/hot-row.js,67,read,directory closed file by file
+settings/legacy.js,62,read,directory closed file by file
+settings/merged.js,363,read,directory closed file by file
+settings/preset-schema.js,20,read,directory closed file by file
+settings/presets.js,18,read,directory closed file by file
+settings/runtime-actions.js,185,read,directory closed file by file
+settings/runtime-contract.js,56,read,directory closed file by file
+settings/runtime-host.js,33,read,directory closed file by file
+settings/schema.js,35,read,directory closed file by file
+settings/tui-config.js,7,read,directory closed file by file
+shells.js,31,read,read all 31 lines: a barrel plus the invariants it promises
+shells/approval.js,39,read,directory closed file by file
+shells/argument-error.js,54,read,directory closed file by file
+shells/bash-alias.js,5,read,directory closed file by file
+shells/constants.js,130,read,directory closed file by file
+shells/execution.js,252,read,directory closed file by file
+shells/failure.js,21,read,directory closed file by file
+shells/host-contract.js,64,read,directory closed file by file
+shells/host-tool.js,114,read,directory closed file by file
+shells/job-wait-guidance.js,114,read,directory closed file by file
+shells/jobs.js,100,read,directory closed file by file
+shells/json-digest.js,140,read,directory closed file by file
+shells/manager.js,201,read,directory closed file by file
+shells/output-tail.js,62,read,directory closed file by file
+shells/paths.js,522,read,directory closed file by file
+shells/persistent-bash.js,260,read,directory closed file by file
+shells/persistent-shell.js,200,read,directory closed file by file
+shells/pinned.js,38,read,directory closed file by file
+shells/pins.js,167,read,directory closed file by file
+shells/presentation.js,34,read,directory closed file by file
+shells/program-pause-guard.js,313,read,directory closed file by file
+shells/prompt.js,47,read,directory closed file by file
+shells/pwsh-upgrade.js,115,read,directory closed file by file
+shells/registration-probe.js,28,read,directory closed file by file
+shells/resident-bash.js,199,read,directory closed file by file The stream cap now imports SHELL_STREAM_CHARS from result-budget.js instead of repeating 64000.
+shells/resolve.js,207,read,directory closed file by file
+shells/run-chain.js,33,read,directory closed file by file
+shells/session-execution.js,134,read,directory closed file by file
+shells/spawn-error.js,102,read,directory closed file by file
+shells/spill-ledger.js,354,read,directory closed file by file
+shells/spill-retention-runtime.js,152,read,directory closed file by file
+shells/spill-retention.js,336,read,directory closed file by file
+shells/tool.js,399,read,directory closed file by file
+shells/types.js,3,read,directory closed file by file
+teardown.js,53,read,read all 53 lines: per-callback isolation, snapshot the disposer iterable
+tui/activity.js,155,read,directory closed file by file
+tui/attention.js,57,read,directory closed file by file
+tui/panel.js,145,read,directory closed file by file
+tui/result.js,58,read,directory closed file by file
+workspace-preparation.js,183,read,read all 183 lines: reparse refusal, PSModulePath scrub, failure classification

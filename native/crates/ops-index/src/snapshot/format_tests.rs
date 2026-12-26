@@ -543,3 +543,18 @@ fn snapshot_error_codes_and_display_are_stable() {
         let _: &dyn std::error::Error = &error;
     }
 }
+
+/// The snapshot format carries no tombstone and no chain-detached flag, so it packs
+/// lost-and-found one bit lower than the in-memory table. Pinned because the obvious
+/// "simplification" (casting `EntryFlags` bits into `RecordFlags`) would write a
+/// tombstone to disk as a lost-and-found directory instead of failing loudly.
+#[test]
+fn the_disk_flag_table_deliberately_differs_from_the_memory_one() {
+    use crate::index::entry::EntryFlags;
+    assert_eq!(RecordFlags::LOST_FOUND.bits(), 1 << 1);
+    assert_eq!(EntryFlags::LOST_FOUND.bits(), 1 << 2);
+    assert_eq!(RecordFlags::NON_UNICODE_NAME.bits(), 1 << 3);
+    assert_eq!(EntryFlags::NON_UNICODE_NAME.bits(), 1 << 4);
+    assert_eq!(RecordFlags::from_bits(1 << 1), Some(RecordFlags::LOST_FOUND));
+    assert!(RecordFlags::from_bits(1 << 6).is_none(), "disk flags stop at four bits");
+}

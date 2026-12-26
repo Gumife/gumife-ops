@@ -273,7 +273,7 @@ lib/client/runtime.js,112,read,1-112
 lib/client/styles.js,94,read,1-94
 lib/shells/execution.js,252,read,1-252
 lib/shells/persistent-bash.js,260,read,1-260
-lib/shells/resident-bash.js,196,read,1-196
+lib/shells/resident-bash.js,199,read,1-199
 lib/authority-paths.js,137,read,1-137
 lib/bash-runtime-failure.js,148,read,1-148
 lib/niubash/prepared-cache.js,80,read,1-80
