@@ -91,7 +91,7 @@ fn formats_preserve_authority_and_use_bounded_budgets() {
     assert_eq!(new.request.scope, old.request.scope);
     assert_eq!(new.request.deny_roots, ["/secret"]);
     assert!(new.request.read_only);
-    assert_eq!(old.budget.max_bytes, MAX_OUTPUT_BYTES);
+    assert_eq!(old.budget.max_bytes, DEFAULT_OUTPUT_BYTES);
     assert_eq!(new.budget.timeout_ms, DEFAULT_TIMEOUT_MS);
 }
 #[test]

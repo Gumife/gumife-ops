@@ -370,3 +370,20 @@ node ops-coverage/check-js-ranges.mjs    # rows 275 + PASS（只校已有行，�
 `cargo test` 在本机无法执行：`link.exe` 被沙箱拒绝（exit 1181），换 vcvars、把 TMP 指进仓库内均无效。Rust 侧结论**只来自 `cargo check --all-targets` 编译通过 + 源码阅读**，没有运行结果；位表那条已用 JS 副本补上可执行证明。
 
 另：`%TEMP%` 间歇不可写（`mkdtemp` EPERM），含临时目录的测试会随机失败——`131072` 那次“4 个测试失败”即此因，非改动本身。跑测试时把 `TEMP`/`TMP` 指到工作区内即可。
+
+### 后续修复（2026-12-26，cargo test 可执行后）
+
+**先解决了“Rust 无法执行”这个前提**：链接失败 `LNK1181: cannot open input file 'kernel32.lib'` 的真因不是权限，而是 Windows SDK 被拆成两半——`um` 在 `10.0.26100.0`、`ucrt` 在 `10.0.22621.0`（都在 `E:\VS\sdk-libs`），vcvars 只认出其中一半。把 MSVC lib + 这两段一起放进 `LIB`、并把 MSVC `bin` 加进 `PATH` 后，`cargo test` 正常运行。
+
+**基线是红的**：`cargo test --workspace` 首跑 `ops-protocol` 2 条失败——测试拿 `MAX_OUTPUT_BYTES`(128 KiB) 当默认预算断言，而默认是 `DEFAULT_OUTPUT_BYTES`(32 KiB)。这是过期断言；改测试、不改默认值（改默认值会静默改变运行时行为）。修后 17 passed。**这两条在此之前从未被人看见**，因为本机一直链接不上。
+
+**四条真缺陷的处理**：
+
+| 缺陷 | 处置 | 验证 |
+|---|---|---|
+| 30 秒超时与文案各写死 | `ops-documents` 新增 `PARSE_DEADLINE_SECS`，三处 `Duration::from_secs` 与三处 `"30-second"` 文案全部由它派生（`format!`） | 文案与常量结构性一致，无法再撒谎；21 passed |
+| FILETIME 纪元差两处（i64/u64） | `ops-search` 改为引用 `ops_index::index::volume::FILETIME_UNIX_EPOCH_TICKS` | 单一来源；ops-search 103 passed |
+| 同名不同值 `BUDGET_BYTES`（32/64 MiB） | `scan.rs` 更名为 `PREFETCH_BUDGET_BYTES` | grep 不再拿到两个答案 |
+| 捕获上限耦合只存在于减法 | `CAPTURE_BYTES` 改 `pub`，`ops-results/cache.rs` 加 `const _: () = assert!(CAPTURE_BYTES < MAX_RESULT_BYTES)` | 违反即**编译失败**，不靠人记 |
+
+**结果**：`cargo test --workspace` = 27 个测试二进制、**743 passed / 0 failed**。

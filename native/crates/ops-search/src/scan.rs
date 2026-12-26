@@ -341,7 +341,7 @@ impl Scan {
         const MIN_TASKS: usize = 4;
         const WIDTH: usize = 16;
         const MAX_TASKS: usize = 256;
-        const BUDGET_BYTES: u64 = 32 * 1024 * 1024;
+        const PREFETCH_BUDGET_BYTES: u64 = 32 * 1024 * 1024;
         let mut tasks: Vec<(cap_std::fs::Dir, String, std::path::PathBuf)> = Vec::new();
         let mut budget: u64 = 0;
         for (name, listed) in names {
@@ -356,7 +356,7 @@ impl Scan {
             let Ok(handle) = directory.try_clone() else { continue };
             budget = budget.saturating_add(attributes.len);
             tasks.push((handle, name.clone(), child));
-            if tasks.len() >= MAX_TASKS || budget >= BUDGET_BYTES {
+            if tasks.len() >= MAX_TASKS || budget >= PREFETCH_BUDGET_BYTES {
                 break;
             }
         }

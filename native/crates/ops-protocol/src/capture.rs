@@ -5,7 +5,7 @@ use std::{
     cell::RefCell,
     io::{self, Write},
 };
-const CAPTURE_BYTES: usize = 10 * 1024 * 1024 - 32768;
+pub const CAPTURE_BYTES: usize = 10 * 1024 * 1024 - 32768;
 const CHUNK_BYTES: usize = 2048;
 #[derive(Default)]
 pub struct Captured {

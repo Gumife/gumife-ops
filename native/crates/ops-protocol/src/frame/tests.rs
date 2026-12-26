@@ -60,7 +60,7 @@ fn id_is_read_from_the_envelope_and_absent_for_bare_requests() {
 fn a_malformed_frame_still_gets_the_default_deadline() {
     let budget = budget_of(b"{ not json");
     assert_eq!(budget.timeout_ms, envelope::DEFAULT_TIMEOUT_MS);
-    assert_eq!(budget.max_bytes, envelope::MAX_OUTPUT_BYTES);
+    assert_eq!(budget.max_bytes, envelope::DEFAULT_OUTPUT_BYTES);
 }
 
 #[test]
