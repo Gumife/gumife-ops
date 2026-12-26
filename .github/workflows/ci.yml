@@ -22,6 +22,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Rust tests
         working-directory: native
+        run: cargo test --workspace
 
   # Same gate as the Rust job. It was observation-only while seven suites failed here and
   # passed on the maintainer's machine: every one of them assumed a spelling, a temp path or
