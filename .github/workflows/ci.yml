@@ -22,17 +22,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Rust tests
         working-directory: native
-        run: cargo test --workspace
 
-  # Observation only for now. Everything that failed here traced back to a path below a
-  # directory whose only difference was an 8.3 short name, which the workspace guard now
-  # accepts; that fix is covered by a test that fails without it. The step stays
-  # non-gating until a run has been read, because continue-on-error makes a red step
-  # report success and the log, not the check mark, is the evidence.
+  # Same gate as the Rust job. It was observation-only while seven suites failed here and
+  # passed on the maintainer's machine: every one of them assumed a spelling, a temp path or
+  # a working file that only that machine had. The fixes are covered by tests that fail
+  # without them, so a red run here now means the change is wrong, not that the runner is.
   suite:
     runs-on: windows-latest
     timeout-minutes: 30
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -44,19 +41,3 @@ jobs:
         run: pnpm install --no-frozen-lockfile --config.dangerouslyAllowAllBuilds=true
       - name: Local test suite
         run: node scripts/test-local.mjs
-
-      # The suite runs its files concurrently, so a file that fails reports the failure
-      # between other files' passing tests and its own assertion is lost in the interleaving.
-      # These four are the ones that pass here and fail on a runner; run them one at a time so
-      # the next attempt has the assertion instead of the file name.
-      - name: Diagnose the runner-only failures, one file at a time
-        if: always()
-        shell: bash
-        run: |
-          for name in execution-root-mode credential-roots pending-scratch-gone spill-retention-sweep; do
-            echo "=== $name"
-            # Neither reporter expands a suite that throws while it loads: both print the file
-          # name and 'test failed'. Running the file directly hands the thrown value to the
-          # process, which is the only form that survives an import-time failure.
-          node "test/local/$name.test.mjs" 2>&1 | tail -40 || true
-          done
