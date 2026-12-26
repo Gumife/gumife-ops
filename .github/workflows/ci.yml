@@ -44,3 +44,16 @@ jobs:
         run: pnpm install --no-frozen-lockfile --config.dangerouslyAllowAllBuilds=true
       - name: Local test suite
         run: node scripts/test-local.mjs
+
+      # The suite runs its files concurrently, so a file that fails reports the failure
+      # between other files' passing tests and its own assertion is lost in the interleaving.
+      # These four are the ones that pass here and fail on a runner; run them one at a time so
+      # the next attempt has the assertion instead of the file name.
+      - name: Diagnose the runner-only failures, one file at a time
+        if: always()
+        shell: bash
+        run: |
+          for name in execution-root-mode credential-roots pending-scratch-gone spill-retention-sweep; do
+            echo "=== $name"
+            node --test "test/local/$name.test.mjs" 2>&1 | tail -25 || true
+          done
