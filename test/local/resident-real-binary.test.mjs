@@ -107,11 +107,14 @@ test('a frame that outlives its budget is reported, never invented', { skip: !us
             version: 1, requestId: 'slow', component: 'file', budget: { timeoutMs: 5, maxBytes: 131_072 },
             request: { root: ROOT, scope: 'resident-real-binary', tool: 'glob', args: { path: ROOT, pattern: ['**/*'] }, read_only: true, deny_roots: [], deny_credential_names: true },
         });
-        const timedOut = await resident.request(slow, { timeoutMs: 5, graceMs: 400 });
+        // Only the worker's budget may fire here. A client timeout of the same 5ms races it, and
+        // on a fast runner the client wins: the answer is then a transport interruption, or a
+        // completed call with no error at all, and the assertion below fails for the wrong reason.
+        const timedOut = await resident.request(slow, { timeoutMs: 5_000, graceMs: 400 });
         // A frame timeout is reported in band: the worker answers with a TIMEOUT error frame and
         // then exits, so the client sees a value, not a transport interruption.
         assert.equal(timedOut.interrupted, false);
-        assert.equal(timedOut.value?.error?.code, 'TIMEOUT');
+        assert.equal(timedOut.value?.error?.code, 'TIMEOUT', 'value was ' + JSON.stringify(timedOut.value).slice(0, 200));
         assert.equal(timedOut.value?.error?.effectState, 'none');
         const after = await resident.request(envelope('stat', { path: path.join(ROOT, 'verify.ps1') }, ROOT), { timeoutMs: 10_000, graceMs: 500 });
         assert.equal(after.interrupted, false, 'a fresh process answers after the timeout');

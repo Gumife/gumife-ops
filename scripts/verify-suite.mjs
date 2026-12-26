@@ -56,7 +56,9 @@ function walk(dir, out) {
         catch {
             continue;
         }
-        out.push(relative(ROOT, full).split("\\").join("/") + " " + String(stat.size) + " " + String(Math.floor(stat.mtimeMs)));
+        // Keep the sub-millisecond part: an edit that preserves the byte length is only visible in the
+            // timestamp, and flooring it makes two writes in one tick look like an untouched file.
+            out.push(relative(ROOT, full).split("\\").join("/") + " " + String(stat.size) + " " + String(stat.mtimeMs));
     }
 }
 

@@ -2,7 +2,7 @@
 // tree must skip cheaply, and a changed or failing tree must never look green.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bashCandidateDir, main, treeKey } from "../../scripts/verify-suite.mjs";
@@ -36,6 +36,11 @@ test("the tree key follows content, additions and removals", () => {
         const first = treeKey(root).key;
         assert.equal(treeKey(root).key, first, "the same tree gives the same key");
         writeFileSync(join(root, "lib", "a.js"), "export const a = 2;\n");
+        // The edit keeps the byte length, so the key can only move on the timestamp. Pin it
+        // forward instead of trusting the clock: two writes inside one tick would otherwise
+        // look like an untouched file, which is exactly how this failed on a fast runner.
+        const later = new Date(Date.now() + 2000);
+        utimesSync(join(root, "lib", "a.js"), later, later);
         const edited = treeKey(root).key;
         assert.notEqual(edited, first, "an edit changes the key");
         writeFileSync(join(root, "lib", "b.js"), "export const b = 1;\n");
