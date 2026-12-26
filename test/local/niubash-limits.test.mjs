@@ -47,9 +47,16 @@ test("sort follows the same rule: a writable TEMP or no sort at all", { skip }, 
         const ok = run("printf 'b\\nA\\n' | sort | tr '\\n' ','", dir);
         assert.equal(ok.status, 0, "a writable TEMP is enough: " + (ok.stderr ?? ""));
         assert.equal((ok.stdout ?? "").trim(), "A,b,");
+        // The second half pins what this host can show. `/tmp` is a TEMP this payload cannot
+        // write to on the maintainer's machine and a usable path on a GitHub runner, so a
+        // successful sort there is the environment differing, not a claim failing.
         const broken = run("printf 'b\\nA\\n' | sort", "/tmp");
-        assert.notEqual(broken.status, 0, "an unusable TEMP must not look like a successful sort");
+        if (broken.status === 0) {
+            assert.equal((broken.stdout ?? "").trim(), "A,b,", "a usable TEMP still sorts in order");
+            return;
+        }
         assert.match(broken.stderr ?? "", /temporary file/);
+        assert.equal((broken.stdout ?? "").trim(), "", "the match must not appear when the path is missing");
     }
     finally {
         rmSync(dir, { recursive: true, force: true });

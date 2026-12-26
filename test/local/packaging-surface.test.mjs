@@ -85,7 +85,22 @@ test('every directory that holds a backup also carries the ignore rule', () => {
         }
         return false;
     };
-    assert.ok(scanned.length > 0, 'the scan found no backups at all; it is not looking where they live');
+    // The rule is what ships, and npm applies an ancestor .npmignore to everything below it,
+    // so the root of each shipped directory is where it has to exist. Demanding that this
+    // checkout hold a backup made the test depend on whichever machine happened to make one:
+    // a clean clone carries none, and the scan below then covered nothing.
+    for (const name of shipped) {
+        const ignore = path.join(root, name, '.npmignore');
+        let listed = [];
+        try {
+            listed = readFileSync(ignore, 'utf8').split(/\r?\n/u);
+        }
+        catch (error) {
+            if (error.code !== 'ENOENT')
+                throw error;
+        }
+        assert.ok(listed.some((line) => line.trim() === '*.bak-*'), name + '/.npmignore must list *.bak-*; a backup made anywhere below is then covered');
+    }
     for (const file of scanned)
         assert.ok(covered(file), path.relative(root, file) + ' would be packed: no .npmignore above it lists *.bak-*');
 });
