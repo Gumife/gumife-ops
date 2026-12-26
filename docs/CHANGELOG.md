@@ -5,6 +5,19 @@ All notable changes to this package are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0-local.7] - 2026-12-26
+
+### Changed
+- The payload left version control. `runtime/` is ignored and packed from disk instead: 166 MB of third-party binaries were making every clone pay for bytes only the release needs. A checkout now stages a payload before it can publish, and the release workflow stages one before it packs.
+- `bin/zip.mjs` writes both archives: a stored zip whose entries carry the UTF-8 flag, and a plain ustar stream. No dependency is allowed here, and neither platform tool could be trusted with this repository's names -- PowerShell 5.1 cannot bind `ExtractToDirectory`'s three-argument overload, and bsdtar failed on 42 Chinese filenames.
+
+### Fixed
+- `stage --platform <target>` read `<input>/<name>` while its own error text described `<input>/<target>/<name>`. A CI job that laid the build out the documented way was told to use the layout it had just used. Both are accepted now.
+- Two tests asserted that the payload must be the upstream 0.5.7 prebuilt. A worker built from this tree has no upstream release behind it; both shapes are legitimate and both are accepted.
+- `test/local/provenance-receipts.test.mjs` skipped on a checkout with no payload instead of failing to enumerate a directory that is no longer committed.
+- 载荷移出版本库：`runtime/` 进 `.gitignore`，改为从磁盘打包。166 MB 第三方二进制不再让每次克隆为它付费；检出后要先产出一份载荷才能发布，发布流程自己会先构建。
+- `bin/zip.mjs` 同时写两种归档：带 UTF-8 标志的 store zip 与标准 ustar 流。这里不允许引入依赖，而平台工具都不可信——PowerShell 5.1 绑不上 `ExtractToDirectory` 的三参重载，bsdtar 在本仓库 42 个中文文件名上失败。
+- 修 `stage --platform <target>` 的输入布局与它自己的错误提示矛盾；修两条“载荷必须是上游 0.5.7 预编译”的断言，本地构建的 worker 也是一种合法形态。
 ## [0.6.0-local.6] - 2026-12-26
 
 ### Added

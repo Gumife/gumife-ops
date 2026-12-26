@@ -1,6 +1,6 @@
 {
   "name": "dsh-gumife-ops",
-  "version": "0.6.0-local.6",
+  "version": "0.6.0-local.7",
   "publishConfig": {
     "access": "public"
   },
