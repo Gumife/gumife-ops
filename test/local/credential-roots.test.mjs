@@ -14,7 +14,9 @@ const ok = (name, condition, detail) => {
     if (condition) { passed += 1; console.log('ok   ' + name); }
     else { failures.push(name); console.log('FAIL ' + name + (detail === undefined ? '' : ': ' + detail)); }
 };
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ops-cred-'));
+// Resolved once: credentialRoots hands back canonical paths, and on a host whose temp directory
+// carries an 8.3 short name the literal spelling is a different string.
+const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ops-cred-')));
 const at = (suffix) => path.join(home, ...suffix.split('/'));
 const slashed = (value) => path.resolve(value).split(path.sep).join('/');
 const roots = credentialRoots({ home, env: {} });
