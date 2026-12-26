@@ -1,0 +1,168 @@
+#!/usr/bin/env node
+/**
+ * One command from "the tree is ready" to "a verified archive exists".
+ *
+ * MAINTENANCE.md section 7 lists these steps for a human. This is that list made
+ * executable, because the three release incidents this fork has had were each a
+ * skipped line rather than a wrong decision: a payload built from older sources, an
+ * archive whose receipts named the previous version, and an archive that was
+ * uploaded without ever being unpacked.
+ *
+ * Read-only checks run in every mode. Packing, unpacking and uploading are what
+ * --dry-run skips; that is the mode for CI and for a pre-commit sanity check.
+ *
+ *   node scripts/release.mjs --dry-run
+ *   node scripts/release.mjs                 # builds both archives into .scratch
+ *   node scripts/release.mjs --upload        # ...and pushes them with gh
+ */
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const { values } = parseArgs({ options: {
+    'dry-run': { type: 'boolean', default: false },
+    'allow-dirty': { type: 'boolean', default: false },
+    out: { type: 'string' },
+    upload: { type: 'boolean', default: false },
+} })
+const dryRun = values['dry-run']
+const outDir = path.resolve(values.out ?? path.join(ROOT, '..', '.scratch'))
+
+const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
+
+function run(command, args, options = {}) {
+    return spawnSync(command, args, { cwd: ROOT, encoding: 'utf8', shell: false, ...options })
+}
+function ok(name, detail) {
+    console.log('  ok    ' + name + (detail ? ' -- ' + detail : ''))
+}
+/** A failed step names the command that fixes it, not just the symptom. */
+function die(name, problem, next) {
+    console.error('');
+    console.error('  FAIL  ' + name);
+    console.error('        ' + problem);
+    if (next) console.error('        next: ' + next);
+    process.exit(1)
+}
+function nodeTest(file) {
+    const r = run(process.execPath, ['--test', file])
+    if (r.status !== 0) die(path.basename(file), (r.stdout + r.stderr).trim().split('\n').slice(-6).join('\n        '))
+    ok(path.basename(file), 'green')
+}
+const sha256 = (file) => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+const mb = (bytes) => (bytes / 1048576).toFixed(1) + ' MB'
+
+console.log('release ' + pkg.name + '@' + pkg.version + (dryRun ? '  (dry run)' : ''))
+
+// 1. What gets archived is what is committed. git archive reads HEAD, so a dirty
+// tree produces an archive that silently omits the change under review.
+const dirty = run('git', ['status', '--porcelain']).stdout.trim()
+if (dirty && !values['allow-dirty'])
+    die('working tree', 'uncommitted changes: git archive would publish the last commit, not this tree', 'commit first, or pass --allow-dirty if that is what you want')
+ok('working tree', dirty ? 'dirty, allowed explicitly' : 'clean')
+
+// 2. Two files declare the version and both are shipped.
+const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'dsh-plugin.json'), 'utf8'))
+if (manifest.version !== pkg.version)
+    die('version', 'package.json says ' + pkg.version + ', dsh-plugin.json says ' + manifest.version, 'edit both')
+ok('version', pkg.version + ' in both manifests')
+
+// 3. The changelog section and the receipt acceptance are assertions, not prose.
+nodeTest('test/local/changelog-version.test.mjs')
+nodeTest('test/local/provenance-receipts.test.mjs')
+
+// 4. Scope closure: declared targets, resolver and os/cpu must agree.
+const closure = run(process.execPath, ['bin/check-release.mjs'])
+if (closure.status !== 0) die('check-release', (closure.stderr || closure.stdout).trim().split('\n').slice(-4).join('\n        '))
+ok('check-release', 'scope, components and dependencies agree')
+
+// 5. The payload on disk must match its receipt, which step 3 just proved current.
+const staged = run(process.execPath, ['bin/native-runtime.mjs', 'check', '--staged'])
+if (staged.status !== 0) die('payload', (staged.stderr || staged.stdout).trim().split('\n').slice(-4).join('\n        '), 'scripts/build-native-worker.sh install')
+ok('payload', 'staged receipts match the bytes on disk')
+
+if (dryRun) {
+    console.log('');
+    console.log('dry run: skipping pack, unpack and upload')
+    process.exit(0)
+}
+
+// 6. Pack from HEAD, excluding the payload the archive must not carry. tar -czf
+// against the working directory fails on the Chinese documentation filenames.
+fs.mkdirSync(outDir, { recursive: true })
+const archives = []
+for (const [format, ext] of [['zip', 'zip'], ['tar.gz', 'tar.gz']]) {
+    const file = path.join(outDir, pkg.name + '-' + pkg.version + '.' + ext)
+    fs.rmSync(file, { force: true })
+    const r = run('git', ['archive', '--format=' + format, '--prefix=' + pkg.name + '/', '-o', file, 'HEAD', '--', '.', ':(exclude)runtime/win32-x64/niubash'])
+    if (r.status !== 0) die('pack ' + ext, (r.stderr || r.stdout).trim())
+    const bytes = fs.statSync(file).size
+    archives.push({ file, ext, bytes, sha: sha256(file) })
+    ok('pack ' + ext, mb(bytes) + ' ' + path.basename(file))
+}
+const listing = run('tar', ['-tzf', archives.find((a) => a.ext === 'tar.gz').file]).stdout
+if (listing.includes('niubash/winuxcmd'))
+    die('pack contents', 'the archive carries the Niubash payload it is supposed to exclude')
+
+// 7. Unpack and run it. A green pack proves bytes exist, not that they work, and
+// the receipt mismatch that shipped once was only visible from inside the zip.
+const unpacked = fs.mkdtempSync(path.join(os.tmpdir(), 'release-unpack-'))
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'release-home-'))
+try {
+    const zip = archives.find((a) => a.ext === 'zip').file
+    const expand = process.platform === 'win32'
+        ? run('powershell', ['-NoProfile', '-Command', "Expand-Archive -Path '" + zip + "' -DestinationPath '" + unpacked + "' -Force"])
+        : run('unzip', ['-q', zip, '-d', unpacked])
+    if (expand.status !== 0) die('unpack', (expand.stderr || expand.stdout).trim(), 'install unzip, or use the zip on Windows')
+    const tree = path.join(unpacked, pkg.name)
+    const inner = JSON.parse(fs.readFileSync(path.join(tree, 'package.json'), 'utf8'))
+    if (inner.version !== pkg.version) die('unpacked version', 'archive carries ' + inner.version + ', expected ' + pkg.version)
+    const env = { ...process.env, DSH_HOME: home }
+    const doctor = run(process.execPath, ['bin/dsh-ops.mjs', 'doctor'], { cwd: tree, env })
+    if (doctor.status !== 0) die('unpacked doctor', (doctor.stdout + doctor.stderr).trim().split('\n').slice(-4).join('\n        '))
+    const summary = doctor.stdout.split('\n').find((line) => line.includes('summary')) ?? ''
+    if (!/0 fail/u.test(summary)) die('unpacked doctor', 'reported a failure: ' + summary.trim())
+    ok('unpacked doctor', summary.trim())
+    const provision = run(process.execPath, ['bin/dsh-ops.mjs', 'provision-shells', '--bash', '--dry-run'], { cwd: tree, env })
+    if (provision.status !== 0) die('unpacked provision-shells', (provision.stdout + provision.stderr).trim().split('\n').slice(-3).join('\n        '))
+    ok('unpacked provision-shells', provision.stdout.split('\n')[0].trim())
+    const worker = path.join(tree, 'runtime', process.platform + '-' + process.arch, process.platform === 'win32' ? 'dsh-ops-worker.exe' : 'dsh-ops-worker')
+    if (!fs.existsSync(worker)) die('unpacked worker', 'absent for this host: ' + path.relative(tree, worker))
+    const ran = spawnSync(worker, [], { input: '', encoding: 'utf8', timeout: 60000 })
+    if (ran.status !== 0) die('unpacked worker', 'exited ' + ran.status + ': ' + (ran.stderr || '').slice(0, 200))
+    ok('unpacked worker', 'runs on this host')
+}
+finally {
+    fs.rmSync(unpacked, { recursive: true, force: true })
+    fs.rmSync(home, { recursive: true, force: true })
+}
+
+// 8. Report, and optionally publish. The release notes carry the digests, so
+// printing them last keeps both in one place.
+console.log('');
+console.log('archives')
+for (const a of archives) console.log('  ' + path.basename(a.file) + '  ' + a.bytes + ' bytes  ' + a.sha)
+
+if (values.upload) {
+    const tag = 'v' + pkg.version
+    const files = archives.map((a) => a.file)
+    const up = run('gh', ['release', 'upload', tag, ...files, '--clobber', '--repo', 'Gumife/dsh-gumife-ops'])
+    if (up.status !== 0) die('gh upload', (up.stderr || up.stdout).trim(), 'create the release first: gh release create ' + tag + ' --notes-file <notes>')
+    const view = run('gh', ['release', 'view', tag, '--repo', 'Gumife/dsh-gumife-ops', '--json', 'assets'])
+    for (const a of archives) {
+        const asset = (JSON.parse(view.stdout).assets ?? []).find((entry) => entry.name === path.basename(a.file))
+        if (!asset) die('gh upload', 'the release does not list ' + path.basename(a.file))
+        if (asset.digest !== 'sha256:' + a.sha) die('gh upload', asset.name + ' digest ' + asset.digest + ' differs from the local ' + a.sha, 're-upload with --clobber')
+    }
+    ok('gh upload', 'digests match the local archives')
+}
+else {
+    console.log('');
+    console.log('next: update the digests in the release notes, then');
+    console.log('  gh release create v' + pkg.version + ' ' + archives.map((a) => a.file).join(' ') + ' --notes-file <notes>')
+}
