@@ -1,5 +1,11 @@
 # Contributing
 
+> **Inherited from upstream, and it describes a process this fork does not use.** There is one
+> maintainer here: changes go straight to `main`, with no issue, no pull request and no review
+> queue. What actually has to happen between an edit and a published release is in
+> [MAINTENANCE.md](MAINTENANCE.md), sections 0 and 7. The build and test commands below are still
+> accurate; the workflow chapters are not.
+
 Welcome to dsh-ops. This guide covers how work is claimed, how to build and verify locally, and the
 conventions a pull request is reviewed against. 中文版：[贡献指南.md](贡献指南.md).
 
