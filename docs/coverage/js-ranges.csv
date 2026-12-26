@@ -50,7 +50,7 @@ lib/shells/host-tool.js,114,read,1-114
 lib/shells/job-wait-guidance.js,114,read,1-114
 lib/shells/jobs.js,100,read,1-100
 lib/shells/json-digest.js,140,read,1-140
-lib/shells/manager.js,225,read,1-225
+lib/shells/manager.js,237,read,1-237
 lib/shells/output-tail.js,62,read,1-62
 lib/shells/paths.js,522,read,1-522
 lib/shells/persistent-shell.js,200,read,1-200
