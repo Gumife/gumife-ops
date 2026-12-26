@@ -3,12 +3,17 @@
 // serialized size stays the conservative default.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { estimatedTokens, renderedTokens, shouldSpill, SPILL_THRESHOLD_TOKENS } from '../../lib/execution/spill.js';
 
+// Derived from this file: the row path has to be as long as a real one for the size
+// thresholds below to mean anything.
+const REPO_ROOT = path.resolve(new URL('../../', import.meta.url).pathname.replace(/^\//, ''));
+
 const rows = Array.from({ length: 200 }, (_, index) => ({
     line: index + 1,
-    path: 'E:/deepseek-workspace/dsh-ops-local/lib/execution/files.js',
+    path: REPO_ROOT + '/lib/execution/files.js',
     text: 'x'.repeat(70),
 }));
 const page = { status: 'completed', items: rows, nextOffset: 201 };

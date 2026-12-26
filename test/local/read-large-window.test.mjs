@@ -8,8 +8,13 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+// Derived from this file, never from a machine path.
+const REPO_ROOT = path.resolve(new URL('../../', import.meta.url).pathname.replace(/^\//, ''));
+const WORKSPACE_ROOT = path.dirname(REPO_ROOT);
+
+
 const worker = new URL('../../runtime/win32-x64/dsh-ops-worker.exe', import.meta.url).pathname.replace(/^\//, '');
-const root = path.resolve('E:/deepseek-workspace/dsh-ops-local');
+const root = REPO_ROOT;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'read-large-'));
 const LINES = 400000;
 const big = path.join(dir, 'huge.log');

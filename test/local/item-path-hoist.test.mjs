@@ -1,3 +1,4 @@
+import path from 'node:path';
 // A single-file page repeated the same absolute path on every row: 48% of a 200-line receipt.
 // The envelope now carries it once and the rows leave it out, so `item.path ?? data.path` must
 // rebuild exactly what the worker sent.
@@ -5,7 +6,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { toOutcome } from '../../lib/projections/ptc/outcome.js';
 
-const file = 'E:/deepseek-workspace/dsh-ops-local/native/Cargo.lock';
+// Derived from this file: the row paths must be as long as real ones for the
+// hoisting savings below to mean anything.
+const REPO_ROOT = path.resolve(new URL('../../', import.meta.url).pathname.replace(/^\//, ''));
+
+
+const file = `${REPO_ROOT}/native/Cargo.lock`;
 const page = (count, path = file) => ({
     status: 'completed', complete: true, matched: 0, skipped: 0, failed: 0, changed: 0,
     lineCount: count, nextOffset: count + 1, truncated: false, omitted: 0,
@@ -40,7 +46,7 @@ test('a page past the joined budget is collapsed instead, and still rebuilds', (
 
 test('a page whose rows disagree keeps every per-row path', () => {
     const value = page(2);
-    value.items[1].path = 'E:/deepseek-workspace/dsh-ops-local/lib/config.js';
+    value.items[1].path = `${REPO_ROOT}/lib/config.js`;
     const outcome = toOutcome('inspect_local_file', { path: file, offset: 1, limit: 2 }, value);
     assert.equal(outcome.data.path, undefined);
     assert.equal(outcome.data.items[0].path, file);
@@ -67,8 +73,8 @@ test('a one-file grep page carries the path once, and a page spread over files k
 
     const spread = { status: 'completed', complete: true, items: [
         { path: file, line: 1, text: 'a' },
-        { path: 'E:/deepseek-workspace/dsh-ops-local/lib/config.js', line: 2, text: 'b' }] };
-    const kept = toOutcome('grep', { path: 'E:/deepseek-workspace/dsh-ops-local/lib', pattern: 'x' }, spread);
+        { path: `${REPO_ROOT}/lib/config.js`, line: 2, text: 'b' }] };
+    const kept = toOutcome('grep', { path: `${REPO_ROOT}/lib`, pattern: 'x' }, spread);
     assert.equal(kept.data.path, undefined, 'a page spread over files has no single path');
     assert.equal(kept.data.groups.length, 2, 'each file gets its own group');
     assert.ok(kept.data.groups.every((group) => typeof group.path === 'string'), 'each group names its file');
@@ -81,12 +87,12 @@ test('tools outside the rule keep their rows untouched', () => {
 });
 
 test('a grep page spread over files groups its matches under one path per file', () => {
-    const a = 'E:/deepseek-workspace/dsh-ops-local/lib/a.js';
-    const b = 'E:/deepseek-workspace/dsh-ops-local/lib/b.js';
+    const a = `${REPO_ROOT}/lib/a.js`;
+    const b = `${REPO_ROOT}/lib/b.js`;
     const value = { status: 'completed', complete: true, items: [
         { path: a, line: 1, text: 'const x' }, { path: a, line: 9, text: 'function y' },
         { path: b, line: 3, text: 'const z' }, { path: b, line: 7, text: 'const w' }] };
-    const outcome = toOutcome('grep', { path: 'E:/deepseek-workspace/dsh-ops-local/lib', pattern: 'const|function' }, value);
+    const outcome = toOutcome('grep', { path: `${REPO_ROOT}/lib`, pattern: 'const|function' }, value);
     assert.equal(outcome.data.groups.length, 2);
     assert.equal(outcome.data.groups[0].path, a);
     assert.deepEqual(outcome.data.groups[0].matches, [{ line: 1, text: 'const x' }, { line: 9, text: 'function y' }]);
@@ -99,10 +105,10 @@ test('a grep page spread over files groups its matches under one path per file',
 });
 
 test('a count-mode grep page (path + count rows) is left flat', () => {
-    const a = 'E:/deepseek-workspace/dsh-ops-local/lib/a.js';
-    const b = 'E:/deepseek-workspace/dsh-ops-local/lib/b.js';
+    const a = `${REPO_ROOT}/lib/a.js`;
+    const b = `${REPO_ROOT}/lib/b.js`;
     const value = { status: 'completed', complete: true, items: [{ path: a, count: 2 }, { path: b, count: 3 }] };
-    const outcome = toOutcome('grep', { path: 'E:/deepseek-workspace/dsh-ops-local/lib', pattern: 'x', outputMode: 'count' }, value);
+    const outcome = toOutcome('grep', { path: `${REPO_ROOT}/lib`, pattern: 'x', outputMode: 'count' }, value);
     assert.equal(outcome.data.groups, undefined, 'count rows are not line matches');
     assert.equal(outcome.data.items.length, 2);
 });
@@ -114,19 +120,19 @@ test('a page without items streams through unchanged', () => {
 
 test('only grep groups rows: a mixed-path inspect page stays flat', () => {
     const mixed = toOutcome('inspect_local_file', { path: file, offset: 1, limit: 200 }, { status: 'completed', complete: true,
-        items: [{ path: file, line: 1, text: 'x' }, { path: 'E:/deepseek-workspace/dsh-ops-local/lib/config.js', line: 2, text: 'y' }] });
+        items: [{ path: file, line: 1, text: 'x' }, { path: `${REPO_ROOT}/lib/config.js`, line: 2, text: 'y' }] });
     assert.equal(mixed.data.groups, undefined, 'only grep turns rows into groups');
     assert.equal(mixed.data.items.length, 2, 'the mixed rows stay as items');
     assert.equal(mixed.data.path, undefined);
 });
 
 test('grouping keeps extra fields on a match', () => {
-    const a = 'E:/deepseek-workspace/dsh-ops-local/lib/a.js';
-    const b = 'E:/deepseek-workspace/dsh-ops-local/lib/b.js';
+    const a = `${REPO_ROOT}/lib/a.js`;
+    const b = `${REPO_ROOT}/lib/b.js`;
     const value = { status: 'completed', complete: true, items: [
         { path: a, line: 1, text: 'const x', kind: 'def' },
         { path: b, line: 2, text: 'const y', kind: 'use' }] };
-    const outcome = toOutcome('grep', { path: 'E:/deepseek-workspace/dsh-ops-local/lib', pattern: 'const' }, value);
+    const outcome = toOutcome('grep', { path: `${REPO_ROOT}/lib`, pattern: 'const' }, value);
     assert.deepEqual(outcome.data.groups[0].matches, [{ line: 1, text: 'const x', kind: 'def' }], 'a match keeps its extra fields');
     assert.deepEqual(outcome.data.groups[1].matches, [{ line: 2, text: 'const y', kind: 'use' }]);
 });

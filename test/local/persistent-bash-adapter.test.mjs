@@ -4,12 +4,13 @@ import { EventEmitter } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import { createPersistentBash } from '../../lib/shells/persistent-bash.js';
 import { healthSnapshot, resetHealth } from '../../lib/execution/resident-health.js';
+import path from 'node:path';
 
 let roots = 0;
 /** Each test gets its own pool key: the module caches one pool per (binary, tempRoot). */
 function tempRoot() {
     roots += 1;
-    const root = 'E:/deepseek-workspace/.scratch/ps-adapter-' + process.pid + '-' + roots;
+    const root = WORKSPACE_ROOT + '/.scratch/ps-adapter-' + process.pid + '-' + roots;
     mkdirSync(root, { recursive: true });
     return root;
 }
@@ -80,6 +81,11 @@ test('a full pool answers busy so the caller can use the one-shot path', async (
 
 // Late import keeps the helper above readable.
 import { writeFileSync as writeFileSyncNode } from 'node:fs';
+
+// Derived from this file, never from a machine path.
+const REPO_ROOT = path.resolve(new URL('../../', import.meta.url).pathname.replace(/^\//, ''));
+const WORKSPACE_ROOT = path.dirname(REPO_ROOT);
+
 function writeFileSyncSafe(file, text) { writeFileSyncNode(file, text); }
 
 function deadParentHandle() {

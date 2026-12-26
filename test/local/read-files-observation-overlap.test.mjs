@@ -13,14 +13,19 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import * as files from '../../lib/execution/files.js';
 
+// Derived from this file, never from a machine path.
+const REPO_ROOT = path.resolve(new URL('../../', import.meta.url).pathname.replace(/^\//, ''));
+const WORKSPACE_ROOT = path.dirname(REPO_ROOT);
+
+
 // The real file-tool path records usage, and `recordUsage` reads the home at call time: without a
 // home of its own this test appends a fake session to the operator's ledger on every suite run
 // (measured: +1 row per run).
 process.env.DSH_HOME = mkdtempSync(path.join(tmpdir(), 'ops-overlap-usage-'));
 
-const BINARY = 'E:/deepseek-workspace/dsh-ops-local/runtime/win32-x64/dsh-ops-worker.exe';
+const BINARY = REPO_ROOT + '/runtime/win32-x64/dsh-ops-worker.exe';
 const SESSION = { id: 'session-overlap' };
-const POLICY = { mode: 'danger-full-access', workspaceRoot: 'E:/deepseek-workspace' };
+const POLICY = { mode: 'danger-full-access', workspaceRoot: WORKSPACE_ROOT };
 const TRIP = 20;
 const WORKER_DELAY = 170;
 
@@ -40,21 +45,21 @@ function harness(items) {
   const spawn = () => {
     events.push('spawn');
     const done = new Promise((resolve) => setTimeout(() => resolve({ exitCode: 0, signal: null }), WORKER_DELAY));
-    const value = { status: 'completed', complete: true, changed: 0, total: items, items: Array.from({ length: items }, (_, index) => ({ path: 'E:/deepseek-workspace/f' + index + '.txt', line: 1, text: 'x', status: 'completed' })) };
+    const value = { status: 'completed', complete: true, changed: 0, total: items, items: Array.from({ length: items }, (_, index) => ({ path: WORKSPACE_ROOT + '/f' + index + '.txt', line: 1, text: 'x', status: 'completed' })) };
     return { done, stdin: { write() {}, end() {} }, terminate() {}, collected: { stdout: { readFrom: () => ({ text: JSON.stringify(value) }) }, stderr: { readFrom: () => ({ text: '' }) } } };
   };
   const ctx = {
     get(name) {
       if (name === 'fs') return fs;
       if (name === 'sandboxPolicy') return { resolve: () => POLICY };
-      if (name === 'workingDirectory') return { ensure: async () => 'E:/deepseek-workspace' };
+      if (name === 'workingDirectory') return { ensure: async () => WORKSPACE_ROOT };
       if (name === 'subprocess') return { spawn };
       return undefined;
     },
     emit() {},
   };
   const exec = { agent: { session: SESSION } };
-  const args = { files: Array.from({ length: items }, (_, index) => ({ path: 'E:/deepseek-workspace/f' + index + '.txt' })) };
+  const args = { files: Array.from({ length: items }, (_, index) => ({ path: WORKSPACE_ROOT + '/f' + index + '.txt' })) };
   return { ctx, exec, args, events };
 }
 

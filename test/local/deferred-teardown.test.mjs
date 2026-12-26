@@ -24,7 +24,7 @@ test('a scope that cannot resolve a service is a teardown', () => {
 
 test('a note names the frame that threw, in front of the message', () => {
     const error = new Error('cannot get required service "tools" in inactive context');
-    error.stack = 'Error: boom' + String.fromCharCode(10) + '    at publish (E:/deepseek-workspace/dsh-ops-local/lib/session-shells.js:230:41)' + String.fromCharCode(10) + '    at reconcilePass (E:/x/lib/session-shells.js:340:9)';
+    error.stack = 'Error: boom' + String.fromCharCode(10) + '    at publish (E:/fake/repo/lib/session-shells.js:230:41)' + String.fromCharCode(10) + '    at reconcilePass (E:/x/lib/session-shells.js:340:9)';
     const note = deferredNote(error);
     assert.equal(note, 'at publish (session-shells.js:230) | ' + String(error));
     assert.equal(note.includes('E:/'), false, 'the ledger is read far from the machine that wrote it');

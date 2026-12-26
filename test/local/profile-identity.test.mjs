@@ -61,11 +61,11 @@ ok('2 profile-install derives SELF from the identity', /const SELF = IDENTITY\.p
 // --- status reads the row this fork occupies ----------------------------------
 const installed = await status('desktop', {
     name: 'dsh-profile-desktop',
-    dependencies: { [pkg.name]: 'link:E:/deepseek-workspace/dsh-ops-local' },
+    dependencies: { [pkg.name]: 'link:E:/fake/repo' },
     dsh: { profile: { bundles: [pkg.name] } },
 });
 const installedReport = JSON.parse(installed.text);
-ok('3 status sees the fork dependency row', installedReport.dependency === 'link:E:/deepseek-workspace/dsh-ops-local', installed.text);
+ok('3 status sees the fork dependency row', installedReport.dependency === 'link:E:/fake/repo', installed.text);
 ok('4 status sees the fork in bundles', installedReport.enabled === true, installed.text);
 ok('5 status reports the resolved profile directory',
     installedReport.profile === 'desktop' && installedReport.directory.endsWith(path.join('profiles', 'desktop')));

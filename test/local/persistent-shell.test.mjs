@@ -2,7 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { createPersistentShell } from '../../lib/shells/persistent-shell.js';
+
+// Derived from this file, never from a machine path.
+const REPO_ROOT = path.resolve(new URL('../../', import.meta.url).pathname.replace(/^\//, ''));
+const WORKSPACE_ROOT = path.dirname(REPO_ROOT);
+
 
 /** The Node child_process adapter the module documents: the tests own their copy. */
 function nodeSpawn({ spawn: spawnProcess }) {
@@ -14,7 +20,7 @@ function nodeSpawn({ spawn: spawnProcess }) {
 
 const CANDIDATES = [process.env.DSH_OPS_TEST_BASH, 'C:/Program Files/Git/bin/bash.exe', '/bin/bash', '/usr/bin/bash'];
 const BASH = CANDIDATES.find((candidate) => candidate && existsSync(candidate));
-const TEMP_ROOT = 'E:/deepseek-workspace/.scratch/ps-temp';
+const TEMP_ROOT = WORKSPACE_ROOT + '/.scratch/ps-temp';
 const skip = BASH === undefined ? 'no bash on this machine' : false;
 mkdirSync(TEMP_ROOT, { recursive: true });
 
@@ -38,11 +44,11 @@ test('a call that changes cwd or exports cannot leak into the next call', { skip
     try {
         const first = await subject.run({ command: 'cd / && pwd; export LEAK=1; echo marked', cwd: TEMP_ROOT, env: {} });
         assert.equal(first.exitCode, 0);
-        const second = await subject.run({ command: 'pwd; echo LEAK=$LEAK', cwd: 'E:/deepseek-workspace', env: {} });
+        const second = await subject.run({ command: 'pwd; echo LEAK=$LEAK', cwd: WORKSPACE_ROOT, env: {} });
         assert.equal(second.exitCode, 0);
         const lines = second.stdout.text.trim().split(/\r?\n/);
         const norm = (value) => value.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase();
-        assert.ok(norm(lines[0]).endsWith('deepseek-workspace'), 'the command did not run in the cwd it was given: ' + lines[0]);
+        assert.ok(norm(lines[0]).endsWith(path.basename(WORKSPACE_ROOT)), 'the command did not run in the cwd it was given: ' + lines[0]);
         assert.equal(lines[1], 'LEAK=', 'an export leaked from the previous call');
     } finally { subject.close(); }
 });
