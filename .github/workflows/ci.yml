@@ -1,0 +1,37 @@
+name: CI (Windows x64)
+
+# Only Windows: the other three payloads are upstream prebuilds that this machine
+# cannot rebuild or execute, and a green check that never ran them would say more
+# than it knows.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Enable pnpm
+        run: corepack enable
+
+      - name: Install JS dev dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Local test suite
+        run: node scripts/test-local.mjs
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust tests
+        working-directory: native
+        run: cargo test --workspace
