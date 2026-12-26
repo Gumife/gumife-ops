@@ -1656,6 +1656,7 @@ const f = await tools.ops_grep({ path: dir, pattern: 'nextOffset', outputMode: '
 
 - `scripts/anchor-match.mjs`（60 行，read）
 - `scripts/release.mjs`（发布流水线：一条命令从版本号到验过的归档）
+- `scripts/suite-temp.mjs`（临时目录可写性探测，套件与发布脚本共用）
 - `scripts/build-native-worker.sh`（140 行，read）
 - `scripts/check-preset-drift.mjs`（86 行，read）
 - `scripts/mutate-gates.mjs`（1229 行，read）
