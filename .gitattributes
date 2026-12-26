@@ -1,1 +1,27 @@
+# 文本统一 LF；二进制交给下面的显式声明，不依赖 text=auto 的字节启发式
 * text=auto eol=lf
+
+# 原生二进制：显式声明，永不参与行尾换行转换与文本 diff
+*.dll   binary
+*.exe   binary
+*.node  binary
+*.so    binary
+*.dylib binary
+*.bin   binary
+*.wasm  binary
+
+# 图像与归档
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.webp binary
+*.pdf  binary
+*.zip  binary
+*.tar  binary
+*.gz   binary
+*.tgz  binary
+
+# SVG 按文本处理，便于 review 时看 diff
+*.svg text eol=lf
