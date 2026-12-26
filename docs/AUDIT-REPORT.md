@@ -323,3 +323,46 @@ node ops-coverage/check-js-ranges.mjs    # rows 275 + PASS（只校已有行，�
 同一次比对还查出更严重的一处：`check.mjs` 只校验台账的路径集合，从不校验 `lines` 列是否等于磁盘，于是 `manifest.csv` 里已有 **20 行**数字腐烂（如 `consumer/registry.js` 记 44 行、实际 71 行）。这一列正是「合计行数」与「audited share」的分子分母，写错不会被任何门禁抓住。
 
 修法：两个脚本改用同一个 `countLines()` 口径（末尾无换行仍算一行），`check.mjs` 增加「每行行数必须等于磁盘」的校验，并做了反向验证——把 `cli/doctor.js` 故意写成 519，`check.mjs` 立刻报 `cli/doctor.js: manifest says 519 lines, file has 520`，恢复后 PASS。两个台账已按磁盘对齐，JS 合计由 38,866 修正为 **38,876 行**（287 文件）。同时把 `client.js` 在 `manifest.csv` 里遗留的 `partial` 与「未逐行读」改成与 `js-ranges.csv` 一致的 `read`：中段确实读过，两本账不该各说一套。
+
+## 魔数审计（2026-12-26，三路只读子代理 + 主审复核）
+
+范围：`lib/`（286 源文件）、`native/crates/**/*.rs`、`test/**/*.mjs`。判定规则：**同值在多处需要 / 随环境变化 / 改了不会红** 三条之一才算问题；函数内自明常量、协议固定值、许可与版本 pin 不算。
+
+### 已修（带证据）
+
+| 项 | 位置 | 证据 |
+|---|---|---|
+| 常驻路径抄写输出预算 | `lib/shells/resident-bash.js` | 原 `STREAM_CAP = 64_000` 正好等于 `result-budget.js` 的 `2 × INLINE_BUDGET_CHARS`；改为引用 `SHELL_STREAM_CHARS`。提交 `d70fe32f` |
+| 12 个测试内联 `131072` | `test/local/*.mjs` | 改为 `WORKER_OUTPUT_BYTES`（`lib/execution/protocol.js:11`）。提交 `d9b28473`；46 项 44 通过 2 跳过 |
+| 磁盘/内存位表可能被“顺手统一” | `native/crates/ops-index/src/snapshot/format.rs` | Rust 守卫测试 + **JS 侧可执行副本** `test/local/snapshot-flag-parity.test.mjs`（41 行）。挪一位即报 `disk table keeps LOST_FOUND:1`。提交 `df9f204b`、`4b644e9f` |
+
+### 判定为“不该动”（附理由）
+
+- **`2^31-1` 五处**（`shells/constants.js:33`、`shells/persistent-shell.js:169`、`shells/resident-bash.js`、`execution/protocol.js:113`、`execution/resident.js:8`）：三处是 JS `setTimeout` 平台上限、一处是协议校验边界、一处是公开的 bash 超时上限。**数值相同但因果不同**，合并等于断言一个不存在的关系；正解是给平台上限建 leaf 常量，但需新增 `lib/*.js`（台账、导出预算、点名四处联动），收益低于风险，本轮不做。
+- **`600_000` 两处**：帧截止与 worker 超时，语义不同。
+- **`json-digest.js` 的 2 MiB**：与日志轮转同值，但语义是“大对象转摘要”，无共同需求。
+- **`entry.rs:41` 的 `assert!(ENTRY_BYTES == 57)`**：编译期守卫，正确做法。
+- **测试里的 `900000/15000/1200`、`30000/5000`**：对产品默认值的契约断言，产品一改就红。
+
+### 未核实（子代理提出，主审只抽验 6 条）
+
+抽验：**1 条证伪**——子代理称 `ops-files/file.rs` 的 96 KiB 与协议 128 KiB 冲突，实测协议上限是 2 MiB，不成立；其余 5 条属实。
+
+以下只经子代理报告、未经逐条核实，引用前需复核：
+
+- `publication/*`、`ptc/latch-log.js`、`kernel/tool-usage.js` 的 2 MiB 轮转上限各写一遍（4 处）
+- `cli/doctor.js:31,33` 的 512 MiB / 1 GiB 磁盘告警阈值
+- `kernel/call-budget.js:2,3` 的并发度 2 / 排队 8
+- `kernel/result-cache-gc.js:50,51` 的 512 根 / 2000 ms 预算
+- `shells/resident-bash.js:39` 与 `persistent-bash.js:22` 的 10 分钟“坏宿主”TTL
+- `execution/resident-client.js:13` 与 `persistent-shell.js:27` 的 30 分钟空闲退休
+- `native/crates/ops-documents/*` 的 30 秒解析超时 5 处（含 3 处硬编码文案）
+- `ops-index/index/volume.rs:65` 与 `ops-search/lib.rs:299` 的 FILETIME 纪元差两处（类型不同）
+- `ops-search/scan.rs` 的 `WIDTH=16`、`BUDGET_BYTES` 与 `search.rs` 同名不同值
+- `test/local/*` 约 10 处 `setTimeout(20..1200)` 固定等待
+
+### 环境限制（影响本报告可信度）
+
+`cargo test` 在本机无法执行：`link.exe` 被沙箱拒绝（exit 1181），换 vcvars、把 TMP 指进仓库内均无效。Rust 侧结论**只来自 `cargo check --all-targets` 编译通过 + 源码阅读**，没有运行结果；位表那条已用 JS 副本补上可执行证明。
+
+另：`%TEMP%` 间歇不可写（`mkdtemp` EPERM），含临时目录的测试会随机失败——`131072` 那次“4 个测试失败”即此因，非改动本身。跑测试时把 `TEMP`/`TMP` 指到工作区内即可。
