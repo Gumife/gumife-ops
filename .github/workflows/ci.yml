@@ -40,5 +40,18 @@ jobs:
         run: corepack enable
       - name: Install JS dev dependencies
         run: pnpm install --no-frozen-lockfile --config.dangerouslyAllowAllBuilds=true
+      # The payload is not committed any more, so a checkout has none and every suite that
+      # drives the real worker would fail here for the right reason at the wrong time. Stage
+      # one exactly as the release does.
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Stage the payload the suites read
+        shell: pwsh
+        run: |
+          cargo build --release --bin dsh-ops-worker --manifest-path native/Cargo.toml
+          $input = Join-Path $env:RUNNER_TEMP 'payload'
+          $target = Join-Path $input 'win32-x64'
+          New-Item -ItemType Directory -Force -Path $target | Out-Null
+          Copy-Item 'native/target/release/dsh-ops-worker.exe' (Join-Path $target 'dsh-ops-worker.exe') -Force
+          node bin/native-runtime.mjs stage --input $input --platform win32-x64
       - name: Local test suite
         run: node scripts/test-local.mjs

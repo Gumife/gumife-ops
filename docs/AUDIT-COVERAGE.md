@@ -1960,3 +1960,5 @@ const f = await tools.ops_grep({ path: dir, pattern: 'nextOffset', outputMode: '
 - `test/local/provenance-receipts.test.mjs`（58 行，read）
 - `test/local/changelog-version.test.mjs`（26 行，read）
 - `test/local/snapshot-flag-parity.test.mjs`（41 行，read）
+- `bin/zip.mjs`（148 行，read）
+- `test/local/archive-roundtrip.test.mjs`（49 行，read）
