@@ -65,7 +65,13 @@ for (const target of targets) {
   const directory = path.join(root,'runtime',target), destination = path.join(directory,name)
   if (command === 'stage') {
     const input = path.resolve(values.input ?? path.join(PACKAGE_ROOT,'native','target','release'))
-    const source = values.platform ? path.join(input,name) : path.join(input,target,name)
+    // Two layouts are accepted for one target: the documented <input>/<target>/<name>, and a flat
+    // <input>/<name> for a caller that already knows which target it built. The documented one is
+    // tried first, because that is what the error message promises and what a build directory
+    // produced by one command per platform looks like.
+    const source = values.platform
+        ? [path.join(input,target,name), path.join(input,name)].find(candidate => fs.existsSync(candidate)) ?? path.join(input,target,name)
+        : path.join(input,target,name)
     if (!fs.existsSync(source)) throw Error(`Missing target build: ${source}. Build it on that target with npm run build:ptc, or pass --input <dir> laid out as <input>/<platform>-<arch>/${name}.`)
     if (!fs.statSync(source).isFile()) throw Error(`Target build is not a regular file: ${source}`)
     fs.mkdirSync(directory,{recursive:true})
