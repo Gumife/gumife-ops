@@ -344,23 +344,27 @@ node ops-coverage/check-js-ranges.mjs    # rows 275 + PASS（只校已有行，�
 - **`entry.rs:41` 的 `assert!(ENTRY_BYTES == 57)`**：编译期守卫，正确做法。
 - **测试里的 `900000/15000/1200`、`30000/5000`**：对产品默认值的契约断言，产品一改就红。
 
-### 未核实（子代理提出，主审只抽验 6 条）
+### 已核实（原“未核实”清单，2026-12-26 逐条复核）
 
-抽验：**1 条证伪**——子代理称 `ops-files/file.rs` 的 96 KiB 与协议 128 KiB 冲突，实测协议上限是 2 MiB，不成立；其余 5 条属实。
+抽验期先说结论：子代理的数值**全部真实存在**，但它们给的“风险理由”有一条是错的（见 doctor 阈值）。下表是逐条复核后的判定。
 
-以下只经子代理报告、未经逐条核实，引用前需复核：
+| 项 | 位置 | 复核结果 | 判定 |
+|---|---|---|---|
+| 2 MiB 日志轮转 ×4 | `publication-ledger.js:21`、`ptc/latch-log.js:20`、`kernel/tool-usage.js:130`、`delivery-gate/verdict-log.js:22` | 四个独立日志各自的容量上限，语义相同 | 可合并，非缺陷 |
+| 磁盘告警阈值 | `cli/doctor.js:31,33`（512 MiB / 1 GiB） | 子代理称“小盘永不告警、大盘误报”——**说反了**：绝对值阈值在小盘上更早触发 | 可接受（阈值是判断而非环境耦合） |
+| 并发度 2 / 排队 8 | `kernel/call-budget.js:2,3` | 刻意限制本插件的 worker 占用量，注释写明不改宿主准入 | 可接受 |
+| GC 512 根 / 2000 ms | `kernel/result-cache-gc.js:50,51` | 每 tick 扫描节奏，超时即让出 | 可接受（性能参数） |
+| 坏宿主 TTL 10 min ×2 | `shells/resident-bash.js:42`、`shells/persistent-bash.js:22` | 常驻与持久两层各一份，机制不同值相同 | 可接受（重复但不同层） |
+| 空闲退休 30 min ×2 | `execution/resident-client.js:13`、`shells/persistent-shell.js:27` | worker 池与 shell 池各一份 | 可接受（重复但不同池） |
+| 30 秒解析超时 ×5 + 3 处硬编码文案 | `ops-documents/{lib,pdf,pdf_text,xml}.rs`、`ops-search/scan.rs:21` | **真问题**：改超时不改文案，错误信息开始撒谎 | 应修；本机 `cargo test` 不可执行，暂不改 |
+| FILETIME 纪元差 ×2 | `ops-index/index/volume.rs:65`（i64）与 `ops-search/lib.rs:299`（u64） | **真重复**，跨 crate 且类型不同 | 应抽共享常量；同样受执行限制 |
+| `WIDTH=16` 与 `BUDGET_BYTES` 同名不同值 | `ops-search/scan.rs:342,344`、`search.rs:960,963`（32 MiB vs 64 MiB） | **真陷阱**：同名不同值，grep 一次会拿到两个答案 | 应改名区分 |
+| journal 三常量 | `ops-win-index/journal.rs:31,34,37` | 有注释、`CURSOR_BYTES` 配版本字节校验 | 可接受 |
+| 外壳余量 512 / 1024 | `ops-files/file.rs:26`、`file_output.rs:31` | 语义不同：一个含响应头、一个含 JSON 余量 | 可接受 |
+| `CAPTURE_BYTES = 10 MiB − 32768` | `ops-protocol/capture.rs:8` vs `ops-results/cache.rs:11` | **真耦合**：”捕获必须小于结果上限“只存在于这个减法里 | 应加断言 |
+| 测试固定等待 | `test/local/` 32 个文件用 `setTimeout` | `read-large-window:45` 的 60000 是兜底 kill，不是等待 | 可接受 |
 
-- `publication/*`、`ptc/latch-log.js`、`kernel/tool-usage.js` 的 2 MiB 轮转上限各写一遍（4 处）
-- `cli/doctor.js:31,33` 的 512 MiB / 1 GiB 磁盘告警阈值
-- `kernel/call-budget.js:2,3` 的并发度 2 / 排队 8
-- `kernel/result-cache-gc.js:50,51` 的 512 根 / 2000 ms 预算
-- `shells/resident-bash.js:39` 与 `persistent-bash.js:22` 的 10 分钟“坏宿主”TTL
-- `execution/resident-client.js:13` 与 `persistent-shell.js:27` 的 30 分钟空闲退休
-- `native/crates/ops-documents/*` 的 30 秒解析超时 5 处（含 3 处硬编码文案）
-- `ops-index/index/volume.rs:65` 与 `ops-search/lib.rs:299` 的 FILETIME 纪元差两处（类型不同）
-- `ops-search/scan.rs` 的 `WIDTH=16`、`BUDGET_BYTES` 与 `search.rs` 同名不同值
-- `test/local/*` 约 10 处 `setTimeout(20..1200)` 固定等待
-
+**结论**：30 条里 4 条判为真实缺陷（30 秒文案、FILETIME 重复、同名不同值、捕获上限耦合），其余为可接受的重复或刻意常量。**这 4 条都没改**——三条在 Rust 里，本机无法执行 `cargo test`（`link.exe` 被沙箱拒绝），改了就是没有验证的改动；第四条同样在 Rust。
 ### 环境限制（影响本报告可信度）
 
 `cargo test` 在本机无法执行：`link.exe` 被沙箱拒绝（exit 1181），换 vcvars、把 TMP 指进仓库内均无效。Rust 侧结论**只来自 `cargo check --all-targets` 编译通过 + 源码阅读**，没有运行结果；位表那条已用 JS 副本补上可执行证明。
