@@ -40,17 +40,19 @@
 ```
 node ops-coverage/check.mjs            # 清单 vs 磁盘，打印 audited share
 node ops-coverage/check-js-ranges.mjs  # read 必须覆盖 1..N（含末尾无换行的最后一行）
-node ops-coverage/check-rust.mjs       # 191 文件 / 52,095 行
+node ops-coverage/check-rust.mjs       # 191 文件 / 52,086 行
 node ops-coverage/check-aux.mjs        # 314 文件，且必须在 AUDIT-COVERAGE.md 被点名
 powershell -File verify.ps1            # 交付门：PASS: 11 checks
 ```
 
 全量测试：`cd dsh-gumife-ops && node scripts/test-local.mjs`（1302 项，约 60 秒）。
 
-## 4. 台账纪律（踩过两次，都是静默丢行）
+## 4. 台账纪律（三次事故，每次都从数字开始腐烂）
 
 - **只追加，或按 path 整行替换。绝不读回整个 CSV 再写回**：字节预算会截断读取，写回就少行，而 `check-js-ranges` 当时仍报 PASS（它只校已存在的行）。两次分别丢了 18 和 20 条。
-- `lib/` 文件行数一变，必须同步 `ops-coverage/js-ranges.csv`，否则 `check-js-ranges` 直接 FAIL。算行数用脚本里的 `countLines()`，别用 `wc -l`：末尾无换行的文件会差一行。
+- **行数只有一个口径**：`countLines()` —— 末尾有换行就减一，没有就不减。`wc -l` 和 `split('\n').length - 1` 都会把「末尾无换行」的文件少算一行。2026-12-26 之前 `check-aux` 用的正是后者，于是 74 行的台账与校验**一起错了同一个数**，双方一致、文件不同意。同期 `check-rust` 更严重：它的 count 列从不与磁盘比对，只在 basis 与 count 之间自洽，等于 191 个行数从未被验证过。现在三本台账都由脚本对照磁盘校验。
+- 改完文件行数不要手改台账，跑工作区根的 `node ops-coverage/fix-ledgers.mjs`（先干跑看要改什么），再加 `--apply`。它**只改数字**——`lines` 列与 basis 里的 `read all N lines`、`of N`；增删行、裁区间仍要人做，因为那是「读过什么」的主张，不是算术。
+- `lib/` 文件行数一变，必须同步 `ops-coverage/js-ranges.csv`，否则 `check-js-ranges` 直接 FAIL。
 - `manifest.csv` 的 `lines` 列现在是**会被对磁盘校验**的。历史上它有 20 行腐烂过（`consumer/registry.js` 记 44、实际 71），而那一列正是合计与份额的分子分母。
 - Rust 台账的 source of truth 是 `ops-coverage/build-rust.mjs` 里的 MAP，改它之后按序重建：`node --check ops-coverage/build-rust.mjs` → `node ops-coverage/build-rust.mjs` → `node ops-coverage/gen-rust-ledger.mjs` → `node ops-coverage/check-rust.mjs`。
 - `check-aux` 的文件集合来自 `git ls-files`：**新加的文件必须先 `git add`**，否则台账里那一行会被判成 `stale manifest row`，而文件明明存在。
