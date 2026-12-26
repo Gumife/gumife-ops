@@ -3,14 +3,18 @@
 // re-labelled "DSH execution infrastructure failed": the model was sent to repair the host for a
 // misconfigured root.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { additionalWriteRoots, fileWriteRoots, sessionAnchors } from '../../lib/authority-paths.js';
 
 const SOURCE = readFileSync(new URL('../../lib/authority-paths.js', import.meta.url), 'utf8');
-const sandbox = mkdtempSync(path.join(os.tmpdir(), 'dsh-authority-'));
+// Resolved once, because the product answers with a physical path. On a host whose temporary
+// directory carries an 8.3 short name (a GitHub runner's `RUNNER~1`) the literal spelling and
+// the resolved one differ with no link involved, so an expectation built from the literal
+// spelling fails there while passing anywhere the name is short enough to have no short form.
+const sandbox = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'dsh-authority-')));
 const real = path.join(sandbox, 'granted');
 mkdirSync(real);
 const file = path.join(sandbox, 'a.txt');
