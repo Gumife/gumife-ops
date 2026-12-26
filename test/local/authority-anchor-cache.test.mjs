@@ -35,6 +35,7 @@ console.log('anchor cache: ' + calls + ' realpath call(s) for six resolutions');
 // the cache after its path began pointing elsewhere lets a write land outside the workspace.
 const linkBase = fs.mkdtempSync(join(tmpdir(), 'ops-anchor-refresh-'));
 const linkPath = join(linkBase, 'linked');
+const removeLink = (p) => { try { fs.unlinkSync(p); } catch { try { fs.rmdirSync(p); } catch { } } };
 let linkedRoot = true;
 try {
     fs.mkdirSync(join(linkBase, 'first'));
@@ -47,14 +48,14 @@ if (linkedRoot) {
     try {
         const before = canonicalAnchor(linkPath);
         assert.equal(before, join(fs.realpathSync.native(linkBase), 'first'), 'the anchor starts at the first target');
-        fs.rmSync(linkPath, { recursive: false, force: true });
+        removeLink(linkPath);
         fs.mkdirSync(join(linkBase, 'second'));
         fs.symlinkSync(join(linkBase, 'second'), linkPath, 'junction');
         const after = canonicalAnchor(linkPath);
         assert.equal(after, join(fs.realpathSync.native(linkBase), 'second'), 'an anchor whose path now points elsewhere must be re-resolved');
     }
     finally {
-        try { fs.rmSync(linkPath, { recursive: false, force: true }); } catch { /* junction */ }
+        try { removeLink(linkPath); } catch { /* junction */ }
         fs.rmSync(linkBase, { recursive: true, force: true });
     }
 }
