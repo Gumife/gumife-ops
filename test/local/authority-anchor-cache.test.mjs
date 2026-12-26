@@ -2,6 +2,7 @@
 /// file call re-resolved with `realpathSync`. They are cached now, so a repeated call does not
 /// touch the filesystem again.
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,7 +15,9 @@ fs.realpathSync.native = (...args) => {
     calls += 1;
     return native.apply(real, args);
 };
-const anchor = 'E:/deepseek-workspace';
+const REPO_ROOT = path.resolve(new URL('../../', import.meta.url).pathname.replace(/^\//, ''));
+const WORKSPACE_ROOT = path.dirname(REPO_ROOT);
+const anchor = WORKSPACE_ROOT;
 const first = canonicalAnchor(anchor);
 const afterFirst = calls;
 assert.ok(afterFirst >= 1, 'the first call resolves the anchor');

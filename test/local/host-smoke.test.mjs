@@ -56,9 +56,9 @@ function baseOptions(spawn) {
     return {
         spawn,
         binary: "E:/fake/worker.exe",
-        cwd: "E:/deepseek-workspace/dsh-ops-local",
-        root: "E:/deepseek-workspace/dsh-ops-local",
-        target: "E:/deepseek-workspace/dsh-ops-local/package.json",
+        cwd: "E:/fake/repo",
+        root: "E:/fake/repo",
+        target: "E:/fake/repo/package.json",
     };
 }
 

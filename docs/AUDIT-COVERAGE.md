@@ -1858,7 +1858,8 @@ const f = await tools.ops_grep({ path: dir, pattern: 'nextOffset', outputMode: '
 - `test/local/read-large-window.test.mjs`（82 行，read）
 - `test/local/read-resume-advances.test.mjs`（72 行，read）
 - `test/local/read-spill.test.mjs`（126 行，read）
-- `test/local/read-utf16.test.mjs`（83 行，read）
+- `test/local/read-utf16.test.mjs`（88 行，read）
+- `test/local/repo-machine-paths.test.mjs`（33 行，read）
 - `test/local/replacement-restrict.test.mjs`（57 行，read）
 - `test/local/resident-bash-fallback.test.mjs`（152 行，read）
 - `test/local/resident-burst.test.mjs`（85 行，read）

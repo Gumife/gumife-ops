@@ -10,7 +10,7 @@ const win32 = process.platform === "win32";
 const live = win32 && process.env.DSH_OPS_TEST_INTEGRITY === "1";
 
 test('a missing image is unknown with a reason, never reported as Medium', { skip: !live && 'set DSH_OPS_TEST_INTEGRITY=1' }, () => {
-    const report = bashIntegrityReport('E:/deepseek-workspace/no-such-image-' + String(Date.now()) + '.exe');
+    const report = bashIntegrityReport('E:/fake/no-such-image-' + String(Date.now()) + '.exe');
     const image = report.entries.find((entry) => entry.role === "image");
     assert.ok(image, "the requested image must appear in the report");
     assert.equal(image.label, "unknown");

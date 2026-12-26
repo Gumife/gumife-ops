@@ -4,6 +4,7 @@
 /// `realpath` calls per check), and the canonical form of the checked path was recomputed
 /// every time even though an agent re-tests the same handful of paths continuously.
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,7 +19,8 @@ fs.realpathSync.native = (...args) => {
 };
 
 const home = 'C:/Users/memo-path';
-const root = 'E:/deepseek-workspace/dsh-ops-local/';
+const REPO_ROOT = path.resolve(new URL('../../', import.meta.url).pathname.replace(/^\//, ''));
+const root = REPO_ROOT + '/';
 credentialRoots({ home, env: {} });
 
 // Distinct paths: each check canonicalises its own target once, never the location list.
