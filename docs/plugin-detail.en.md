@@ -1,4 +1,4 @@
-# dsh-ops-local
+# dsh-gumife-ops
 
 Local build of the OPS toolset. To solve real problems in AI file operations — wrong edits, retry loops, always-resident tool schemas and hard-to-audit calls — it adds bounded, compact, auditable `ops_*` tools and optionally hides some official tools. Token savings are an outcome of solving those problems, not the goal itself. Small change surface and low intrusion, so it stays broadly compatible with other plugins.
 

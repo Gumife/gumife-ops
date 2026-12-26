@@ -12,8 +12,8 @@ diagnostics, while external Native plugins may use the [provider contract](exter
 | --- | --- | --- | --- |
 | `dsh-ops` | Single-row bundle: built-in Standard/Cordis Native tools, PTC typed APIs, Minimal dynamic surface, and optional custom consumers | On | Depends on the selected preset and presentation |
 | `dsh-ops/panel` | Legacy entry retained for old profiles; use `panel.enabled` in the merged row | Off | None; see the [configuration reference](configuration-reference.md) |
-| `dsh-ops-local/tui` | Legacy entry retained for old profiles (they name it `dsh-ops/tui`); use `tui.enabled` in the merged row | Off | None; see the [sidebar guide](tui-panel.md) |
-| `dsh-ops-local/delivery-gate` | Local-branch only: an end-of-turn delivery gate (runs the acceptance scripts, re-steers once on failure). New configuration uses `delivery-gate.enabled` in the merged row | Off | None; see [Delivery gate](delivery-gate.md) |
+| `dsh-gumife-ops/tui` | Legacy entry retained for old profiles (they name it `dsh-ops/tui`); use `tui.enabled` in the merged row | Off | None; see the [sidebar guide](tui-panel.md) |
+| `dsh-gumife-ops/delivery-gate` | Local-branch only: an end-of-turn delivery gate (runs the acceptance scripts, re-steers once on failure). New configuration uses `delivery-gate.enabled` in the merged row | Off | None; see [Delivery gate](delivery-gate.md) |
 
 The `dsh-ops` row owns built-in and explicitly configured consumer plans. Native discovery and the PTC SDK loader are independent publication choices; file replacement and host-shell hiding are independent masks. Legacy entries remain only so old profiles can load; new configuration belongs to the single row. The former
 `dsh-ops/shell`, `dsh-ops/file`, `dsh-ops/ptc` and `dsh-ops/hide-official` modules remain as

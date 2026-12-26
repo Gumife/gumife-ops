@@ -1,6 +1,6 @@
 # 维护手册
 
-这座插件是活体：`~/.dsh/profiles/desktop/node_modules/dsh-ops-local` 是指向本目录的 `link:`。改名、移动、归档都会当场断链。
+这座插件是活体：`~/.dsh/profiles/desktop/node_modules/dsh-gumife-ops` 是指向本目录的 `link:`。改名、移动、归档都会当场断链。
 
 ## 1. 东西都在哪
 

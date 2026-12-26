@@ -19,7 +19,7 @@
  *
  * `tsc` is not a dependency of this package: the script uses `$TSC` or the `tsc` on
  * PATH and fails loudly when neither is usable.
- * @module dsh-ops-local/bin/build-client
+ * @module dsh-gumife-ops/bin/build-client
  */
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';

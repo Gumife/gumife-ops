@@ -24,7 +24,7 @@ const build = path.join(scripts, 'build.mjs')
 if (!existsSync(build)) {
     if (existsSync(scripts))
         console.error([
-            'dsh-ops-local: this checkout has no scripts/build.mjs, so nothing is rebuilt.',
+            'dsh-gumife-ops: this checkout has no scripts/build.mjs, so nothing is rebuilt.',
             'The tarball carries lib/ exactly as it sits on disk; the client bundle is frozen',
             'and cannot be regenerated here (FORK-NOTES.md). The gates for a payload leaving',
             'this way are `npm run verify:release` and `npm run check:client`.',

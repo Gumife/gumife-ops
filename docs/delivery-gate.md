@@ -6,7 +6,7 @@ failure instead of letting it report success. It is disabled by default: a profi
 that installs the bundle and never arms the section registers no listener and no
 prompt text.
 
-Turn it on from the row's own page: **Plugins → dsh-ops-local → the Other
+Turn it on from the row's own page: **Plugins → dsh-gumife-ops → the Other
 card → Delivery gate**, or set `enabled: true` in the YAML above. Everything
 except the switch is YAML-only.
 
