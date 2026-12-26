@@ -2,7 +2,7 @@
 // named ways and always promises; a missing root used to escape as a synchronous throw.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { prepareWorkspace } from '../../lib/workspace-preparation.js';
@@ -33,6 +33,20 @@ test('a missing root rejects instead of throwing before the promise exists', asy
     }, 'the refusal escaped as a synchronous throw');
     await assert.rejects(returned, /cannot be resolved \(ENOENT\)/u);
     assert.equal(calls, 0);
+});
+
+test('a root below a directory that has an 8.3 short name is not a junction', async () => {
+    // `PROGRA~1` is the short spelling of `Program Files`. A path below it resolves to a
+    // different literal ancestor while nothing is redirected: the child's own name is
+    // unchanged, so only the ancestor's spelling differs. Judging that difference at the
+    // child level refused every root under such an ancestor, which is what a GitHub Actions
+    // runner's `RUNNER~1` temporary directory is.
+    const shortRoot = 'C:\\PROGRA~1\\Git';
+    if (!existsSync(shortRoot))
+        return;
+    let calls = 0;
+    await prepareWorkspace({ mode: 'workspace-write', workspaceRoot: shortRoot }, { platform: 'win32', run: async () => { calls += 1; } });
+    assert.equal(calls, 1, 'the root was refused, so the preparation never ran');
 });
 
 test('a root reached through a junction is refused, and the script never runs', async () => {

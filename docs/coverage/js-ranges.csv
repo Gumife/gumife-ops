@@ -250,7 +250,7 @@ lib/client/locales.js,182,read,1-182
 lib/client/row-form.js,114,read,1-114
 lib/client/row-schema.js,291,read,1-291
 lib/index.js,177,read,1-177
-lib/workspace-preparation.js,202,read,1-202
+lib/workspace-preparation.js,210,read,1-210
 lib/config-updates.js,244,read,1-244
 lib/bash-pe.js,51,read,1-51
 lib/client.js,1500,read,1-1500
