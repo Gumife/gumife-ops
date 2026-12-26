@@ -3,7 +3,7 @@
 // unchanged. A stored zip with the UTF-8 flag and a plain ustar header are the whole contract.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { execFileSync } from 'node:child_process';
+import { gunzipSync } from 'node:zlib';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -28,15 +28,23 @@ test('a zip written here reads back with its names, bytes and empty file intact'
     assert.equal(readFileSync(path.join(back, 'locale', 'empty.json')).length, 0);
 });
 
-test('the tar half lists every entry under the name it was given', () => {
+test('the tar half carries every name back, read without trusting a platform tar', () => {
     const dir = scratch(), out = path.join(dir, 'a.tar.gz');
     assert.equal(writeTarGz(entries, out), 3);
-    const listed = execFileSync('tar', ['-tzf', out], { encoding: 'utf8' }).split(/\r?\n/u).filter(Boolean);
-    assert.equal(listed.length, 3);
-    assert.ok(listed.includes('runtime/win32-x64/dsh-ops-worker.exe'), listed.join(','));
-    assert.ok(listed.includes('locale/empty.json'), listed.join(','));
-    // The Chinese name is asserted through a byte count: some tar builds re-encode it for display.
-    assert.equal(Buffer.byteLength(listed.find(n => n.startsWith('docs/')), 'utf8'), Buffer.byteLength('docs/升级与卸载.md', 'utf8'));
+    // A tar that decodes names into the console page would make this assertion a statement about
+    // the runner, not about the archive: on a runner the platform tar reported the Chinese entry
+    // differently from this machine while the bytes were identical. The header is read here.
+    const block = gunzipSync(readFileSync(out));
+    const names = [];
+    for (let offset = 0; offset + 512 <= block.length;) {
+        const name = block.subarray(offset, offset + 100).toString('utf8').replace(/\u0000[\s\S]*$/u, '');
+        if (!name)
+            break;
+        names.push(name);
+        const size = parseInt(block.subarray(offset + 124, offset + 136).toString('utf8').replace(/\u0000[\s\S]*$/u, '').trim() || '0', 8);
+        offset += 512 + Math.ceil(size / 512) * 512;
+    }
+    assert.deepEqual(names, entries.map((e) => e.name));
 });
 
 test('collect walks a tree and can exclude a subtree', () => {
