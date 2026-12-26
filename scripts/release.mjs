@@ -99,6 +99,14 @@ const staged = run(process.execPath, ['bin/native-runtime.mjs', 'check', '--stag
 if (staged.status !== 0) die('payload', (staged.stderr || staged.stdout).trim().split('\n').slice(-4).join('\n        '), 'scripts/build-native-worker.sh install')
 ok('payload', 'staged receipts match the bytes on disk')
 
+// The notes are a file in the repository, not a paragraph retyped into the web form.
+// Written that way they are reviewable before publishing and identical to what the
+// workflow will upload.
+const notesFile = path.join(ROOT, 'docs', 'releases', 'v' + pkg.version + '.md')
+if (!fs.existsSync(notesFile))
+    die('release notes', 'no notes for v' + pkg.version + ' at docs/releases/v' + pkg.version + '.md', 'write them first; the publish workflow uploads this file')
+ok('release notes', 'docs/releases/v' + pkg.version + '.md')
+
 if (dryRun) {
     console.log('');
     console.log('dry run: skipping pack, unpack and upload')

@@ -1,0 +1,54 @@
+name: Publish release
+
+# Publishing by hand depends on this machine's network, which sits behind a hosts
+# entry that points api.github.com at 127.0.0.1 and a TLS layer that fails
+# revocation checks; both have broken gh here. The runner has neither problem.
+#
+# The payload is deliberately NOT rebuilt on the runner: release.mjs packs from
+# HEAD, and a binary built here would not be in HEAD. Build and commit the payload
+# locally (scripts/build-native-worker.sh install), then dispatch this.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Enable pnpm
+        run: corepack enable
+
+      - name: Install JS dev dependencies
+        run: pnpm install --no-frozen-lockfile --config.dangerouslyAllowAllBuilds=true
+
+      # Non-dry-run on purpose: this refuses an already-published version, which is
+      # the whole point, and it prints the digests the notes must carry.
+      - name: Check, pack, and run the archive
+        run: node scripts/release.mjs --out "${{ runner.temp }}"
+
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tmp = "${{ runner.temp }}"
+          $assets = @(
+            (Join-Path $tmp "dsh-gumife-ops-$version.zip"),
+            (Join-Path $tmp "dsh-gumife-ops-$version.tar.gz")
+          )
+          foreach ($asset in $assets) {
+            if (-not (Test-Path -LiteralPath $asset)) { throw "missing asset: $asset" }
+          }
+          # --prerelease: the package has only ever run on one platform, and saying
+          # 'latest' about it would claim more than that.
+          gh release create "v$version" @assets --notes-file "docs/releases/v$version.md" --prerelease

@@ -1,8 +1,7 @@
 name: CI (Windows x64)
 
-# Only Windows: the other three payloads are upstream prebuilds that this machine
-# cannot rebuild or execute, and a green check that never ran them would say more
-# than it knows.
+# Only Windows: the other platform payloads were removed from the package, and a
+# matrix that never ran them would say more than it knows.
 on:
   push:
     branches: [main]
@@ -16,15 +15,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Node 24, not 22: @deepseek-ai/dsh declares >=24.9.0 and pnpm reports the
+      # mismatch on every install when it is not met.
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Enable pnpm
         run: corepack enable
 
+      # pnpm 11 refuses to finish when a dependency has build scripts it did not
+      # approve (ERR_PNPM_IGNORED_BUILDS). The ones here are DSH's own dev
+      # dependencies -- koffi, node-pty, protobufjs -- whose scripts compile or
+      # unpack native code the test carriers load.
       - name: Install JS dev dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --no-frozen-lockfile --config.dangerouslyAllowAllBuilds=true
 
       - name: Local test suite
         run: node scripts/test-local.mjs
