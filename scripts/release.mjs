@@ -20,6 +20,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { collect, writeTarGz, writeZip } from '../bin/zip.mjs'
 import { fileURLToPath } from 'node:url'
 import { extractZip } from '../bin/unzip.mjs'
 import { parseArgs } from 'node:util'
@@ -101,7 +102,13 @@ if (closure.status !== 0) {
 }
 ok('check-release', 'scope, components and dependencies agree')
 
-// 5. The payload on disk must match its receipt, which step 3 just proved current.
+// 5. The payload on disk must match its receipt, which step 3 just proved current. A checkout
+// carries no payload: the bytes are built or downloaded and never committed, because they are
+// 166 MB of other people's binaries and would make every clone pay for them. Publishing
+// therefore happens where a payload exists -- CI stages one, and so does a local build.
+if (!fs.existsSync(path.join(ROOT, 'runtime')))
+    die('payload', 'this checkout carries no runtime/',
+        'node bin/native-runtime.mjs stage --input <dir> --platform win32-x64 first, or publish from the workflow');
 const staged = run(process.execPath, ['bin/native-runtime.mjs', 'check', '--staged'])
 if (staged.status !== 0) die('payload', (staged.stderr || staged.stdout).trim().split('\n').slice(-4).join('\n        '), 'scripts/build-native-worker.sh install')
 ok('payload', 'staged receipts match the bytes on disk')
@@ -120,15 +127,26 @@ if (dryRun) {
     process.exit(0)
 }
 
-// 6. Pack from HEAD, excluding the payload the archive must not carry. tar -czf
-// against the working directory fails on the Chinese documentation filenames.
+// 6. Pack what is on disk. HEAD stopped describing the release once the payload moved out of
+// git: it is built or downloaded, never committed, because it is 166 MB of other people's
+// binaries. `package.json` names the set either way, so the archive and the npm tarball agree
+// about what ships, and `git archive` (which can only see tracked files) is no longer used.
 fs.mkdirSync(outDir, { recursive: true })
+const whitelist = pkg.files.filter((entry) => !entry.startsWith('!'))
+const denied = pkg.files.filter((entry) => entry.startsWith('!')).map((entry) => entry.slice(1))
+const under = (rel, base) => rel === base || rel.startsWith(base.replace(/\/$/, '') + '/')
+const entries = collect(ROOT, {
+    include: (rel) => !denied.some((deny) => under(rel, deny)) && whitelist.some((want) => under(rel, want)),
+    exclude: (rel) => /(^|\/)(\.git|node_modules|target)(\/|$)/u.test(rel) || /\.(bak-|old-)/u.test(rel),
+})
+if (entries.length === 0)
+    die('pack contents', 'the whitelist matched no files, so the archive would be empty')
 const archives = []
-for (const [format, ext] of [['zip', 'zip'], ['tar.gz', 'tar.gz']]) {
+for (const ext of ['zip', 'tar.gz']) {
     const file = path.join(outDir, pkg.name + '-' + pkg.version + '.' + ext)
     fs.rmSync(file, { force: true })
-    const r = run('git', ['archive', '--format=' + format, '--prefix=' + pkg.name + '/', '-o', file, 'HEAD', '--', '.', ':(exclude)runtime/win32-x64/niubash'])
-    if (r.status !== 0) die('pack ' + ext, (r.stderr || r.stdout).trim())
+    if (ext === 'zip') writeZip(entries, file)
+    else writeTarGz(entries, file)
     const bytes = fs.statSync(file).size
     archives.push({ file, ext, bytes, sha: sha256(file) })
     ok('pack ' + ext, mb(bytes) + ' ' + path.basename(file))

@@ -5,6 +5,10 @@ node_modules/
 native/target/
 
 # Rebuild backups of the native payload: the receipt describes the shipped bytes, not these.
+# The payload is built or downloaded, never committed: 166 MB of other people's binaries
+# that every clone would otherwise pay for. `package.json` names what ships, the release
+# packs what is on disk, and a checkout stages a payload before it can publish.
+runtime/
 runtime/**/*.old-*
 
 # pnpm writes this on install; the repository ships without one on purpose (it would pin the 751 transitive packages DSH itself already resolves).
