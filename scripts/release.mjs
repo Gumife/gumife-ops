@@ -21,7 +21,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { extractZip } from './unzip.mjs'
+import { extractZip } from '../bin/unzip.mjs'
 import { parseArgs } from 'node:util'
 import { workRoot } from './suite-temp.mjs'
 
