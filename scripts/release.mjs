@@ -136,7 +136,11 @@ const whitelist = pkg.files.filter((entry) => !entry.startsWith('!'))
 const denied = pkg.files.filter((entry) => entry.startsWith('!')).map((entry) => entry.slice(1))
 const under = (rel, base) => rel === base || rel.startsWith(base.replace(/\/$/, '') + '/')
 const entries = collect(ROOT, {
-    include: (rel) => !denied.some((deny) => under(rel, deny)) && whitelist.some((want) => under(rel, want)),
+    // `package.json` is implied: npm always carries it, and it is not listed in `files`. Without
+    // this the archive unpacked into a tree with no manifest, which the check below reported as
+    // "found bin, catalogs, docs" and nothing else.
+    include: (rel) => rel === 'package.json'
+        || (!denied.some((deny) => under(rel, deny)) && whitelist.some((want) => under(rel, want))),
     exclude: (rel) => /(^|\/)(\.git|node_modules|target)(\/|$)/u.test(rel) || /\.(bak-|old-)/u.test(rel),
 })
 if (entries.length === 0)
