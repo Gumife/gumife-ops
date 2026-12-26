@@ -34,7 +34,7 @@ node ops-coverage/check-aux.mjs        # 306 文件，且必须在 AUDIT-COVERAG
 powershell -File verify.ps1            # 交付门：PASS: 11 checks
 ```
 
-全量测试：`cd dsh-ops-local && node scripts/test-local.mjs`（1296 项，约 50 秒）。
+全量测试：`cd dsh-gumife-ops && node scripts/test-local.mjs`（1296 项，约 50 秒）。
 
 ## 4. 台账纪律（踩过两次，都是静默丢行）
 
@@ -53,7 +53,7 @@ powershell -File verify.ps1            # 交付门：PASS: 11 checks
 
 ## 6. 提交
 
-这个仓库只覆盖 `dsh-ops-local/`。`ops-coverage/` 的四个门禁脚本和 `verify.ps1` 在工作区根，工作区没有 git，**没有版本历史**——改坏了无法回退，改之前先想清楚。
+这个仓库只覆盖 `dsh-gumife-ops/`。`ops-coverage/` 的四个门禁脚本和 `verify.ps1` 在工作区根，工作区没有 git，**没有版本历史**——改坏了无法回退，改之前先想清楚。
 
 ## 6.5 许可义务（唯一会违法的改动面）
 
