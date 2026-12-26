@@ -11,7 +11,7 @@ adapter/dsh/working-directory.js,25,read,directory closed file by file
 authority-paths.js,137,read,read all 137 lines: anchoredPath, symlink-refusing grants, set-compared authority
 bash-ipc-lifecycle.js,250,read,read all 250 lines: lstat link checks, bounded lock with owner probe, leases, idle rule
 bash-ipc.js,805,read,read all 805 lines: sweep child, tree digests, identity, quarantine, reclaim, confinedBash verify
-bash-pe.js,51,read,read all 48 lines: strict PE parse, in-place import rename, proxy .def generation
+bash-pe.js,51,read,read all 51 lines: strict PE parse, in-place import rename, proxy .def generation
 bash-runtime-failure.js,148,read,read all 148 lines: eight staged remedies, duck-typed code, three message shapes
 capabilities/arguments.js,25,read,read all 25 lines: null and empty-optional dropping only
 capabilities/discovery.js,34,read,read all 34 lines: search terms, parameters, output
@@ -117,7 +117,7 @@ execution/read-files.js,35,read,directory closed file by file
 execution/resident-client.js,296,read,directory closed file by file
 execution/resident-health.js,169,read,directory closed file by file
 execution/resident.js,274,read,directory closed file by file
-execution/runtime.js,123,read,directory closed file by file
+execution/runtime.js,125,read,directory closed file by file
 execution/service-spawner.js,20,read,directory closed file by file
 execution/settlement.js,55,read,directory closed file by file
 execution/spawn-trace.js,65,read,directory closed file by file
@@ -134,7 +134,7 @@ kernel/call-budget.js,78,read,read all 78 lines: FIFO lanes, per-permit idempote
 kernel/errors.js,85,read,read all 85 lines: 44-code table, effects-dominate retry advice, the EXIT_CODE exception
 kernel/outcome.js,1,read,1 line, empty export, consumed by declarations only
 kernel/presentation-outcome.js,37,read,all 37 lines: whitelist of counters and flags that may leave
-kernel/result-cache-gc.js,626,read,read all 622 lines: inspection, decision, sweep and pending settlement
+kernel/result-cache-gc.js,626,read,read all 626 lines: inspection, decision, sweep and pending settlement
 kernel/result-cleanup-registry.js,349,read,read all 349 lines: keys, live/owned sets, record write and parse, narrow validation
 kernel/result-lifecycle.js,222,read,read all 222 lines: live guard, nonce per session object, deferred retry, bounded expiry batches
 kernel/result-storage.js,222,read,read all 222 lines: windows cache location, posix private leaf, purge authority, three verify-before-use points
@@ -198,10 +198,10 @@ prompt-injection/types.js,11,read,read all 11 lines: the provider error type
 ptc/batching-guidance.js,692,read,full 692-line pass
 ptc/budget.js,27,read,read all 27 lines
 ptc/compression-fold.js,84,read,full 83-line pass
-ptc/config.js,57,read,read all 56 lines
-ptc/disclosure.js,30,read,read all 29 lines
+ptc/config.js,57,read,read all 57 lines
+ptc/disclosure.js,30,read,read all 30 lines
 ptc/latch-log.js,97,read,full 96-line pass
-ptc/lesson-latch.js,36,read,read all 35 lines
+ptc/lesson-latch.js,36,read,read all 36 lines
 ptc/missing-api.js,175,read,read all 175 lines: replaced names, program load scan, three exactly-named notices
 ptc/ownership.js,2,read,2 lines
 ptc/quote-check.js,256,read,read all 256 lines: span extraction, bare-name exemption, per-segment comparison, post-execute block
@@ -285,4 +285,4 @@ tui/activity.js,155,read,directory closed file by file
 tui/attention.js,57,read,directory closed file by file
 tui/panel.js,145,read,directory closed file by file
 tui/result.js,58,read,directory closed file by file
-workspace-preparation.js,195,read,read all 195 lines: reparse refusal, PSModulePath scrub, failure classification, PSModulePath scrub, failure classification
+workspace-preparation.js,202,read,read all 202 lines: reparse refusal, PSModulePath scrub, failure classification, PSModulePath scrub, failure classification
