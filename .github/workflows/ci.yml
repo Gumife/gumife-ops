@@ -32,6 +32,18 @@ jobs:
       - name: Install JS dev dependencies
         run: pnpm install --no-frozen-lockfile --config.dangerouslyAllowAllBuilds=true
 
+      # The runner's TEMP is C:\Users\RUNNER~1\..., and an 8.3 short name is a
+      # second spelling of the same directory: realpath returns the long form, so
+      # every assertion that compares a stored path with its resolved form fails
+      # there and passes here. Pointing TEMP at a path with no short form removes
+      # the whole class at once, instead of teaching each module about 8.3.
+      - name: Point TEMP at a path with no short-name form
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path C:\ci-temp | Out-Null
+          Add-Content -Path $env:GITHUB_ENV -Value 'TEMP=C:\ci-temp'
+          Add-Content -Path $env:GITHUB_ENV -Value 'TMP=C:\ci-temp'
+
       - name: Local test suite
         run: node scripts/test-local.mjs
 
