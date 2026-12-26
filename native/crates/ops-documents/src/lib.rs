@@ -1,5 +1,9 @@
 //! Bounded table observations; cells stay strings, and incomplete traversals never invent totals.
 #![forbid(unsafe_code)]
+
+/// One deadline for every document parser: the number in the message is derived from it,
+/// so a changed deadline cannot leave an error that lies about how long it waited.
+pub(crate) const PARSE_DEADLINE_SECS: u64 = 30;
 mod archive;
 mod decode;
 mod docx;
@@ -147,10 +151,10 @@ fn observe(
     let (mut scan_complete, mut output_cut, mut first) = (false, false, true);
     let mut failure = None;
     loop {
-        if started.elapsed() >= Duration::from_secs(30) {
+        if started.elapsed() >= Duration::from_secs(PARSE_DEADLINE_SECS) {
             failure = Some(Failure::new(
                 "DEADLINE_EXCEEDED",
-                "Table scan reached its 30-second deadline",
+                format!("Table scan reached its {PARSE_DEADLINE_SECS}-second deadline"),
             ));
             break;
         }

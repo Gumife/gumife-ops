@@ -9,6 +9,11 @@ use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::time::{Duration, SystemTime};
 pub const MAX_RESULT_BYTES: usize = 10 * 1024 * 1024;
+
+// The pre-display capture must stay below the ceiling this cache enforces, or the cache
+// truncates what the operator was already shown. That ordering lived only in the
+// subtraction inside capture.rs; a compile error is the honest place for it.
+const _: () = assert!(ops_protocol::capture::CAPTURE_BYTES < MAX_RESULT_BYTES);
 pub const MAX_SESSION_BYTES: u64 = 100 * 1024 * 1024;
 const MAX_ENTRIES: usize = 4096;
 

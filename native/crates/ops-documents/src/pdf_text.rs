@@ -7,10 +7,10 @@ use ops_protocol::{Failure, Result};
 use std::time::{Duration, Instant};
 pub const MAX_TEXT: usize = 1024 * 1024;
 pub fn deadline(started: Instant) -> Result<()> {
-    if started.elapsed() >= Duration::from_secs(30) {
+    if started.elapsed() >= Duration::from_secs(crate::PARSE_DEADLINE_SECS) {
         return Err(Failure::new(
             "DEADLINE_EXCEEDED",
-            "PDF reading reached its 30-second deadline",
+            format!("PDF reading reached its {}-second deadline", crate::PARSE_DEADLINE_SECS),
         ));
     }
     Ok(())

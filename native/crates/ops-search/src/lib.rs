@@ -296,7 +296,8 @@ impl EntryAttributes {
     /// The system counts 100 ns ticks from 1601, which is the same instant cap-std's
     /// `modified()` reports, so a stamp built from this equals one built from the handle.
     pub fn mtime_ns(&self) -> Option<u128> {
-        const EPOCH_DIFFERENCE_TICKS: u64 = 116_444_736_000_000_000;
+        // One source, not two: the same 1601-to-1970 constant is shared with the index.
+        const EPOCH_DIFFERENCE_TICKS: u64 = ops_index::index::volume::FILETIME_UNIX_EPOCH_TICKS as u64;
         self.mtime_ticks
             .checked_sub(EPOCH_DIFFERENCE_TICKS)
             .map(|ticks| u128::from(ticks) * 100)

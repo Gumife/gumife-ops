@@ -87,10 +87,10 @@ pub fn walk(
     reader.resolver_mut().set_max_namespace_bindings(512);
     let (mut depth, mut roots, mut declaration, mut events) = (0usize, 0usize, false, 0usize);
     loop {
-        if started.elapsed() > Duration::from_secs(30) {
+        if started.elapsed() > Duration::from_secs(crate::PARSE_DEADLINE_SECS) {
             return Err(Failure::new(
                 "DEADLINE_EXCEEDED",
-                "Document parse reached its 30-second deadline",
+                format!("Document parse reached its {}-second deadline", crate::PARSE_DEADLINE_SECS),
             ));
         }
         let event = reader
