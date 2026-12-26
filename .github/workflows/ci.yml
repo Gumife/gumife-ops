@@ -55,7 +55,8 @@ jobs:
         run: |
           for name in execution-root-mode credential-roots pending-scratch-gone spill-retention-sweep; do
             echo "=== $name"
-            # The spec reporter prints only the file name when a suite throws while it loads,
-          # which is exactly the shape of the runner-only failures; TAP keeps the error.
-          node --test --test-reporter=tap "test/local/$name.test.mjs" 2>&1 | tail -40 || true
+            # Neither reporter expands a suite that throws while it loads: both print the file
+          # name and 'test failed'. Running the file directly hands the thrown value to the
+          # process, which is the only form that survives an import-time failure.
+          node "test/local/$name.test.mjs" 2>&1 | tail -40 || true
           done
