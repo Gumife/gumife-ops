@@ -1951,3 +1951,4 @@ const f = await tools.ops_grep({ path: dir, pattern: 'nextOffset', outputMode: '
 - `test/local/write-refusals.test.mjs`（123 行，read）
 - `test/local/wsl-worker-fallback.test.mjs`（126 行，read）
 
+- `test/local/credential-junction-fence.test.mjs`（49 行，read）
