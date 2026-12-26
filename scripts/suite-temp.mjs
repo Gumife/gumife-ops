@@ -6,7 +6,7 @@
  * Shared rather than copied: the suite and the release script both needed the same
  * answer, and a second copy is how the two entry points start disagreeing.
  */
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -20,16 +20,23 @@ const FALLBACK = fileURLToPath(new URL('../native/target/tmp/', import.meta.url)
  * @returns {string} an absolute path that accepts mkdtemp.
  */
 export function workRoot() {
+    let root
     try {
         const probe = mkdtempSync(path.join(tmpdir(), 'dsh-ops-temp-probe-'))
         rmSync(probe, { recursive: true, force: true })
-        return tmpdir()
+        // The resolved spelling, not the configured one. A Windows runner keeps its temp under
+        // `RUNNER~1`, so every path created below it differs from its own resolved form while
+        // nothing is redirected; the suites compare those two spellings and a machine without
+        // 8.3 names never shows it. Handing out the long spelling removes the difference where
+        // it is made instead of teaching every call site about it.
+        root = realpathSync.native(tmpdir())
     }
     catch {
         mkdirSync(FALLBACK, { recursive: true })
-        process.env.TEMP = FALLBACK
-        process.env.TMP = FALLBACK
+        root = FALLBACK
         console.error('temp: system temp is not writable; using ' + FALLBACK)
-        return FALLBACK
     }
+    process.env.TEMP = root
+    process.env.TMP = root
+    return root
 }
