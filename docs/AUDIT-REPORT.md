@@ -387,3 +387,20 @@ node ops-coverage/check-js-ranges.mjs    # rows 275 + PASS（只校已有行，�
 | 捕获上限耦合只存在于减法 | `CAPTURE_BYTES` 改 `pub`，`ops-results/cache.rs` 加 `const _: () = assert!(CAPTURE_BYTES < MAX_RESULT_BYTES)` | 违反即**编译失败**，不靠人记 |
 
 **结果**：`cargo test --workspace` = 27 个测试二进制、**743 passed / 0 failed**。
+
+## 平台范围收窄（2026-12-26）
+
+发布从四平台收到 **Windows x64 一个**。改动面四处，必须同时改，漏一处就出现「仓库自检绿、验收套件红」：
+
+| 位置 | 改成 |
+|---|---|
+| `runtime/` | 只留 `win32-x64/`；`linux-x64`、`darwin-arm64`、`darwin-x64` 三个目录连同二进制与回执删除 |
+| `package.json` | `os: ["win32"]`、`cpu: ["x64"]` |
+| `dsh-plugin.json` | `platforms` 与 `targets` 同步为 `win32` / `win32-x64` |
+| `lib/execution/runtime.js` | `PLATFORMS = ['win32-x64']` ← **最容易漏**，只有验收套件里的 scope 比对会抓到 |
+
+**为什么收窄**：那三份二进制是上游 0.5.7 的预编译产物，本机既不能重建也不能执行。随包发布等于把一个从未运行过的二进制交给下载者，而它出问题时对方既没有源码可查、也没有这份文档可读。收窄后，非 Windows 主机会得到明确的「不支持该宿主机」报错，而不是被安装后发现原生工具不可用。
+
+**代码没有删**：`ops-linux-index` 与 `ops-mac-index` 两个 crate（26 个 `.rs`）仍在 workspace 里，`cargo test --workspace` 照样编译与运行它们。所以上一节「跨平台口径不一致」那条审计发现**仍然有效**——它描述的是源码行为，与发布范围无关。删代码要连同测试、台账、`AUDIT-COVERAGE` 点名一起动，不在本次目的之内。
+
+**连带暴露的缺口**：`PLATFORMS` 那一行漏改时，`check` / `check-js-ranges` / `check-rust` / `check-aux` 四道门禁**全绿**，只有 `verify.ps1` 里的 scope 校验失败。这是「门禁是子集、验收才是交付门」的又一例，已与另外两条同类假象一起写进 `docs/MAINTENANCE.md`。
