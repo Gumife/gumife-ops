@@ -49,5 +49,11 @@ for (const name of ['opsipc.dll', 'opsnt.dll']) if (hash(path.join(ipc, name)) !
 for (const name of ['security.h', 'opsipc.cpp', 'opsnt.cpp']) if (hash(path.join(root, 'native/bash-ipc', name)) !== receipt.sources[name]) throw Error(`IPC source mismatch ${name}; rebuild proxies`)
 if (!sameSet(fs.readdirSync(ipc), ['opsipc.dll', 'opsnt.dll', 'provenance.json'])) throw Error('Unexpected Bash IPC output files')
 const { verifyNiubashTree } = await import('../lib/cli/niubash-payload.js')
-verifyNiubashTree(path.join(runtimeDir, 'win32-x64/niubash'))
-console.log(`Release closure OK: ${pkg.name}@${pkg.version}, ${declared.join(' + ')} + complete Niubash v1.5.0, Bash IPC proxies and matching source.`)
+// The package ships without the Niubash payload: it is 100 MB of third-party binaries and the
+// archive carries it only when someone staged one deliberately. Both shapes are a valid release,
+// so the closure is stated for the shape that exists rather than requiring one of them.
+const bundled = path.join(runtimeDir, 'win32-x64/niubash')
+const payload = fs.existsSync(bundled) ? 'complete Niubash v1.5.0' : 'no bundled Niubash (provision-shells fetches one)'
+if (fs.existsSync(bundled))
+    verifyNiubashTree(bundled)
+console.log(`Release closure OK: ${pkg.name}@${pkg.version}, ${declared.join(' + ')} + ${payload}, Bash IPC proxies and matching source.`)
