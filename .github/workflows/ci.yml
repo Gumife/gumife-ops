@@ -3,10 +3,11 @@ name: CI (Windows x64)
 # Windows only: the linux and darwin payloads are upstream prebuilds this fork cannot
 # rebuild or execute, so a matrix would report a check that never touched them.
 #
-# Rust is the gate here. The Node suite runs on the maintainer's machine and through the
-# pre-push hook; on a runner it still fails on a handful of path-shape and temp-directory
-# assertions, and gating on that would mail a failure for every push. It runs in the
-# publish workflow (which is dispatch-only) where a red suite is worth reading.
+# Both jobs gate. The suite used to fail on a runner for a reason that read like
+# path-shape and temp-directory assertions: a Windows runner has Git, but its PowerShell
+# PATH stops at cmd/, so `bash` was missing, test-local.mjs exited 2 before running a
+# single test, and the only thing reaching the log was a non-zero exit code. Putting
+# Git's bin and usr\bin on PATH first is the whole fix; it is the step at the bottom.
 on:
   push:
     branches: [main]
@@ -56,9 +57,8 @@ jobs:
       - name: Local test suite
         shell: pwsh
         run: |
+          # A Windows runner has Git, but its PowerShell PATH stops at cmd/. The suites
+          # shell out to bash, and test-local.mjs exits 2 before running one test when it
+          # cannot find it. Put the two directories that hold bash.exe on PATH first.
           $env:PATH = "C:\Program Files\Git\usr\bin;C:\Program Files\Git\bin;" + $env:PATH
-          $out = & node scripts/test-local.mjs 2>&1 | Out-String
-          $code = $LASTEXITCODE
-          $bad = ($out -split "`r?`n") | Where-Object { $_ -match 'not ok|AssertionError' } | Select-Object -First 10
-          foreach ($line in $bad) { Write-Host ("::error title=suite-fail::" + $line) }
-          exit $code
+          node scripts/test-local.mjs
