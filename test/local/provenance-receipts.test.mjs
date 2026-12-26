@@ -48,9 +48,14 @@ test('every payload receipt was accepted for the version this package declares',
     // A payload built here names the package version in `version`; a payload built upstream
     // names its own upstream version there and the accepting package in `accepted_for`. Both
     // answer the same question: which package version is this binary valid for.
+    // Either field can answer the question, and which one does depends on where the binary came
+    // from: a build from this tree names the package in `version` and leaves `accepted_for` to the
+    // prebuilt case. Reading only `accepted_for` made a locally built payload stale the moment the
+    // version moved, even though its own `version` already said the right one.
+    const validFor = (receipt) => receipt.version === pkg.version || receipt.accepted_for === pkg.version;
     const stale = found
-        .filter(({ receipt }) => (receipt.accepted_for ?? receipt.version) !== pkg.version)
-        .map(({ target, receipt }) => target + ': valid for ' + JSON.stringify(receipt.accepted_for ?? receipt.version) + ', package ' + pkg.version);
+        .filter(({ receipt }) => !validFor(receipt))
+        .map(({ target, receipt }) => target + ': version ' + JSON.stringify(receipt.version) + ', accepted_for ' + JSON.stringify(receipt.accepted_for) + ', package ' + pkg.version);
     assert.deepEqual(stale, [], 'a receipt accepted for another version refuses to load: ' + stale.join('; '));
 });
 
