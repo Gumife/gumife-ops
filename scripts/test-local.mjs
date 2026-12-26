@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeProbe, probeBash } from "./shell-probe.mjs";
+import { workRoot } from "./suite-temp.mjs";
 import { listSuites, stillPresent } from "./suite-files.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -51,27 +52,9 @@ const started = Date.now();
  * costs more than the remaining seconds it saves. Measured here — serial ~900 s, four-way ~60 s,
  * eight-way 35 s — most of the gain arrives by four.
  */
-// A temp directory this sandbox refuses to write turns every mkdtemp into EPERM, which then
-// reads as a plugin defect. Probe once; fall back to a directory this checkout owns.
-{
-    const os = await import('node:os');
-    const nodePath = await import('node:path');
-    const nodeUrl = await import('node:url');
-    const nodeFs = await import('node:fs');
-    let writable = true;
-    try {
-        const probe = nodeFs.mkdtempSync(nodePath.join(os.tmpdir(), 'dsh-ops-temp-probe-'));
-        nodeFs.rmSync(probe, { recursive: true, force: true });
-    }
-    catch { writable = false; }
-    if (!writable) {
-        const fallback = nodeUrl.fileURLToPath(new URL('../native/target/tmp/', import.meta.url));
-        nodeFs.mkdirSync(fallback, { recursive: true });
-        process.env.TEMP = fallback;
-        process.env.TMP = fallback;
-        console.error('test-local: system temp is not writable; using ' + fallback);
-    }
-}
+// Refuse to report an unwritable system temp as a plugin defect; the probe and the
+// fallback live in scripts/suite-temp.mjs so this script and release.mjs agree.
+workRoot();
 const DEFAULT_CONCURRENCY = Math.min(4, Math.max(2, availableParallelism() - 1));
 const concurrency = process.env.DSH_OPS_TEST_CONCURRENCY;
 const limit = ["--test-concurrency=" + (concurrency !== undefined && /^[1-9][0-9]*$/.test(concurrency) ? concurrency : DEFAULT_CONCURRENCY)];

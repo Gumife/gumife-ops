@@ -22,6 +22,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { workRoot } from './suite-temp.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const { values } = parseArgs({ options: {
@@ -111,8 +112,9 @@ if (listing.includes('niubash/winuxcmd'))
 
 // 7. Unpack and run it. A green pack proves bytes exist, not that they work, and
 // the receipt mismatch that shipped once was only visible from inside the zip.
-const unpacked = fs.mkdtempSync(path.join(os.tmpdir(), 'release-unpack-'))
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'release-home-'))
+const scratch = workRoot()
+const unpacked = fs.mkdtempSync(path.join(scratch, 'release-unpack-'))
+const home = fs.mkdtempSync(path.join(scratch, 'release-home-'))
 try {
     const zip = archives.find((a) => a.ext === 'zip').file
     const expand = process.platform === 'win32'
