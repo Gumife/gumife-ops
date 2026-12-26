@@ -1954,6 +1954,7 @@ const f = await tools.ops_grep({ path: dir, pattern: 'nextOffset', outputMode: '
 - `test/local/wsl-worker-fallback.test.mjs`（126 行，read）
 
 - `test/local/credential-junction-fence.test.mjs`（49 行，read）
+- `scripts/upstream-report.mjs`（59 行，read）
 - `test/local/provenance-receipts.test.mjs`（58 行，read）
 - `test/local/changelog-version.test.mjs`（26 行，read）
 - `test/local/snapshot-flag-parity.test.mjs`（41 行，read）
