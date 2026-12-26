@@ -21,6 +21,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { extractZip } from './unzip.mjs'
 import { parseArgs } from 'node:util'
 import { workRoot } from './suite-temp.mjs'
 
@@ -143,13 +144,16 @@ const unpacked = fs.mkdtempSync(path.join(scratch, 'release-unpack-'))
 const home = fs.mkdtempSync(path.join(scratch, 'release-home-'))
 try {
     const zip = archives.find((a) => a.ext === 'zip').file
-    // Windows PowerShell 5.1 cannot bind the three-argument ExtractToDirectory overload that
-    // -Force needs, so Expand-Archive dies on some runners with a method-binder error. The tar
-    // bundled with Windows (bsdtar) reads a zip and keeps the prefix, with no extra dependency.
-    const expand = process.platform === 'win32'
-        ? run(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', zip, '-C', unpacked])
-        : run('unzip', ['-q', zip, '-d', unpacked])
-    if (expand.status !== 0) die('unpack', (expand.stderr || expand.stdout).trim(), 'POSIX needs unzip; Windows uses its bundled tar.exe')
+    // The archive is opened by bin/unzip.mjs, not by a packaged tool: on a runner the
+    // Windows PowerShell could not bind its ExtractToDirectory overload and the bsdtar it
+    // ships aborted on this repository s non-ASCII file names. A gate that depends on which
+    // unpacker a runner happens to have is not a gate.
+    try {
+        extractZip(zip, unpacked)
+    }
+    catch (error) {
+        die('unpack', error instanceof Error ? error.message : String(error), 'the archive must be readable by bin/unzip.mjs')
+    }
     // A zip expander may or may not keep the prefix `git archive --prefix` writes. This
     // only surfaced on a runner, as ENOENT on package.json with a successful exit status,
     // so probe for the prefix instead of assuming it, and name what was found on failure.
