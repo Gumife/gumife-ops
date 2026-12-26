@@ -5,6 +5,27 @@ All notable changes to this package are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0-local.5] - 2026-12-26
+
+### Changed / 变更
+- **This release ships Windows x64 only.** The linux-x64, darwin-arm64 and darwin-x64 payloads are gone, and `os`, `cpu`, the manifest targets and `PLATFORMS` all say `win32-x64`. They were upstream prebuilds this machine could neither rebuild nor execute, so a package that carried them promised four platforms and had verified one. Installing on another host now fails with a named error instead of loading a worker nobody ever ran.
+- **本次只发 Windows x64。** linux-x64、darwin-arm64、darwin-x64 三份载荷与目录已删除，`os`、`cpu`、清单 targets 与 `PLATFORMS` 统一为 `win32-x64`。它们本来是上游预编译、本机既不能重建也不能执行的产物，随包发放等于承诺四个平台、只验证了一个。其它主机现在得到明确报错，而不是加载一个没人跑过的 worker。
+- `scripts/release.mjs`: one command for the release path -- refuses a dirty tree, checks both manifests, runs the changelog and receipt assertions, then `check-release` and a staged payload check, then packs, unpacks, runs doctor and the worker, prints the digests, and optionally uploads with `gh` and compares what it reads back. `--dry-run` keeps the read-only half for CI.
+- `scripts/release.mjs`：发布流水线一条命令——拒绝脏工作树、核对两处版本、跑 CHANGELOG 与回执断言、跑 `check-release` 与载荷检查、打包、解包、跑 doctor 与 worker、打印摘要，并可 `--upload` 用 `gh` 上传后回读比对。`--dry-run` 只跑只读那半，供 CI 用。
+
+### Fixed / 修复
+- Three guards read a Windows directory junction through `lstat`, which reports a plain directory there: `managedBashInventory` walked through a link it was meant to refuse, the credential fence kept a cached "not a credential path" verdict after a directory became a junction into `.ssh`, and workspace preparation accepted a linked root. All three now compare the resolved path against the literal one.
+- 三处守卫用 `lstat` 判 Windows 目录 junction，而那里它报的是普通目录：`managedBashInventory` 会穿过本该拒绝的链接，凭据围栏在一个目录被换成指向 `.ssh` 的 junction 后仍沿用“不是凭据路径”的旧判定，工作区准备接受了指向别处的根。三处都改为比较解析后的路径与字面路径。
+- The credential path cache is removed rather than repaired: it was keyed on a fingerprint that a junction could not change, and a fence that can go stale is not a fence.
+- 凭据路径缓存直接删除而非修补：它的键是指纹，而 junction 改不动那个指纹；会过期的围栏不算围栏。
+- Two environment refusals were being reported as plugin defects. A child `npm` that cannot write its cache now skips the packaging test with its reason, and an unwritable system temp falls back to a directory the checkout owns (`scripts/suite-temp.mjs`, shared so the suite and the release script cannot disagree).
+- 两处环境拒绝曾被当成插件缺陷上报。写不了缓存的子进程 `npm` 现在跳过打包测试并说明原因；系统临时目录不可写时回退到仓库自己的目录（`scripts/suite-temp.mjs`，共用而非各写一份）。
+- `test/local/provenance-receipts.test.mjs`: every payload receipt must name the package version it is accepted for. The first `0.6.0-local.4` archive shipped with receipts saying `.3`, which nothing in the repository could see; it only surfaced as a load failure on an installer's machine.
+- `test/local/provenance-receipts.test.mjs`：每份载荷回执必须写明它所接受的包版本。首个 `0.6.0-local.4` 归档的回执写着 `.3`，仓库里没有任何检查看得见；它只会在别人的机器上表现为加载失败。
+
+### Removed / 移除
+- `runtime/linux-x64`, `runtime/darwin-arm64`, `runtime/darwin-x64`. The `ops-linux-index` and `ops-mac-index` crates stay in the workspace: they are code, they compile, and their audit findings remain valid.
+- `runtime/linux-x64`、`runtime/darwin-arm64`、`runtime/darwin-x64`。`ops-linux-index` 与 `ops-mac-index` 两个 crate 仍留在 workspace：它们是代码、能编译，审计结论也仍然有效。
 ## [0.6.0-local.4] - 2026-12-26
 
 ### Renamed / 更名

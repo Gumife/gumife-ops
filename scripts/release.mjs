@@ -28,6 +28,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const { values } = parseArgs({ options: {
     'dry-run': { type: 'boolean', default: false },
     'allow-dirty': { type: 'boolean', default: false },
+    'allow-existing-tag': { type: 'boolean', default: false },
     out: { type: 'string' },
     upload: { type: 'boolean', default: false },
 } })
@@ -72,6 +73,17 @@ const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'dsh-plugin.json'), 
 if (manifest.version !== pkg.version)
     die('version', 'package.json says ' + pkg.version + ', dsh-plugin.json says ' + manifest.version, 'edit both')
 ok('version', pkg.version + ' in both manifests')
+
+// 2b. A published tag is immutable in practice: people already downloaded that
+// archive, so shipping different bytes under the same version makes the version
+// number a lie. Checked with gh, and skipped when gh cannot answer.
+if (!values['allow-existing-tag']) {
+    const tag = 'v' + pkg.version
+    const known = run('gh', ['release', 'view', tag, '--repo', 'Gumife/dsh-gumife-ops', '--json', 'tagName'])
+    if (known.status === 0)
+        die('tag ' + tag, 'already published: the archive would change under a version people have downloaded', 'bump the version, add its changelog section, and accept the payload receipts for it')
+    ok('tag', tag + ' is not published yet')
+}
 
 // 3. The changelog section and the receipt acceptance are assertions, not prose.
 nodeTest('test/local/changelog-version.test.mjs')
