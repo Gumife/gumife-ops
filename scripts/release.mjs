@@ -91,7 +91,13 @@ nodeTest('test/local/provenance-receipts.test.mjs')
 
 // 4. Scope closure: declared targets, resolver and os/cpu must agree.
 const closure = run(process.execPath, ['bin/check-release.mjs'])
-if (closure.status !== 0) die('check-release', (closure.stderr || closure.stdout).trim().split('\n').slice(-4).join('\n        '))
+if (closure.status !== 0) {
+    // The last lines of a Node crash are stack frames; the sentence that says what went
+    // wrong is the first one. Keep both ends, because a stack is still useful.
+    const lines = (closure.stderr || closure.stdout).trim().split('\n');
+    const detail = lines.length > 8 ? [...lines.slice(0, 5), '…', ...lines.slice(-2)] : lines;
+    die('check-release', detail.join('\n        '));
+}
 ok('check-release', 'scope, components and dependencies agree')
 
 // 5. The payload on disk must match its receipt, which step 3 just proved current.
