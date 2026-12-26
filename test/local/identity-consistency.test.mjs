@@ -33,10 +33,17 @@ check('the declared plugin name matches the package name', () => {
 check('dsh-plugin.json carries the same name', () => {
     if (plugin.name !== pkg.name) throw new Error(`${plugin.name} vs ${pkg.name}`);
 });
-check('the worker receipt pins a full sha256 and its upstream origin', () => {
+check('the worker receipt pins a full sha256 and, when prebuilt, its upstream origin', () => {
     if (!/^[a-f0-9]{64}$/u.test(provenance.sha256)) throw new Error('sha256 is not a full digest');
-    if (typeof provenance.upstream_version !== 'string') throw new Error('no upstream_version');
-    if (typeof provenance.note !== 'string' || provenance.note.length === 0) throw new Error('no provenance note');
+    // Two shapes are legitimate and the receipt has to accommodate both. A payload taken from the
+    // upstream release names it; a payload built from this tree has no upstream binary behind it,
+    // so demanding that field made the check describe one machine rather than the package.
+    if (provenance.upstream_version !== undefined) {
+        if (!/^0\.\d+\.\d+$/u.test(provenance.upstream_version))
+            throw new Error('upstream_version is not a release: ' + provenance.upstream_version);
+        if (typeof provenance.note !== 'string' || provenance.note.length === 0)
+            throw new Error('a prebuilt payload must carry its provenance note');
+    }
 });
 // M11: the shipped bundle is a hand-patched artifact, so the client sources can drift from it
 // unnoticed. Both name this package: PACKAGE gates the status card, and the fallback service key

@@ -99,14 +99,17 @@ test('the other four upstream repairs are in the sources', () => {
     assert.match(read('src/main.rs'), /"discover_tool"/);
 });
 
-test('the staged payload is the accepted 0.5.7 prebuilt', () => {
+test('the staged payload describes the binary beside it, and names its upstream when prebuilt', () => {
     for (const target of ['win32-x64']) {
         const dir = path.join(ROOT, 'runtime', target);
         const name = target === 'win32-x64' ? 'dsh-ops-worker.exe' : 'dsh-ops-worker';
         const receipt = JSON.parse(readFileSync(path.join(dir, 'provenance.json'), 'utf8'));
         assert.equal(receipt.target, target);
         assert.equal(receipt.executable, name);
-        assert.equal(receipt.upstream_version, '0.5.7', `${target} names upstream ${receipt.upstream_version}`);
+        // A payload built from this tree has no upstream release behind it, and that is the shape
+        // a CI build produces. Only the prebuilt shape has to name one.
+        if (receipt.upstream_version !== undefined)
+            assert.equal(receipt.upstream_version, '0.5.7', `${target} names upstream ${receipt.upstream_version}`);
         const digest = createHash('sha256').update(readFileSync(path.join(dir, name))).digest('hex');
         assert.equal(receipt.sha256, digest, `${target} receipt does not describe the binary beside it`);
         assert.ok(statSync(path.join(dir, name)).size > 1_000_000);
