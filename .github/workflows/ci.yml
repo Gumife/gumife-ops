@@ -56,13 +56,9 @@ jobs:
       - name: Local test suite
         shell: pwsh
         run: |
+          $env:PATH = "C:\Program Files\Git\usr\bin;C:\Program Files\Git\bin;" + $env:PATH
           $out = & node scripts/test-local.mjs 2>&1 | Out-String
           $code = $LASTEXITCODE
-          if ($code -ne 0) {
-            $bad = ($out -split "`r?`n") | Where-Object { $_ -match 'not ok|✖|AssertionError|expected|actual|Error:' } | Select-Object -First 150
-            '#### suite failed' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
-            '```' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
-            $bad | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
-            '```' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
-          }
+          $bad = ($out -split "`r?`n") | Where-Object { $_ -match 'not ok|AssertionError' } | Select-Object -First 10
+          foreach ($line in $bad) { Write-Host ("::error title=suite-fail::" + $line) }
           exit $code
