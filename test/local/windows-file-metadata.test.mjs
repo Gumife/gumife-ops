@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { WORKER_OUTPUT_BYTES } from '../../lib/execution/protocol.js';
 
 const root = process.cwd();
 const worker = path.join(root, 'runtime', 'win32-x64', 'dsh-ops-worker.exe');
@@ -20,7 +21,7 @@ fs.mkdirSync(dir, { recursive: true });
 /** The worker answers one flat JSON object per envelope; errors arrive as status 'error'. */
 const ask = (tool, args, readOnly = false) => new Promise((resolve, reject) => {
     const envelope = { version: 1, requestId: randomUUID(), component: 'file',
-        budget: { timeoutMs: 60000, maxBytes: 131072 },
+        budget: { timeoutMs: 60000, maxBytes: WORKER_OUTPUT_BYTES },
         request: { root, scope: 'file-metadata', tool, args, read_only: readOnly, deny_roots: [], deny_credential_names: true } };
     const child = spawn(worker, ['--serve'], { stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '';

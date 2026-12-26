@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { WORKER_OUTPUT_BYTES } from '../../lib/execution/protocol.js';
 
 // Derived from this file, never from a machine path.
 const REPO_ROOT = path.resolve(new URL('../../', import.meta.url).pathname.replace(/^\//, ''));
@@ -23,7 +24,7 @@ fs.writeFileSync(big, Array.from({ length: 300 }, (_, i) => String(i + 1).padSta
 const ask = async (args) => {
     const envelope = {
         version: 1, requestId: randomUUID(), component: 'file',
-        budget: { timeoutMs: 30000, maxBytes: 131072 },
+        budget: { timeoutMs: 30000, maxBytes: WORKER_OUTPUT_BYTES },
         request: { root, scope: 'resume-test', tool: 'inspect_local_file', args, read_only: false, deny_roots: [], deny_credential_names: true },
     };
     const child = spawn(worker, ['--serve'], { stdio: ['pipe', 'pipe', 'pipe'] });

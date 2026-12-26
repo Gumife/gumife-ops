@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { WORKER_OUTPUT_BYTES } from '../../lib/execution/protocol.js';
 
 const ROOT = path.resolve(new URL('../..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/u, '$1'));
 const WORKER = path.join(ROOT, 'runtime', 'win32-x64', 'dsh-ops-worker.exe');
@@ -22,7 +23,7 @@ function call(tool, args) {
         version: 1,
         requestId: `offset-${sequence}`,
         component: 'file',
-        budget: { timeoutMs: 30000, maxBytes: 131072 },
+        budget: { timeoutMs: 30000, maxBytes: WORKER_OUTPUT_BYTES },
         request: { root: SANDBOX, scope: 'offset-bases', tool, args, read_only: true, deny_roots: [], deny_credential_names: true },
     }));
     rmSync(answer, { force: true });

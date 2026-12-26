@@ -13,6 +13,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { payloadTempBase } from './payload-temp.mjs';
+import { WORKER_OUTPUT_BYTES } from '../../lib/execution/protocol.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const WORKER = path.join(ROOT, 'runtime', process.platform + '-' + process.arch, process.platform === 'win32' ? 'dsh-ops-worker.exe' : 'dsh-ops-worker');
@@ -51,7 +52,7 @@ function frame(root, tool, args, readOnly = false) {
         version: 1,
         requestId: 'golden-' + tool,
         component: 'file',
-        budget: { timeoutMs: 10000, maxBytes: 131072 },
+        budget: { timeoutMs: 10000, maxBytes: WORKER_OUTPUT_BYTES },
         request: { root, scope: 'golden', tool, args, read_only: readOnly, deny_roots: [], deny_credential_names: true },
     });
 }
