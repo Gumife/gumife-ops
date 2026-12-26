@@ -23,3 +23,24 @@ jobs:
       - name: Rust tests
         working-directory: native
         run: cargo test --workspace
+
+  # Observation only for now. Everything that failed here traced back to a path below a
+  # directory whose only difference was an 8.3 short name, which the workspace guard now
+  # accepts; that fix is covered by a test that fails without it. The step stays
+  # non-gating until a run has been read, because continue-on-error makes a red step
+  # report success and the log, not the check mark, is the evidence.
+  suite:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Enable pnpm
+        run: corepack enable
+      - name: Install JS dev dependencies
+        run: pnpm install --no-frozen-lockfile --config.dangerouslyAllowAllBuilds=true
+      - name: Local test suite
+        run: node scripts/test-local.mjs
