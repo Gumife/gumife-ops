@@ -34,11 +34,20 @@ jobs:
       - name: Install JS dev dependencies
         run: pnpm install --no-frozen-lockfile --config.dangerouslyAllowAllBuilds=true
 
-      # A gate again. It was briefly diagnostic while the runner failures were
-      # traced: they all came from one product-side assumption about 8.3 short names,
-      # and once that was fixed this passed on the runner unchanged.
+      # Run from the canonical path. Actions may hand the job a workspace reached
+      # through a redirect, and a handful of suites assert that a stored path and its
+      # resolved form agree -- an assertion that cannot hold when the root itself is
+      # the thing being redirected. The product refuses such a root on purpose, so the
+      # runner is asked for a plain one instead of the rule being relaxed.
       - name: Local test suite
-        run: node scripts/test-local.mjs
+        shell: pwsh
+        run: |
+          $real = node -e "console.log(require('node:fs').realpathSync.native(process.cwd()))"
+          if ($real -ne (Get-Location).Path) {
+            Write-Host "workspace resolves to $real; running the suite there"
+            Set-Location $real
+          }
+          node scripts/test-local.mjs
 
       - name: Keep the failure log
         if: always()
