@@ -178,6 +178,18 @@ gh release view v$VER --json assets    # 读回 digest，与本地 sha256sum 逐
 
 同理，一条测试写了却从没跑过（比如依赖 `cargo test` 的 Rust 守卫），它的价值只是「编译通过」，不能算证据。要么补一个可执行的等价物，要么在提交信息里写明它没跑过。
 
+### 8.1 CI 上的三个环境陷阱（本机永远看不到）
+
+GitHub 的 Windows runner 与这台机器有三处不同，每一处都让「本地全绿」变得没有意义：
+
+| 陷阱 | 症状 | 处理 |
+|---|---|---|
+| Node 版本 | `@deepseek-ai/dsh` 声明 `>=24.9`，pnpm 每次装都报 mismatch | workflow 用 `node-version: '24'` |
+| pnpm 的 build scripts | `ERR_PNPM_IGNORED_BUILDS`，装依赖直接退出 | `--config.dangerouslyAllowAllBuilds=true`；这些是 DSH 自己的 devDeps（koffi、node-pty、protobufjs），脚本要编译原生代码 |
+| `%TEMP%` 含 8.3 短名 | `C:\Users\RUNNER~1\...`，realpath 返回长名，于是**一切「存下来的路径 vs 解析后的路径」断言全红**——一次十几条，没有一条与被测代码有关 | workflow 把 `TEMP`/`TMP` 指到 `C:\ci-temp`（无短名形式），整类问题一次消掉 |
+
+第三条尤其值得记住：它不是某个测试写错了，而是**同一个事实（8.3 短名与长名指同一目录）被十几个模块各自处理了一遍**。产品侧只有 `workspace-preparation.js` 显式放过短名；其余模块靠环境恰好没有短名才通过。真正的修法是把这个事实收进一处，但那要动多个模块，目前只在 CI 侧绕开。
+
 ## 9. 已知未决
 
 见 `AUDIT-REPORT.md` 的「待决项」与「记录但未改」两节。当前挂着的两条：mac 侧 FSEvents 未接进 `MacFsSource`（M2 特性，不是缺陷）、`ops-win-index` 冷扫描用 `len=0` 表示长度未知（字段是 `u64` 不是 `Option`，改动面大）。
