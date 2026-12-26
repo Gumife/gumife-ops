@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "dsh-ops-local",
+    "title": "dsh-gumife-ops",
     "description": "Local build of the OPS toolset: ops_* tools and a Bash executor that cut token use in common scenarios",
     "detail": "docs/plugin-detail.en.md"
   }

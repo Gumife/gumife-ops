@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "dsh-ops-local",
+    "title": "dsh-gumife-ops",
     "description": "本地版 OPS 工具集：提供 ops_ 系列工具与 Bash 执行器，减少常见场景的 token 消耗",
     "detail": "docs/plugin-detail.zh.md"
   }
