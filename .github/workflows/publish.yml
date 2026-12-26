@@ -35,6 +35,28 @@ jobs:
       - name: Install JS dev dependencies
         run: pnpm install --no-frozen-lockfile --config.dangerouslyAllowAllBuilds=true
 
+      # The payload is built here rather than committed, so the repository can stay free
+      # of 166 MB of binaries while the published archive still lands ready to run. The
+      # staging commit exists only in this checkout: git archive reads HEAD, and nothing
+      # here is pushed.
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build the worker this release carries
+        working-directory: native
+        run: cargo build --release --bin dsh-ops-worker
+
+      - name: Stage the payload and commit it for the archive
+        shell: pwsh
+        run: |
+          $input = Join-Path $env:RUNNER_TEMP 'payload'
+          $target = Join-Path $input 'win32-x64'
+          New-Item -ItemType Directory -Force -Path $target | Out-Null
+          Copy-Item 'native/target/release/dsh-ops-worker.exe' (Join-Path $target 'dsh-ops-worker.exe') -Force
+          node bin/native-runtime.mjs stage --input $input --platform win32-x64
+          git add -A
+          git -c user.name='ci' -c user.email='ci@localhost' commit -q -m 'ci: payload for this release'
+          git log -1 --format='payload %h'
+
       # Non-dry-run on purpose: this refuses an already-published version, which is
       # the whole point, and it prints the digests the notes must carry.
       - name: Check, pack, and run the archive
