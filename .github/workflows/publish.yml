@@ -9,6 +9,11 @@ name: Publish release
 # locally (scripts/build-native-worker.sh install), then dispatch this.
 on:
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Check and pack only; publish nothing'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -36,6 +41,7 @@ jobs:
         run: node scripts/release.mjs --out "${{ runner.temp }}"
 
       - name: Publish
+        if: ${{ !inputs.dry_run }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -5,6 +5,23 @@ All notable changes to this package are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0-local.6] - 2026-12-26
+
+### Added
+- A pre-push hook that runs the release check and the four coverage gates before a push leaves the machine, and `release.mjs` now refuses a version whose notes file is missing.
+- `ops-coverage/fix-ledgers.mjs --apply`, which rewrites only the numbers that disagree with disk.
+- `scripts/upstream-report.mjs`: how far behind upstream this fork is, compared tree to tree (the two histories share no ancestor, so a three-dot diff returns nothing).
+- `scripts/verify-published.mjs`: downloads the published release and checks the artifact that exists, not the one this tree would produce.
+- `publish.yml`: publishing from CI, with the notes file kept in `docs/releases/`.
+
+### Fixed
+- `check-aux` counted a line with `split('\n').length - 1`, losing the last line of a file without a trailing newline; `check-rust` never compared its count column with the file on disk. Both now use the same counting and both compare.
+- `workspace-preparation.js` and `managedBashInventory` treated an 8.3 short name (`PROGRA~1`) as a link, and Node 26's `lstat` reports a directory junction as a plain directory on Windows, so neither guard saw the redirect it was written to refuse.
+- `credential-policy.js` kept a cached "not a credential path" verdict keyed on a fingerprint that a junction swap did not change. The cache is gone: a fence that can go stale is not a fence.
+
+### Local fork (dsh-ops-local)
+- 中文同上。
+
 ## [0.6.0-local.5] - 2026-12-26
 
 ### Changed / 变更
