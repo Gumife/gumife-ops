@@ -23,7 +23,7 @@ Every **decision** sits in one file, `lib/local/profile.js`, so an upstream merg
 
 ## What is actually different in use
 
-- **The resident worker works**: `runtime/win32-x64` holds a worker **built on this host** that speaks the `--serve` frame protocol. Upstream's `0.5.7` prebuilt answers only at stdin EOF, so it cannot hold a frame stream and resident execution falls back to "one process per call" on every target. What that saves here is about 16 ms per call (15 runs on this host: median 16.3 ms, cold start 138 ms, `node bin/measure-worker-spawn.mjs`) -- not the hundreds of milliseconds this difference is easy to be sold as.
+- **The resident worker works**: the release package's `runtime/win32-x64` holds a worker **built on this host** that speaks the `--serve` frame protocol. Upstream's `0.5.7` prebuilt answers only at stdin EOF, so it cannot hold a frame stream and resident execution falls back to "one process per call" on every target. What that saves here is about 16 ms per call (15 runs on this host: median 16.3 ms, cold start 138 ms, `node bin/measure-worker-spawn.mjs`) -- not the hundreds of milliseconds this difference is easy to be sold as.
 - **A lesson is not taught twice**: the latch reads the session surface, so a compression fold or a host restart does not re-teach it.
 - **The page matches the runtime**: both executor rungs are listed, and picking one runs that one.
 
@@ -47,7 +47,9 @@ pnpm install
 
 Use **pnpm**, not npm: npm does not understand the `link:` protocol and fails with `EUNSUPPORTEDPROTOCOL`. DSH ships pnpm under its runtime directory.
 
-If you would rather not clone, the Release page carries a `.tar.gz` of the same code (about 65 MB): unpack it anywhere and point `link:` at that directory. When the Release page has no such file, use the clone above.
+**Prefer the `.zip` on the Release page** (about 14 MB, worker included): unpack it anywhere and point `link:` at that directory -- no clone, no Rust toolchain.
+
+**Cloning is for people changing the code.** The repository carries no `runtime/`: that is build output, and 166 MB of third-party binaries does not belong in version control. A fresh clone therefore has no worker and has to produce one before staging: `node bin/native-runtime.mjs stage --input <dir> --platform win32-x64`, where `<dir>/win32-x64/dsh-ops-worker.exe` is the file just built under `native/target/release`.
 
 Check the install afterwards:
 
