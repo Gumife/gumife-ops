@@ -79,7 +79,7 @@ consumer/options.js,89,read,directory closed file by file
 consumer/registry.js,81,read,directory closed file by file
 consumer/replacements.js,38,read,directory closed file by file
 consumer/types.js,1,read,directory closed file by file
-credential-policy.js,293,read,read all 293 lines: suffixes, names, canonical cache fingerprint, memoized roots, refusal
+credential-policy.js,287,read,read all 287 lines: suffixes, names, canonical cache fingerprint, memoized roots, refusal, names, canonical cache fingerprint, memoized roots, refusal
 delivery-gate/child-env.js,77,read,directory closed file by file
 delivery-gate/config.js,109,read,directory closed file by file
 delivery-gate/gate.js,669,read,directory closed file by file
@@ -258,7 +258,7 @@ shells/host-tool.js,114,read,directory closed file by file
 shells/job-wait-guidance.js,114,read,directory closed file by file
 shells/jobs.js,100,read,directory closed file by file
 shells/json-digest.js,140,read,directory closed file by file
-shells/manager.js,201,read,directory closed file by file
+shells/manager.js,225,read,directory closed file by file
 shells/output-tail.js,62,read,directory closed file by file
 shells/paths.js,522,read,directory closed file by file
 shells/persistent-bash.js,260,read,directory closed file by file
@@ -285,4 +285,4 @@ tui/activity.js,155,read,directory closed file by file
 tui/attention.js,57,read,directory closed file by file
 tui/panel.js,145,read,directory closed file by file
 tui/result.js,58,read,directory closed file by file
-workspace-preparation.js,183,read,read all 183 lines: reparse refusal, PSModulePath scrub, failure classification
+workspace-preparation.js,195,read,read all 195 lines: reparse refusal, PSModulePath scrub, failure classification, PSModulePath scrub, failure classification
