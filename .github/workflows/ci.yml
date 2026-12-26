@@ -61,4 +61,10 @@ jobs:
           # shell out to bash, and test-local.mjs exits 2 before running one test when it
           # cannot find it. Put the two directories that hold bash.exe on PATH first.
           $env:PATH = "C:\Program Files\Git\usr\bin;C:\Program Files\Git\bin;" + $env:PATH
-          node scripts/test-local.mjs
+          $log = Join-Path $env:RUNNER_TEMP 'suite.log'
+          node scripts/test-local.mjs 2>&1 | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            Get-Content $log | Select-String -Pattern 'not ok' | Select-Object -First 8 | ForEach-Object { Write-Host ('::error title=suite-fail::' + $_.Line) }
+          }
+          exit $code
