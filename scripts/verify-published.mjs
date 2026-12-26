@@ -83,10 +83,25 @@ for (const ext of sameTree ? ['zip', 'tar.gz'] : []) {
 // The archive ran last time it was checked locally; this checks the published one.
 const unzip = path.join(work, 'unpacked');
 fs.mkdirSync(unzip, { recursive: true });
-const expand = spawnSync('powershell', ['-NoProfile', '-Command', 'Expand-Archive -LiteralPath "' + path.join(work, name + '.zip') + '" -DestinationPath "' + unzip + '" -Force'], { encoding: 'utf8' });
-if (expand.status !== 0) { console.error('  FAIL  unpack -- ' + (expand.stderr || '').trim().split(String.fromCharCode(10))[0]); failures += 1; }
-else {
-    const root = path.join(unzip, pkg.name);
+// The archive is opened by this repository's own reader. PowerShell 5.1 cannot bind
+// ExtractToDirectory's three-argument overload, which is why the release does not use it either,
+// and a failure here used to say only "unpack" with no reason at all.
+let unpacked = false;
+try {
+    const { extractZip } = await import('../bin/unzip.mjs');
+    // It returns the entries it wrote, not a count; a truthiness check on that shape is always
+    // false for an empty array and would skip the doctor step without a word.
+    unpacked = extractZip(path.join(work, name + '.zip'), unzip).length > 0;
+}
+catch (error) {
+    console.error('  FAIL  unpack -- ' + String(error?.message ?? error).split(String.fromCharCode(10))[0]);
+    failures += 1;
+}
+if (unpacked) {
+    // The archive is flat (paths are relative to the package root), and an older archive had a
+    // single prefix directory. Both are read: whichever holds the manifest is the root.
+    const prefixed = path.join(unzip, pkg.name);
+    const root = fs.existsSync(path.join(prefixed, 'package.json')) ? prefixed : unzip;
     const doctor = spawnSync(process.execPath, ['bin/dsh-ops.mjs', 'doctor'], { cwd: root, encoding: 'utf8', env: { ...process.env, DSH_HOME: path.join(work, 'home') } });
     const summary = (doctor.stdout || '').trim().split(String.fromCharCode(10)).filter((l) => l.includes('summary')).pop() ?? '';
     if (doctor.status === 0 && summary.includes('0 fail')) console.log('  ok    unpacked doctor -- ' + summary.trim());
