@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { WORKER_OUTPUT_BYTES } from '../../lib/execution/protocol.js';
 
 const ROOT = path.resolve(new URL('../..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/u, '$1'));
 const NATIVE = path.join(ROOT, 'native');
@@ -49,7 +50,7 @@ function call(tool, args) {
         version: 1,
         requestId: `probe-${tool}-${args.includeHidden === true ? 'on' : 'off'}`,
         component: 'file',
-        budget: { timeoutMs: 30000, maxBytes: 131072 },
+        budget: { timeoutMs: 30000, maxBytes: WORKER_OUTPUT_BYTES },
         request: { root: SANDBOX, scope: 'native-search-exclusions', tool, args, read_only: true, deny_roots: [], deny_credential_names: true },
     };
     writeFileSync(request, JSON.stringify(envelope));

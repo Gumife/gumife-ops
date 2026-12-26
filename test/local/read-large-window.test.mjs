@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { WORKER_OUTPUT_BYTES } from '../../lib/execution/protocol.js';
 
 // Derived from this file, never from a machine path.
 const REPO_ROOT = path.resolve(new URL('../../', import.meta.url).pathname.replace(/^\//, ''));
@@ -34,7 +35,7 @@ const broken = path.join(dir, 'broken.log');
 
 const ask = async (file, args) => {
     const envelope = { version: 1, requestId: randomUUID(), component: 'file',
-        budget: { timeoutMs: 60000, maxBytes: 131072 },
+        budget: { timeoutMs: 60000, maxBytes: WORKER_OUTPUT_BYTES },
         request: { root, scope: 'large-window', tool: 'inspect_local_file', args: { path: file, ...args }, read_only: true, deny_roots: [], deny_credential_names: true } };
     const child = spawn(worker, ['--serve'], { stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '';
