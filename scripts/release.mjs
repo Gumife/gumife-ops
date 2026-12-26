@@ -143,12 +143,21 @@ const unpacked = fs.mkdtempSync(path.join(scratch, 'release-unpack-'))
 const home = fs.mkdtempSync(path.join(scratch, 'release-home-'))
 try {
     const zip = archives.find((a) => a.ext === 'zip').file
+    // Windows PowerShell 5.1 cannot bind the three-argument ExtractToDirectory overload that
+    // -Force needs, so Expand-Archive dies on some runners with a method-binder error. The tar
+    // bundled with Windows (bsdtar) reads a zip and keeps the prefix, with no extra dependency.
     const expand = process.platform === 'win32'
-        ? run('powershell', ['-NoProfile', '-Command', "Expand-Archive -Path '" + zip + "' -DestinationPath '" + unpacked + "' -Force"])
+        ? run(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', zip, '-C', unpacked])
         : run('unzip', ['-q', zip, '-d', unpacked])
-    if (expand.status !== 0) die('unpack', (expand.stderr || expand.stdout).trim(), 'install unzip, or use the zip on Windows')
-    const tree = path.join(unpacked, pkg.name)
-    const inner = JSON.parse(fs.readFileSync(path.join(tree, 'package.json'), 'utf8'))
+    if (expand.status !== 0) die('unpack', (expand.stderr || expand.stdout).trim(), 'POSIX needs unzip; Windows uses its bundled tar.exe')
+    // A zip expander may or may not keep the prefix `git archive --prefix` writes. This
+    // only surfaced on a runner, as ENOENT on package.json with a successful exit status,
+    // so probe for the prefix instead of assuming it, and name what was found on failure.
+    const tree = fs.existsSync(path.join(unpacked, pkg.name)) ? path.join(unpacked, pkg.name) : unpacked
+    const manifest = path.join(tree, 'package.json')
+    if (!fs.existsSync(manifest))
+        die('unpack', 'no package.json under ' + unpacked + '; found ' + (fs.readdirSync(unpacked).slice(0, 5).join(', ') || 'nothing'), 'check the archive layout')
+    const inner = JSON.parse(fs.readFileSync(manifest, 'utf8'))
     if (inner.version !== pkg.version) die('unpacked version', 'archive carries ' + inner.version + ', expected ' + pkg.version)
     const env = { ...process.env, DSH_HOME: home }
     const doctor = run(process.execPath, ['bin/dsh-ops.mjs', 'doctor'], { cwd: tree, env })
