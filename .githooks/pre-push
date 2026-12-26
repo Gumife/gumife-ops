@@ -11,7 +11,11 @@
 set -e
 cd "$(git rev-parse --show-toplevel)"
 
-node scripts/release.mjs --dry-run
+# --allow-existing-tag on purpose: once a version ships, every later commit still
+# carries that version until the next bump, so the default tag check would refuse
+# each push until then. Overwriting a published tag is still refused where it
+# matters -- when release.mjs runs for real, without this flag.
+node scripts/release.mjs --dry-run --allow-existing-tag
 
 # ops-coverage lives beside the checkout in this workspace and is not part of the
 # repository, so a fresh clone legitimately has none. Say so instead of passing
