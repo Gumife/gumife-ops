@@ -50,7 +50,7 @@ lib/shells/host-tool.js,114,read,1-114
 lib/shells/job-wait-guidance.js,114,read,1-114
 lib/shells/jobs.js,100,read,1-100
 lib/shells/json-digest.js,140,read,1-140
-lib/shells/manager.js,237,read,1-237
+lib/shells/manager.js,226,read,1-226
 lib/shells/output-tail.js,62,read,1-62
 lib/shells/paths.js,522,read,1-522
 lib/shells/persistent-shell.js,200,read,1-200
@@ -250,7 +250,7 @@ lib/client/locales.js,182,read,1-182
 lib/client/row-form.js,114,read,1-114
 lib/client/row-schema.js,291,read,1-291
 lib/index.js,177,read,1-177
-lib/workspace-preparation.js,210,read,1-210
+lib/workspace-preparation.js,185,read,1-185
 lib/config-updates.js,244,read,1-244
 lib/bash-pe.js,51,read,1-51
 lib/client.js,1500,read,1-1500
@@ -274,7 +274,7 @@ lib/client/styles.js,94,read,1-94
 lib/shells/execution.js,252,read,1-252
 lib/shells/persistent-bash.js,260,read,1-260
 lib/shells/resident-bash.js,199,read,1-199
-lib/authority-paths.js,137,read,1-137
+lib/authority-paths.js,163,read,1-163
 lib/bash-runtime-failure.js,148,read,1-148
 lib/niubash/prepared-cache.js,80,read,1-80
 lib/rust.js,154,read,1-154

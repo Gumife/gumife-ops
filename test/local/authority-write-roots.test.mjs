@@ -56,6 +56,14 @@ test('a differently spelled grant is named as a spelling problem', { skip: proce
         symlinkSync(real, link, 'junction');
         granted = link;
     }
+    if (process.platform === 'win32') {
+        // Case folding is the filesystem's, not a redirect: `GRANTED` and `granted` name one
+        // directory, and refusing it would be refusing the spelling the operator never wrote.
+        // What must still be refused is a second spelling that resolves elsewhere, which the
+        // POSIX branch below covers with a real symlink.
+        assert.doesNotThrow(() => additionalWriteRoots({ additionalWritableRoots: [granted] }), 'a case variant names the same directory and is accepted');
+        return;
+    }
     const error = threw([granted]);
     assert.match(error.message, /not the configured spelling/u);
     assert.match(error.message, /resolves to /u);
