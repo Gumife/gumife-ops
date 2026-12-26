@@ -68,7 +68,11 @@ import { test } from 'node:test';
 // `namesPackage(value, id)`. `detail.js` keeps the thin `namesBundle` binding its two callers
 // import, so there is still one implementation; the move exists because `detail.js` imports
 // react and a node test cannot load it, which is why this matcher had no coverage at all.
-const BUDGET = 977;
+// 977 -> 978: lib/authority-paths.js exports `sameEntry`. Three guards compared a resolved path
+// against its literal spelling and each carried its own copy of that rule; the copy that judged
+// every level refused any path below an 8.3 short name, which is a GitHub Actions temporary
+// directory. One shared predicate is what the three call now.
+const BUDGET = 978;
 const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 const DECLARATION = /^export\s+(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_$]+)/gm;
 

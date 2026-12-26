@@ -112,7 +112,10 @@ export function renderBundle(compiled) {
         'function load(id){if(cache[id])return cache[id].exports;const entry=modules[id];if(!entry)throw new Error("Unknown OPS browser module: "+id);const module={exports:{}};cache[id]=module;entry.run(module,module.exports,request=>Object.hasOwn(entry.imports,request)?load(entry.imports[request]):require(request));return module.exports;}',
         'return load("' + CLIENT_ENTRY.module + '");',
         '}});',
-        '',
+        // A generated file that ends without a newline makes "how many lines" answer differently
+        // to wc, to split('\n').length - 1 and to anything reading the last line, so the coverage
+        // ledger disagreed with the checker about the same bundle on every rebuild.
+        '\n',
     );
     const text = parts.join('');
     // A bundle that does not parse is worse than a stale one: the page goes blank and the
