@@ -186,9 +186,9 @@ GitHub 的 Windows runner 与这台机器有三处不同，每一处都让「本
 |---|---|---|
 | Node 版本 | `@deepseek-ai/dsh` 声明 `>=24.9`，pnpm 每次装都报 mismatch | workflow 用 `node-version: '24'` |
 | pnpm 的 build scripts | `ERR_PNPM_IGNORED_BUILDS`，装依赖直接退出 | `--config.dangerouslyAllowAllBuilds=true`；这些是 DSH 自己的 devDeps（koffi、node-pty、protobufjs），脚本要编译原生代码 |
-| `%TEMP%` 含 8.3 短名 | `C:\Users\RUNNER~1\...`，realpath 返回长名，于是**一切「存下来的路径 vs 解析后的路径」断言全红**——一次十几条，没有一条与被测代码有关 | workflow 把 `TEMP`/`TMP` 指到 `C:\ci-temp`（无短名形式），整类问题一次消掉 |
+| `%TEMP%` 含 8.3 短名 | `C:\Users\RUNNER~1\...`，realpath 返回长名，于是一切「存下来的路径 vs 解析后的路径」断言全红——一次十几条，没有一条与被测代码有关 | **在产品侧修**：`lib/workspace-preparation.js` 的链接判据放过 `~\d` 形式。整类问题随之消失 |
 
-第三条尤其值得记住：它不是某个测试写错了，而是**同一个事实（8.3 短名与长名指同一目录）被十几个模块各自处理了一遍**。产品侧只有 `workspace-preparation.js` 显式放过短名；其余模块靠环境恰好没有短名才通过。真正的修法是把这个事实收进一处，但那要动多个模块，目前只在 CI 侧绕开。
+第三条值得单独记一笔，因为它试错过一次：第一反应是把 runner 的 `TEMP` 指到 `C:\ci-temp`，避开短名。结果套件仍未通过，只是换了一批失败——备份扫描、latch、错误消息里引用的路径，都按 `TEMP` 定位。**改环境是在掩盖根因**；把短名当等价拼写这件事在产品侧修掉之后，同一份套件在 runner 上直接全绿，`TEMP` 保持默认即可。
 
 ## 9. 已知未决
 

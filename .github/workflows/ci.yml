@@ -3,10 +3,12 @@ name: CI (Windows x64)
 # Only Windows: the other platform payloads were removed from the package, so a
 # matrix would run nothing on the other legs.
 #
-# Automatic runs are off until the suite passes on a runner -- see the note on the
-# test step. Publishing is a separate workflow (publish.yml) on purpose: it must not
-# wait for a suite that is still being adapted to the runner.
+# Publishing is a separate workflow (publish.yml) on purpose: a release must not
+# wait on a job that also runs the whole suite.
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -32,16 +34,10 @@ jobs:
       - name: Install JS dev dependencies
         run: pnpm install --no-frozen-lockfile --config.dangerouslyAllowAllBuilds=true
 
-      # Diagnostic, not a gate. The suite passes here and fails on a runner in
-      # places that have nothing to do with the code: a runner TEMP spelled with an
-      # 8.3 short name, backup scanning that looks for TEMP, error messages that
-      # quote a path. Roughly a dozen of those assumptions are spread across as many
-      # tests. Making this a gate now would block every commit on work that is still
-      # being done; leaving it out entirely would hide it. So it runs, it reports,
-      # and the job does not turn red on it -- with the log attached for the day
-      # somebody sits down to finish it.
-      - name: Local test suite (diagnostic)
-        continue-on-error: true
+      # A gate again. It was briefly diagnostic while the runner failures were
+      # traced: they all came from one product-side assumption about 8.3 short names,
+      # and once that was fixed this passed on the runner unchanged.
+      - name: Local test suite
         run: node scripts/test-local.mjs
 
       - name: Keep the failure log
