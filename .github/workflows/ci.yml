@@ -18,11 +18,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Node 24, not 22: @deepseek-ai/dsh declares >=24.9.0 and pnpm reports the
-      # mismatch on every install when it is not met.
+      # Node 26: the version the release check is developed and verified against.
+      # 24 satisfies @deepseek-ai/dsh's >=24.9.0 range, but bin/check-release.mjs
+      # crashed during module loading there and not here, so the pinned version is the
+      # one with evidence behind it rather than the lowest one that satisfies engines.
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '26'
 
       - name: Enable pnpm
         run: corepack enable
