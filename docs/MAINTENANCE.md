@@ -89,6 +89,12 @@ powershell -File verify.ps1            # 交付门：PASS: 11 checks
 
 `package.json` 的 `version` 与 `dsh-plugin.json` 的 `version`。只改一处时，宿主以一方为准而清单说另一方，两边说法不一致。
 
+`local.N` 里的 N，只在**包内文件、载荷或可见行为**变化时 +1。只改测试、文档、CI 配置时不动——但改了测试却改了产品代码，那就是 +1。
+
+**已发布的 tag 永不覆盖。** 真发布时 `release.mjs` 会拒绝一个已发布的版本号（除非显式 `--allow-existing-tag`），因为那意味着同一个版本号下的字节变了，已经下载过的人对不上哈希。
+
+pre-push 钩子相反，它带着 `--allow-existing-tag`：发布之后包版本会一直是那个号，直到下次 +1，不带这个参数会让发布后的每一次 push 都被拒。**发布闸门严格，推送闸门只管一致性**，两者不该共用一条规则。
+
 ### 7.2 补 CHANGELOG 章节
 
 `docs/CHANGELOG.md` 里加 `## [x.y.z] - 日期`，英中成对。`test/local/changelog-version.test.mjs` 三条断言钉住：该版本有对应章节、最新章节就是当前包版本、当前版本全文只出现一次。**没有测试之前，升了版本忘了写章节，四道门禁全绿**。
