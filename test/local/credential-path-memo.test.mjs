@@ -30,13 +30,17 @@ for (const rel of ['package.json', 'README.md', 'docs/CHANGELOG.md', 'bin/dsh-op
 assert.ok(calls <= 6, `one realpath per distinct check, got ${calls} — the location list must come from the memo`);
 assert.ok(calls >= 5, `each distinct path still canonicalises itself, got ${calls}`);
 
-// The same path twice: the second check is answered from the canonical cache.
+// The same path six times: every check canonicalises itself. There used to be a cache here,
+// keyed on a fingerprint of the path chain, and it could not see a directory junction on
+// Windows (lstat reports a junction with the target's inode, size and times). A directory
+// swapped for a junction into .ssh left the fingerprint identical and the old answer alive,
+// which the case further down now pins. One realpath per check is the price of that not
+// happening again.
 const once = root + 'package.json';
-credentialPath(once, { home, env: {} });
 calls = 0;
-for (let i = 0; i < 5; i += 1)
+for (let i = 0; i < 6; i += 1)
     assert.equal(credentialPath(once, { home, env: {} }).denied, false);
-assert.equal(calls, 0, `a repeated path must not be canonicalised again, got ${calls}`);
+assert.equal(calls, 6, `every check canonicalises its own path, got ${calls}`);
 
 // The fence still refuses a credential location, cached or not.
 assert.equal(credentialPath(`${home}/.ssh/id_rsa`, { home, env: {} }).denied, true);

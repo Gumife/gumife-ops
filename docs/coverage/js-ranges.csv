@@ -50,7 +50,7 @@ lib/shells/host-tool.js,114,read,1-114
 lib/shells/job-wait-guidance.js,114,read,1-114
 lib/shells/jobs.js,100,read,1-100
 lib/shells/json-digest.js,140,read,1-140
-lib/shells/manager.js,201,read,1-201
+lib/shells/manager.js,225,read,1-225
 lib/shells/output-tail.js,62,read,1-62
 lib/shells/paths.js,522,read,1-522
 lib/shells/persistent-shell.js,200,read,1-200
@@ -266,7 +266,7 @@ lib/session-temp.js,62,read,1-62
 lib/policy.js,104,read,1-104
 lib/disk-config.js,77,read,1-77
 lib/config.js,337,read,1-337
-lib/credential-policy.js,293,read,1-293
+lib/credential-policy.js,287,read,1-287
 lib/official-tool-hiding.js,311,read,1-311
 lib/client/row-settings.js,46,read,1-46
 lib/client/runtime.js,112,read,1-112

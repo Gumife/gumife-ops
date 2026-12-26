@@ -973,15 +973,6 @@ export const MUTATIONS = [
         gate: 'a repeated anchor must come from the cache',
     },
     {
-        id: 'canonical-cache',
-        what: 'the canonical form of a checked path is recomputed on every check',
-        file: 'lib/credential-policy.js',
-        find: "    const hit = canonicalCache.get(key);",
-        replace: "    const hit = undefined; // the cache is skipped: every check resolves its path again",
-        command: ['test/local/credential-path-memo.test.mjs'],
-        gate: 'a repeated path must not be canonicalised again',
-    },
-    {
         id: 'usage-dir-retry',
         what: 'a ledger directory removed at runtime is never recreated',
         file: 'lib/kernel/tool-usage.js',
@@ -1088,15 +1079,6 @@ export const MUTATIONS = [
         replace: '    if (hit !== undefined)',
         command: ['--test', 'test/local/authority-anchor-cache.test.mjs'],
         gate: 'an anchor whose path now points elsewhere is re-resolved',
-    },
-    {
-        id: 'credential-fingerprint-ignored',
-        what: 'a memoised canonical path is served without re-checking its ancestor chain',
-        file: 'lib/credential-policy.js',
-        find: '    if (hit !== undefined && hit.fingerprint === fingerprint)',
-        replace: '    if (hit !== undefined)',
-        command: ['--test', 'test/local/credential-path-memo.test.mjs'],
-        gate: 'a path that became a link into the fence is re-judged',
     },
 ];
 
